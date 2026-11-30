@@ -269,11 +269,16 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 // readyOf returns the child's Ready condition. GetCondition returns
 // {Type: Ready, Status: False} with an empty Reason when the condition is
 // absent; a freshly created child is waiting for its first transaction, so
-// report it as Pending, the same as the API does (ConfigNotReady).
+// report it as Pending, the same as the API does (ConfigNotReady). A condition
+// observed for an older generation describes a spec the child no longer has,
+// so the child is Pending until it reports on its current generation.
 func readyOf(cfg *configv1alpha1.Config) condv1alpha1.Condition {
 	c := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
 	if c.Reason == "" {
 		return configv1alpha1.ConfigNotReady(cfg.GetGeneration(), configv1alpha1.ConfigReasonPending, "config has not reported Ready yet")
+	}
+	if c.ObservedGeneration < cfg.GetGeneration() {
+		return configv1alpha1.ConfigNotReady(cfg.GetGeneration(), configv1alpha1.ConfigReasonPending, "config has not reported on its current generation yet")
 	}
 	return c
 }
