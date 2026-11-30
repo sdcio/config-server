@@ -46,6 +46,8 @@ const (
 	// finalizerFieldManager owns the Config finalizer (SSA, like the
 	// TargetConfigController-finalizer on the Target)
 	finalizerFieldManager = "transactor-finalizer"
+	// deletingPrefix marks the failure message of a deleting Config
+	deletingPrefix = "deleting: "
 )
 
 type Transactor struct {
@@ -657,15 +659,21 @@ func deleteRetry(configsToDelete map[string]*config.Config, retry bool, err erro
 
 // failedResult stamps the generation that was transacted, not the current
 // one: a spec change in between must not be marked unrecoverable.
+// The message of a deleting Config is prefixed with "deleting:", so its
+// status shows that the delete failed, not an update (sdcio/config-server#548).
 func failedResult(ctx context.Context, cfg *config.Config, msg string, err error, recoverable bool) txResult {
 	log.FromContext(ctx).Warn("config transaction failed",
 		"config", cfg.GetName(),
+		"deleting", cfg.GetDeletionTimestamp() != nil,
 		"recoverable", recoverable,
 		"msg", msg,
 		"err", err,
 	)
 	if err != nil {
 		msg = fmt.Sprintf("%s err %s", msg, err.Error())
+	}
+	if cfg.GetDeletionTimestamp() != nil {
+		msg = deletingPrefix + strings.TrimSpace(msg)
 	}
 	if recoverable {
 		return txResult{configReady: configv1alpha1.ConfigFailed(cfg.GetGeneration(), msg)}

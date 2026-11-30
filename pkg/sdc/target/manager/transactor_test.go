@@ -586,6 +586,47 @@ func TestTransact_OrphanDeletedInTransaction(t *testing.T) {
 	assertConfigGone(t, c, "orphan")
 }
 
+// A failed delete is reported on the deleting Config, prefixed "deleting:",
+// on ConfigReady and Ready: the finalizer holds it until the delete succeeds
+// (sdcio/config-server#548).
+func TestTransact_DeleteFailureReported(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newDeletingConfig("bad"))
+	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{fail: sets.New("default.bad")}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "bad")
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	assert.True(t, retry, "a failed delete is retried")
+	assert.Error(t, err)
+	require.Len(t, ds.calls, 1)
+
+	cfg := getTargetConfig(t, c, "bad")
+	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
+
+	configReady := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
+	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
+	assert.Contains(t, configReady.Message, "rejected")
+
+	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the failed delete")
+	assert.Equal(t, configReady.Message, ready.Message)
+}
+
+// Only a deleting Config gets the prefix.
+func TestFailedResult_DeletingPrefix(t *testing.T) {
+	ctx := context.Background()
+	cfg := newConfigWithPriorSuccess("cfg-deleting")
+
+	res := failedResult(ctx, toInternalConfig(t, cfg), "", errors.New("device timeout"), false)
+	assert.False(t, strings.HasPrefix(res.configReady.Message, deletingPrefix), "not deleting: %q", res.configReady.Message)
+
+	cfg.DeletionTimestamp = ptr.To(metav1.Now())
+	res = failedResult(ctx, toInternalConfig(t, cfg), "", errors.New("device timeout"), false)
+	assert.Equal(t, "deleting: err device timeout", res.configReady.Message)
+}
+
 func TestDeleteRetry(t *testing.T) {
 	deleting := map[string]*internalconfig.Config{"default.customer-sr1": {}}
 	nonRecoverable := errors.New("errTimeoutError: channel timeout sending input to device")
