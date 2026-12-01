@@ -1,4 +1,4 @@
-// Copyright 2024 Nokia
+// Copyright 2026 Nokia
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -50,6 +50,20 @@ func TestReadyOf(t *testing.T) {
 			wantStatus: metav1.ConditionFalse,
 			wantReason: configv1alpha1.ConfigReasonPending,
 			wantGen:    5,
+		},
+		"ready without observedGeneration (legacy object) -> pending": {
+			generation: 5,
+			ready:      ptr.To(configv1alpha1.ReadyFromConfigReady(configv1alpha1.ConfigReady(0, ""))),
+			wantStatus: metav1.ConditionFalse,
+			wantReason: configv1alpha1.ConfigReasonPending,
+			wantGen:    5,
+		},
+		"ready for newer generation than the config -> ready": {
+			generation: 5,
+			ready:      ptr.To(configv1alpha1.ReadyFromConfigReady(configv1alpha1.ConfigReady(6, ""))),
+			wantStatus: metav1.ConditionTrue,
+			wantReason: condv1alpha1.ConditionReasonReady,
+			wantGen:    6,
 		},
 		"failed for previous generation -> pending": {
 			generation: 5,
