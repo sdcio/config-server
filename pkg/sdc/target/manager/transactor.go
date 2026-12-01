@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -634,9 +635,46 @@ func handleTransactionErrors(
 		for key, cfg := range deletedConfigsToTransact {
 			results[key] = failedResult(ctx, cfg, "", globalErr, false)
 		}
+		return results, recoverable, globalErr
 	}
 
+	heldBackDeletes(ctx, rsp, deletedConfigsToTransact, results)
+
 	return results, recoverable, globalErr
+}
+
+// heldBackDeletes gives a result to the deleting configs the dataserver did
+// not report on. The dataserver reports a validation error on the intent
+// that owns the failing data, so a delete that another config still depends
+// on fails on that config (e.g. a leafref to what is deleted), not on the
+// deleting one. Without a result the deleting Config, held by its finalizer,
+// keeps Ready=True and shows no reason (sdcio/config-server#548).
+// The failure is not the deleting config's own, so it is recoverable: the
+// delete is retried (deleteRetry) and goes through once the dependency is
+// gone.
+func heldBackDeletes(ctx context.Context, rsp *sdcpb.TransactionSetResponse, deletedConfigsToTransact map[string]*config.Config, results map[string]txResult) {
+	var failed []string
+	var errs error
+	for intentName, intent := range rsp.Intents {
+		if len(intent.Errors) == 0 {
+			continue
+		}
+		failed = append(failed, intentName)
+		for _, intentError := range intent.Errors {
+			errs = errors.Join(errs, fmt.Errorf("%s: %s", intentName, intentError))
+		}
+	}
+	if len(failed) == 0 {
+		return
+	}
+	slices.Sort(failed)
+	for key, cfg := range deletedConfigsToTransact {
+		if _, ok := results[key]; ok {
+			continue
+		}
+		results[key] = failedResult(ctx, cfg, "",
+			fmt.Errorf("delete not applied, the transaction failed on %v: %w", failed, errs), true)
+	}
 }
 
 // deleteRetry keeps a failed transaction that carries deletes retrying with

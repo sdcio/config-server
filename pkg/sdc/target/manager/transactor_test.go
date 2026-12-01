@@ -614,6 +614,43 @@ func TestTransact_DeleteFailureReported(t *testing.T) {
 	assert.Equal(t, configReady.Message, ready.Message)
 }
 
+// A delete that another config depends on fails on that config: the
+// dataserver reports the error on the intent that still references the
+// deleted data, not on the deleting one. The deleting Config must still show
+// why it is not removed (sdcio/config-server#548).
+func TestTransact_DeleteHeldBackReported(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newDeletingConfig("base"), newTargetConfig("dependent", 10))
+	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{fail: sets.New("default.dependent")}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "base")
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	assert.True(t, retry, "a failed delete is retried")
+	assert.Error(t, err)
+	require.Len(t, ds.calls, 1)
+	require.True(t, ds.calls[0].Has("default.base"))
+
+	cfg := getTargetConfig(t, c, "base")
+	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
+
+	configReady := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
+	assert.Equal(t, string(condv1alpha1.ConditionReasonFailed), configReady.Reason, "not its own failure: recoverable")
+	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
+	assert.Contains(t, configReady.Message, "default.dependent")
+	assert.Contains(t, configReady.Message, "rejected")
+	assert.Nil(t, cfg.Status.DeviationGeneration)
+
+	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the held back delete")
+	assert.Equal(t, configReady.Message, ready.Message)
+
+	dependent := getTargetConfig(t, c, "dependent").GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable), dependent.Reason, "the dependent keeps its own failure")
+	assert.False(t, strings.HasPrefix(dependent.Message, deletingPrefix))
+}
+
 // Only a deleting Config gets the prefix.
 func TestFailedResult_DeletingPrefix(t *testing.T) {
 	ctx := context.Background()
