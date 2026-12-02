@@ -23,10 +23,10 @@ import (
 
 	"github.com/henderiw/logger/log"
 	pkgerrors "github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
-	invv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
+	invv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"github.com/sdcio/config-server/pkg/reconcilers/eventhandler"
@@ -69,7 +69,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := invv1alpha1apply.Subscription(name, namespace)
+			ac := invv1apply.Subscription(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -81,8 +81,8 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&invv1alpha1.Subscription{}).
-		Watches(&configv1alpha1.Target{}, &eventhandler.TargetForSubscriptionEventHandler{Client: mgr.GetClient(), ControllerName: reconcilerName}).
+		For(&invv1.Subscription{}).
+		Watches(&configv1.Target{}, &eventhandler.TargetForSubscriptionEventHandler{Client: mgr.GetClient(), ControllerName: reconcilerName}).
 		Complete(r)
 }
 
@@ -98,7 +98,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	subscription := &invv1alpha1.Subscription{}
+	subscription := &invv1.Subscription{}
 	if err := r.client.Get(ctx, req.NamespacedName, subscription); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if resource.IgnoreNotFound(err) != nil {
@@ -136,12 +136,12 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	return r.handleSuccess(ctx, subscription, targets)
 }
 
-func (r *reconciler) handleSuccess(ctx context.Context, state *invv1alpha1.Subscription, targets []string) (ctrl.Result, error) {
+func (r *reconciler) handleSuccess(ctx context.Context, state *invv1.Subscription, targets []string) (ctrl.Result, error) {
 	log := log.FromContext(ctx)
 	log.Debug("handleSuccess", "key", state.GetNamespacedName(), "status old", state.DeepCopy().Status)
 
-	newCond := condv1alpha1.Ready()
-	oldCond := state.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Ready()
+	oldCond := state.GetCondition(condv1.ConditionTypeReady)
 
 	// no-change guard
 	if newCond.Equal(oldCond) && reflect.DeepEqual(targets, state.Status.Targets) {
@@ -149,10 +149,10 @@ func (r *reconciler) handleSuccess(ctx context.Context, state *invv1alpha1.Subsc
 		return ctrl.Result{}, nil
 	}
 
-	reconcilers.RecordEvent(r.recorder, state, corev1.EventTypeNormal, invv1alpha1.SubscriptionKind, "ready")
+	reconcilers.RecordEvent(r.recorder, state, corev1.EventTypeNormal, invv1.SubscriptionKind, "ready")
 
-	applyConfig := invv1alpha1apply.Subscription(state.Name, state.Namespace).
-		WithStatus(invv1alpha1apply.SubscriptionStatus().
+	applyConfig := invv1apply.Subscription(state.Name, state.Namespace).
+		WithStatus(invv1apply.SubscriptionStatus().
 			WithConditions(newCond).
 			WithTargets(targets...),
 		)
@@ -164,15 +164,15 @@ func (r *reconciler) handleSuccess(ctx context.Context, state *invv1alpha1.Subsc
 	}), errUpdateStatus)
 }
 
-func (r *reconciler) handleError(ctx context.Context, state *invv1alpha1.Subscription, msg string, err error) (ctrl.Result, error) {
+func (r *reconciler) handleError(ctx context.Context, state *invv1.Subscription, msg string, err error) (ctrl.Result, error) {
 	log := log.FromContext(ctx)
 
 	if err != nil {
 		msg = fmt.Sprintf("%s err %s", msg, err.Error())
 	}
 
-	newCond := condv1alpha1.Failed(msg)
-	oldCond := state.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Failed(msg)
+	oldCond := state.GetCondition(condv1.ConditionTypeReady)
 
 	if newCond.Equal(oldCond) {
 		log.Info("handleError -> no change")
@@ -182,8 +182,8 @@ func (r *reconciler) handleError(ctx context.Context, state *invv1alpha1.Subscri
 	log.Error(msg)
 	reconcilers.RecordEvent(r.recorder, state, corev1.EventTypeWarning, crName, msg)
 
-	applyConfig := invv1alpha1apply.Subscription(state.Name, state.Namespace).
-		WithStatus(invv1alpha1apply.SubscriptionStatus().
+	applyConfig := invv1apply.Subscription(state.Name, state.Namespace).
+		WithStatus(invv1apply.SubscriptionStatus().
 			WithConditions(newCond),
 		)
 

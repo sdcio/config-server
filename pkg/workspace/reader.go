@@ -27,8 +27,8 @@ import (
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/git"
 	"github.com/sdcio/config-server/pkg/git/auth"
 	"k8s.io/apimachinery/pkg/types"
@@ -47,7 +47,7 @@ func NewReader(workspaceDir string, credentialResolver auth.CredentialResolver) 
 	}, nil
 }
 
-func (r *Reader) GetConfigs(ctx context.Context, rollout *invv1alpha1.Rollout) (storebackend.Storer[storebackend.Storer[*config.Config]], error) {
+func (r *Reader) GetConfigs(ctx context.Context, rollout *invv1.Rollout) (storebackend.Storer[storebackend.Storer[*config.Config]], error) {
 	log := log.FromContext(ctx)
 
 	repo, err := git.NewRepo(rollout.Spec.RepoURL)
@@ -97,7 +97,7 @@ func extractConfigsFromRepo(ctx context.Context, repoPath string) (storebackend.
 			return fmt.Errorf("failed to read file %s: %w", path, err)
 		}
 
-		var cfg *configv1alpha1.Config
+		var cfg *configv1.Config
 		if err := yaml.Unmarshal(data, &cfg); err != nil {
 			return fmt.Errorf("failed to parse YAML in file %s: %w", path, err)
 		}
@@ -120,7 +120,7 @@ func extractConfigsFromRepo(ctx context.Context, repoPath string) (storebackend.
 				}
 			}
 			internalcfg := &config.Config{}
-			if err := configv1alpha1.Convert_v1alpha1_Config_To_config_Config(cfg, internalcfg, nil); err != nil {
+			if err := configv1.Convert_v1_Config_To_config_Config(cfg, internalcfg, nil); err != nil {
 				return err
 			}
 			if err := configStore.Create(

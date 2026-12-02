@@ -24,7 +24,7 @@ import (
 
 	"github.com/henderiw/store"
 	"github.com/henderiw/store/memory"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"k8s.io/apimachinery/pkg/util/sets"
 )
 
@@ -50,7 +50,7 @@ type Subscription struct {
 	Labels      map[string]string
 	Enabled     bool
 	Interval    int // 0 = onChange
-	Encoding    invv1alpha1.Encoding
+	Encoding    invv1.Encoding
 	//Outputs []output -> this should be an interface
 }
 
@@ -96,7 +96,7 @@ func (r *Subscriptions) Port() uint {
 
 // AddSubscription adds or updates all subscriptions of a CR, and prunes
 // paths/subscriptions the CR previously owned but no longer declares.
-func (r *Subscriptions) AddSubscription(subscription *invv1alpha1.Subscription) error {
+func (r *Subscriptions) AddSubscription(subscription *invv1.Subscription) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -146,7 +146,7 @@ func (r *Subscriptions) AddSubscription(subscription *invv1alpha1.Subscription) 
 
 // DelSubscription removes everything the CR owns. It works on ownership,
 // not on the CR spec, so entries from older spec versions are removed too.
-func (r *Subscriptions) DelSubscription(subscription *invv1alpha1.Subscription) error {
+func (r *Subscriptions) DelSubscription(subscription *invv1.Subscription) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -206,11 +206,11 @@ type Path struct {
 }
 
 // GetPaths returns the active (Current) paths per encoding, sorted by path.
-func (r *Subscriptions) GetPaths() map[invv1alpha1.Encoding][]Path {
+func (r *Subscriptions) GetPaths() map[invv1.Encoding][]Path {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	encodingPaths := map[invv1alpha1.Encoding][]Path{}
+	encodingPaths := map[invv1.Encoding][]Path{}
 	r.Paths.List(func(k store.Key, subscriptions *PathSubscriptions) {
 		if subscriptions.Current != nil {
 			enc := subscriptions.Current.Encoding
@@ -225,7 +225,7 @@ func (r *Subscriptions) GetPaths() map[invv1alpha1.Encoding][]Path {
 	return encodingPaths
 }
 
-func getSubscription(nsn string, param invv1alpha1.SubscriptionParameters, encoding invv1alpha1.Encoding) *Subscription {
+func getSubscription(nsn string, param invv1.SubscriptionParameters, encoding invv1.Encoding) *Subscription {
 	return &Subscription{
 		NSN:         nsn,
 		Name:        param.Name,

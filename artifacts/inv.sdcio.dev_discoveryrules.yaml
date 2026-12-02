@@ -21,7 +21,7 @@ spec:
     - jsonPath: .status.conditions[?(@.type=='Ready')].status
       name: READY
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: DiscoveryRule is the Schema for the DiscoveryRule API

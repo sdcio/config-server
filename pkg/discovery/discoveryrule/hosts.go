@@ -22,7 +22,7 @@ import (
 	"net/netip"
 
 	"github.com/henderiw/iputil"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 )
 
 type Iterator interface {
@@ -35,32 +35,32 @@ func (r *dr) getHosts(ctx context.Context) (Iterator, error) {
 		return nil, err
 	}
 	switch kind {
-	case invv1alpha1.DiscoveryRuleSpecKindPrefix:
+	case invv1.DiscoveryRuleSpecKindPrefix:
 		prefixes, err := getPrefixes(r.cfg.CR.GetPrefixes())
 		if err != nil {
 			return nil, err
 		}
 		return newHostIterator(prefixes), nil
-	case invv1alpha1.DiscoveryRuleSpecKindAddress:
+	case invv1.DiscoveryRuleSpecKindAddress:
 		return newIterator(r.cfg.CR.GetAddresses(), r.cfg.CR.GetDefaultSchema()), nil
-	case invv1alpha1.DiscoveryRuleSpecKindPod:
+	case invv1.DiscoveryRuleSpecKindPod:
 		return newIterator(r.GetPODDiscoveryAddresses(ctx), r.cfg.CR.GetDefaultSchema()), nil
-	case invv1alpha1.DiscoveryRuleSpecKindSvc:
+	case invv1.DiscoveryRuleSpecKindSvc:
 		return newIterator(r.GetSVCDiscoveryAddresses(ctx), r.cfg.CR.GetDefaultSchema()), nil
 	default:
 		return nil, fmt.Errorf("unsupported discovery rule kind, supporting %v, got %s",
 			[]string{
-				string(invv1alpha1.DiscoveryRuleSpecKindPrefix),
-				string(invv1alpha1.DiscoveryRuleSpecKindAddress),
-				string(invv1alpha1.DiscoveryRuleSpecKindSvc),
-				string(invv1alpha1.DiscoveryRuleSpecKindPod),
+				string(invv1.DiscoveryRuleSpecKindPrefix),
+				string(invv1.DiscoveryRuleSpecKindAddress),
+				string(invv1.DiscoveryRuleSpecKindSvc),
+				string(invv1.DiscoveryRuleSpecKindPod),
 			},
 			r.cfg.CR.GetObjectKind().GroupVersionKind().Kind,
 		)
 	}
 }
 
-func getHosts(drPrefixes []invv1alpha1.DiscoveryRulePrefix) ([]string, error) {
+func getHosts(drPrefixes []invv1.DiscoveryRulePrefix) ([]string, error) {
 	prefixes, err := getPrefixes(drPrefixes)
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ type prefixIterator struct {
 }
 
 type hostInfo struct {
-	defaultSchema *invv1alpha1.SchemaKey
+	defaultSchema *invv1.SchemaKey
 	Address       string
 	hostName      string
 }
@@ -156,7 +156,7 @@ func isExcluded(a netip.Addr, excludes []*iputil.Prefix) bool {
 	return false
 }
 
-func getPrefixes(drPrefixes []invv1alpha1.DiscoveryRulePrefix) ([]prefix, error) {
+func getPrefixes(drPrefixes []invv1.DiscoveryRulePrefix) ([]prefix, error) {
 	prefixes := make([]prefix, 0, len(drPrefixes))
 	for _, drPrefix := range drPrefixes {
 		pi, err := iputil.New(drPrefix.Prefix)
@@ -180,12 +180,12 @@ func getPrefixes(drPrefixes []invv1alpha1.DiscoveryRulePrefix) ([]prefix, error)
 }
 
 type iterator struct {
-	defaultSchema *invv1alpha1.SchemaKey
-	addresses     []invv1alpha1.DiscoveryRuleAddress
+	defaultSchema *invv1.SchemaKey
+	addresses     []invv1.DiscoveryRuleAddress
 	index         int
 }
 
-func newIterator(addresses []invv1alpha1.DiscoveryRuleAddress, defaultSchema *invv1alpha1.SchemaKey) Iterator {
+func newIterator(addresses []invv1.DiscoveryRuleAddress, defaultSchema *invv1.SchemaKey) Iterator {
 	return &iterator{
 		defaultSchema: defaultSchema,
 		addresses:     addresses,

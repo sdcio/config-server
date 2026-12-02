@@ -21,8 +21,8 @@ import (
 	fmt "fmt"
 	http "net/http"
 
-	configv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1"
+	invv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1"
 	discovery "k8s.io/client-go/discovery"
 	rest "k8s.io/client-go/rest"
 	flowcontrol "k8s.io/client-go/util/flowcontrol"
@@ -30,25 +30,25 @@ import (
 
 type Interface interface {
 	Discovery() discovery.DiscoveryInterface
-	ConfigV1alpha1() configv1alpha1.ConfigV1alpha1Interface
-	InvV1alpha1() invv1alpha1.InvV1alpha1Interface
+	ConfigV1() configv1.ConfigV1Interface
+	InvV1() invv1.InvV1Interface
 }
 
 // Clientset contains the clients for groups.
 type Clientset struct {
 	*discovery.DiscoveryClient
-	configV1alpha1 *configv1alpha1.ConfigV1alpha1Client
-	invV1alpha1    *invv1alpha1.InvV1alpha1Client
+	configV1 *configv1.ConfigV1Client
+	invV1    *invv1.InvV1Client
 }
 
-// ConfigV1alpha1 retrieves the ConfigV1alpha1Client
-func (c *Clientset) ConfigV1alpha1() configv1alpha1.ConfigV1alpha1Interface {
-	return c.configV1alpha1
+// ConfigV1 retrieves the ConfigV1Client
+func (c *Clientset) ConfigV1() configv1.ConfigV1Interface {
+	return c.configV1
 }
 
-// InvV1alpha1 retrieves the InvV1alpha1Client
-func (c *Clientset) InvV1alpha1() invv1alpha1.InvV1alpha1Interface {
-	return c.invV1alpha1
+// InvV1 retrieves the InvV1Client
+func (c *Clientset) InvV1() invv1.InvV1Interface {
+	return c.invV1
 }
 
 // Discovery retrieves the DiscoveryClient
@@ -95,11 +95,11 @@ func NewForConfigAndClient(c *rest.Config, httpClient *http.Client) (*Clientset,
 
 	var cs Clientset
 	var err error
-	cs.configV1alpha1, err = configv1alpha1.NewForConfigAndClient(&configShallowCopy, httpClient)
+	cs.configV1, err = configv1.NewForConfigAndClient(&configShallowCopy, httpClient)
 	if err != nil {
 		return nil, err
 	}
-	cs.invV1alpha1, err = invv1alpha1.NewForConfigAndClient(&configShallowCopy, httpClient)
+	cs.invV1, err = invv1.NewForConfigAndClient(&configShallowCopy, httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -124,8 +124,8 @@ func NewForConfigOrDie(c *rest.Config) *Clientset {
 // New creates a new Clientset for the given RESTClient.
 func New(c rest.Interface) *Clientset {
 	var cs Clientset
-	cs.configV1alpha1 = configv1alpha1.New(c)
-	cs.invV1alpha1 = invv1alpha1.New(c)
+	cs.configV1 = configv1.New(c)
+	cs.invV1 = invv1.New(c)
 
 	cs.DiscoveryClient = discovery.NewDiscoveryClient(c)
 	return &cs

@@ -19,10 +19,10 @@ package fake
 
 import (
 	clientset "github.com/sdcio/config-server/pkg/generated/clientset/versioned"
-	configv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1alpha1"
-	fakeconfigv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1alpha1/fake"
-	invv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1alpha1"
-	fakeinvv1alpha1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1alpha1/fake"
+	configv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1"
+	fakeconfigv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/config/v1/fake"
+	invv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1"
+	fakeinvv1 "github.com/sdcio/config-server/pkg/generated/clientset/versioned/typed/inv/v1/fake"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/watch"
@@ -96,12 +96,12 @@ var (
 	_ testing.FakeClient  = &Clientset{}
 )
 
-// ConfigV1alpha1 retrieves the ConfigV1alpha1Client
-func (c *Clientset) ConfigV1alpha1() configv1alpha1.ConfigV1alpha1Interface {
-	return &fakeconfigv1alpha1.FakeConfigV1alpha1{Fake: &c.Fake}
+// ConfigV1 retrieves the ConfigV1Client
+func (c *Clientset) ConfigV1() configv1.ConfigV1Interface {
+	return &fakeconfigv1.FakeConfigV1{Fake: &c.Fake}
 }
 
-// InvV1alpha1 retrieves the InvV1alpha1Client
-func (c *Clientset) InvV1alpha1() invv1alpha1.InvV1alpha1Interface {
-	return &fakeinvv1alpha1.FakeInvV1alpha1{Fake: &c.Fake}
+// InvV1 retrieves the InvV1Client
+func (c *Clientset) InvV1() invv1.InvV1Interface {
+	return &fakeinvv1.FakeInvV1{Fake: &c.Fake}
 }

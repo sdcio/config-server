@@ -3,7 +3,7 @@
 # 1. they serve as unit tests
 # 2. they can be used as discovery rules examples
 ####### HEADER END #######
-apiVersion: inv.sdcio.dev/v1alpha1
+apiVersion: inv.sdcio.dev/v1
 kind: DiscoveryVendorProfile
 metadata:
   name: srl.nokia.sdcio.dev

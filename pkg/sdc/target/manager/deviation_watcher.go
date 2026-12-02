@@ -27,8 +27,8 @@ import (
 	"github.com/henderiw/logger/log"
 	"github.com/pkg/errors"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc/codes"
@@ -68,7 +68,7 @@ func NewDeviationWatcher(
 // We prefix the deviation with a prefix to avoid collision between config deviation names
 // and target deviation names
 func (r *DeviationWatcher) getTargetDeviationName() string {
-	return configv1alpha1.DeviationName(configv1alpha1.DeviationType_TARGET, r.key.Name)
+	return configv1.DeviationName(configv1.DeviationType_TARGET, r.key.Name)
 }
 
 func (r *DeviationWatcher) getTargetDeviationKey() types.NamespacedName {
@@ -228,15 +228,15 @@ func (r *DeviationWatcher) processDeviations(ctx context.Context, deviations map
 		configDevs := ConvertSdcpbDeviations2Deviations(ctx, devs)
 
 		nsn := r.getTargetDeviationKey()
-		typ := configv1alpha1.DeviationType_CONFIG
+		typ := configv1.DeviationType_CONFIG
 		if configName == unManagedConfigDeviation {
 			log.Info("target device deviations", "devs", len(configDevs))
-			typ = configv1alpha1.DeviationType_TARGET
+			typ = configv1.DeviationType_TARGET
 		} else {
 			parts := strings.SplitN(configName, ".", 2)
 			nsn = types.NamespacedName{
 				Namespace: parts[0],
-				Name:      configv1alpha1.DeviationName(configv1alpha1.DeviationType_CONFIG, parts[1]),
+				Name:      configv1.DeviationName(configv1.DeviationType_CONFIG, parts[1]),
 			}
 			if len(parts) != 2 {
 				log.Error("unexpected configName", "got", configName)
@@ -251,8 +251,8 @@ func (r *DeviationWatcher) processDeviations(ctx context.Context, deviations map
 func (r *DeviationWatcher) processDSDeviations(
 	ctx context.Context,
 	nsn types.NamespacedName,
-	deviations []configv1alpha1.ConfigDeviation,
-	typ configv1alpha1.DeviationType,
+	deviations []configv1.ConfigDeviation,
+	typ configv1.DeviationType,
 ) {
 	log := log.FromContext(ctx)
 
@@ -260,11 +260,11 @@ func (r *DeviationWatcher) processDSDeviations(
 		return deviations[i].Path < deviations[j].Path
 	})
 
-	applyDeviation := configv1alpha1apply.Deviation(nsn.Name, nsn.Namespace).
+	applyDeviation := configv1apply.Deviation(nsn.Name, nsn.Namespace).
 		WithLabels(map[string]string{
 			config.TargetNameKey:      r.key.Name,
 		}).
-		WithSpec(configv1alpha1apply.DeviationSpec().
+		WithSpec(configv1apply.DeviationSpec().
 			WithDeviationType(typ).
 			WithDeviations(configDeviationsToApply(deviations)...),
 		)
@@ -287,7 +287,7 @@ func (r *DeviationWatcher) clearTargetDeviation(
 	log := log.FromContext(ctx)
 
 	nsn := r.getTargetDeviationKey()
-	deviation := &configv1alpha1.Deviation{}
+	deviation := &configv1.Deviation{}
 	if err := r.client.Get(ctx, nsn, deviation); err != nil {
 		log.Error("cannot get intent for recieved deviation", "config", nsn, "err", err)
 		return
@@ -299,8 +299,8 @@ func (r *DeviationWatcher) clearTargetDeviation(
 
 	log.Info("clear deviations", "nsn", nsn)
 
-	applyDeviation := configv1alpha1apply.Deviation(nsn.Name, nsn.Namespace).
-		WithSpec(configv1alpha1apply.DeviationSpec())
+	applyDeviation := configv1apply.Deviation(nsn.Name, nsn.Namespace).
+		WithSpec(configv1apply.DeviationSpec())
 		// empty spec with no deviations — SSA with Force will clear the field
 
 	if err := r.client.Apply(ctx, applyDeviation, &client.ApplyOptions{
@@ -310,9 +310,9 @@ func (r *DeviationWatcher) clearTargetDeviation(
 	}
 }
 
-func ConvertSdcpbDeviations2Deviations(ctx context.Context, devs []*sdcpb.WatchDeviationResponse) []configv1alpha1.ConfigDeviation {
+func ConvertSdcpbDeviations2Deviations(ctx context.Context, devs []*sdcpb.WatchDeviationResponse) []configv1.ConfigDeviation {
 	log := log.FromContext(ctx)
-	deviations := make([]configv1alpha1.ConfigDeviation, 0, len(devs))
+	deviations := make([]configv1.ConfigDeviation, 0, len(devs))
 	for _, dev := range devs {
 
 		desiredValue, err := getDeviationString(dev.GetExpectedValue())
@@ -325,7 +325,7 @@ func ConvertSdcpbDeviations2Deviations(ctx context.Context, devs []*sdcpb.WatchD
 			log.Error("cannot protomarshal desiredValue", "val", dev.GetExpectedValue(), "error", err)
 		}
 
-		deviations = append(deviations, configv1alpha1.ConfigDeviation{
+		deviations = append(deviations, configv1.ConfigDeviation{
 			Path:         dev.GetPath().ToXPath(false),
 			DesiredValue: desiredValue,
 			ActualValue:  currentValue,
@@ -348,10 +348,10 @@ func getDeviationString(val *sdcpb.TypedValue) (*string, error) {
 	return v, nil
 }
 
-func configDeviationsToApply(devs []configv1alpha1.ConfigDeviation) []*configv1alpha1apply.ConfigDeviationApplyConfiguration {
-	result := make([]*configv1alpha1apply.ConfigDeviationApplyConfiguration, 0, len(devs))
+func configDeviationsToApply(devs []configv1.ConfigDeviation) []*configv1apply.ConfigDeviationApplyConfiguration {
+	result := make([]*configv1apply.ConfigDeviationApplyConfiguration, 0, len(devs))
 	for _, d := range devs {
-		a := configv1alpha1apply.ConfigDeviation().
+		a := configv1apply.ConfigDeviation().
 			WithPath(d.Path).
 			WithReason(d.Reason)
 		if d.DesiredValue != nil {

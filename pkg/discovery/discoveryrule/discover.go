@@ -22,7 +22,7 @@ import (
 	"fmt"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 )
 
 func (r *dr) discover(ctx context.Context, h *hostInfo) error {
@@ -41,9 +41,9 @@ func (r *dr) discover(ctx context.Context, h *hostInfo) error {
 		if r.cfg.DefaultSchema == nil {
 			return fmt.Errorf("cannot create a static target w/o a default schema")
 		}
-		discover, ok := r.protocols.get(invv1alpha1.Protocol_NONE)
+		discover, ok := r.protocols.get(invv1.Protocol_NONE)
 		if !ok {
-			return fmt.Errorf("unsupported protocol :%s", string(invv1alpha1.Protocol_NONE))
+			return fmt.Errorf("unsupported protocol :%s", string(invv1.Protocol_NONE))
 		}
 		if err := discover(ctx, h, r.cfg.TargetConnectionProfiles[0].Connectionprofile); err != nil {
 			log.Error("discovery failed", "error", err.Error())
@@ -77,11 +77,11 @@ func (r *dr) discover(ctx context.Context, h *hostInfo) error {
 // retruns the profiles used for discovery; if discovery was already done we retry with the same profile first
 // this function returns the discovery connection profile list and the order is changed based on the fact discovery
 // was already done
-func (r *dr) getDiscoveryProfiles(_ context.Context, _ *hostInfo) []*invv1alpha1.TargetConnectionProfile {
+func (r *dr) getDiscoveryProfiles(_ context.Context, _ *hostInfo) []*invv1.TargetConnectionProfile {
 	//address := h.Address
 
 	found := false // represent the status of the fact that we found the initial discovery profile
-	discoveryProfiles := make([]*invv1alpha1.TargetConnectionProfile, 0, len(r.cfg.DiscoveryProfile.Connectionprofiles))
+	discoveryProfiles := make([]*invv1.TargetConnectionProfile, 0, len(r.cfg.DiscoveryProfile.Connectionprofiles))
 	// TODO optimize reuse of the exisiting profile -> if discovery is already done, do we reuse the profile that was successfull
 	/*
 		t, ok := targets.get(address)

@@ -26,10 +26,10 @@ import (
 
 	"github.com/henderiw/logger/log"
 	"github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"github.com/sdcio/config-server/pkg/reconcilers/eventhandler"
@@ -69,7 +69,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := configv1alpha1apply.ConfigSet(name, namespace)
+			ac := configv1apply.ConfigSet(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -80,9 +80,9 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		Owns(&configv1alpha1.Config{}).
-		For(&configv1alpha1.ConfigSet{}).
-		Watches(&configv1alpha1.Target{}, &eventhandler.TargetForConfigSet{Client: mgr.GetClient(), ControllerName: reconcilerName}).
+		Owns(&configv1.Config{}).
+		For(&configv1.ConfigSet{}).
+		Watches(&configv1.Target{}, &eventhandler.TargetForConfigSet{Client: mgr.GetClient(), ControllerName: reconcilerName}).
 		Complete(r)
 }
 
@@ -97,7 +97,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	configSet := &configv1alpha1.ConfigSet{}
+	configSet := &configv1.ConfigSet{}
 	if err := r.client.Get(ctx, req.NamespacedName, configSet); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if resource.IgnoreNotFound(err) != nil {
@@ -167,7 +167,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 }
 
 // unrollDownstreamTargets list the targets
-func (r *reconciler) unrollDownstreamTargets(ctx context.Context, configSet *configv1alpha1.ConfigSet) ([]types.NamespacedName, error) {
+func (r *reconciler) unrollDownstreamTargets(ctx context.Context, configSet *configv1.ConfigSet) ([]types.NamespacedName, error) {
 	selector, err := metav1.LabelSelectorAsSelector(configSet.Spec.Target.TargetSelector)
 	if err != nil {
 		return nil, fmt.Errorf("parsing selector failed: err: %s", err.Error())
@@ -177,7 +177,7 @@ func (r *reconciler) unrollDownstreamTargets(ctx context.Context, configSet *con
 		client.MatchingLabelsSelector{Selector: selector},
 	}
 
-	targetList := &configv1alpha1.TargetList{}
+	targetList := &configv1.TargetList{}
 	if err := r.client.List(ctx, targetList, opts...); err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (r *reconciler) unrollDownstreamTargets(ctx context.Context, configSet *con
 	return targets, nil
 }
 
-func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha1.ConfigSet, targets []types.NamespacedName) error {
+func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1.ConfigSet, targets []types.NamespacedName) error {
 	log := log.FromContext(ctx)
 
 	// get the existing configs to see if the config is present; if the configset's target is no
@@ -202,9 +202,9 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 	existingConfigs := r.getOrphanConfigsFromConfigSet(ctx, configSet)
 
 	// TODO run in parallel and/or try 1 first to see if the validation works or not
-	targetsStatus := make([]configv1alpha1.ConfigSetTargetStatus, len(targets))
+	targetsStatus := make([]configv1.ConfigSetTargetStatus, len(targets))
 	for i, target := range targets {
-		targetsStatus[i] = configv1alpha1.ConfigSetTargetStatus{Name: target.Name}
+		targetsStatus[i] = configv1.ConfigSetTargetStatus{Name: target.Name}
 
 		desired := buildConfig(ctx, configSet, target)
 		nsnKey := types.NamespacedName{Namespace: desired.Namespace, Name: desired.Name}
@@ -215,11 +215,11 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 
 		if !ok { // config does not exist -> create it
 			if err := r.client.Create(ctx, desired); err != nil {
-				targetsStatus[i].Condition = condv1alpha1.Failed(err.Error())
+				targetsStatus[i].Condition = condv1.Failed(err.Error())
 				log.Error("cannot create config", "name", nsnKey.Name, "error", err.Error())
 				continue
 			}
-			targetsStatus[i].Condition = configv1alpha1.ConfigNotReady(desired.GetGeneration(), configv1alpha1.ConfigReasonPending, "creating")
+			targetsStatus[i].Condition = configv1.ConfigNotReady(desired.GetGeneration(), configv1.ConfigReasonPending, "creating")
 			continue
 		}
 
@@ -231,13 +231,13 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 
 		newHash, err := newConfig.CalculateHash()
 		if err != nil {
-			targetsStatus[i].Condition = condv1alpha1.Failed(err.Error())
+			targetsStatus[i].Condition = condv1.Failed(err.Error())
 			log.Error("cannot calculate hash", "name", nsnKey.Name, "error", err.Error())
 			continue
 		}
 		oldHash, err := oldConfig.CalculateHash()
 		if err != nil {
-			targetsStatus[i].Condition = condv1alpha1.Failed(err.Error())
+			targetsStatus[i].Condition = condv1.Failed(err.Error())
 			log.Error("cannot calculate hash", "name", nsnKey.Name, "error", err.Error())
 			continue
 		}
@@ -247,11 +247,11 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 			continue
 		}
 		if err := r.client.Update(ctx, newConfig); err != nil {
-			targetsStatus[i].Condition = condv1alpha1.Failed(err.Error())
+			targetsStatus[i].Condition = condv1.Failed(err.Error())
 			log.Error("cannot update config", "name", nsnKey.Name, "error", err.Error())
 			continue
 		}
-		targetsStatus[i].Condition = configv1alpha1.ConfigNotReady(newConfig.GetGeneration(), configv1alpha1.ConfigReasonPending, "updating")
+		targetsStatus[i].Condition = configv1.ConfigNotReady(newConfig.GetGeneration(), configv1.ConfigReasonPending, "updating")
 	}
 
 	// These configs no longer match a target
@@ -270,20 +270,20 @@ func (r *reconciler) ensureConfigs(ctx context.Context, configSet *configv1alpha
 // {Type: Ready, Status: False} with an empty Reason when the condition is
 // absent; a freshly created child is waiting for its first transaction, so
 // report it as Pending, the same as the API does (ConfigNotReady).
-func readyOf(cfg *configv1alpha1.Config) condv1alpha1.Condition {
-	c := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+func readyOf(cfg *configv1.Config) condv1.Condition {
+	c := cfg.GetCondition(condv1.ConditionTypeReady)
 	if c.Reason == "" {
-		return configv1alpha1.ConfigNotReady(cfg.GetGeneration(), configv1alpha1.ConfigReasonPending, "config has not reported Ready yet")
+		return configv1.ConfigNotReady(cfg.GetGeneration(), configv1.ConfigReasonPending, "config has not reported Ready yet")
 	}
 	return c
 }
 
 // getOrphanConfigsFromConfigSet returns the children owned by this configSet
-func (r *reconciler) getOrphanConfigsFromConfigSet(ctx context.Context, configSet *configv1alpha1.ConfigSet) map[types.NamespacedName]*configv1alpha1.Config {
+func (r *reconciler) getOrphanConfigsFromConfigSet(ctx context.Context, configSet *configv1.ConfigSet) map[types.NamespacedName]*configv1.Config {
 	log := log.FromContext(ctx)
-	existingConfigs := map[types.NamespacedName]*configv1alpha1.Config{}
+	existingConfigs := map[types.NamespacedName]*configv1.Config{}
 	// get existing configs
-	configList := &configv1alpha1.ConfigList{}
+	configList := &configv1.ConfigList{}
 	if err := r.client.List(ctx, configList); err != nil {
 		log.Error("unexpected object in store")
 		return existingConfigs
@@ -303,7 +303,7 @@ func (r *reconciler) getOrphanConfigsFromConfigSet(ctx context.Context, configSe
 	return existingConfigs
 }
 
-func buildConfig(_ context.Context, configSet *configv1alpha1.ConfigSet, target types.NamespacedName) *configv1alpha1.Config {
+func buildConfig(_ context.Context, configSet *configv1.ConfigSet, target types.NamespacedName) *configv1.Config {
 	// clone: never write target-specific keys into the ConfigSet's own maps
 	labels := maps.Clone(configSet.Labels)
 	if labels == nil {
@@ -311,7 +311,7 @@ func buildConfig(_ context.Context, configSet *configv1alpha1.ConfigSet, target 
 	}
 	labels[config.TargetNameKey] = target.Name
 
-	return configv1alpha1.BuildConfig(
+	return configv1.BuildConfig(
 		metav1.ObjectMeta{
 			Name:        fmt.Sprintf("%s-%s", configSet.Name, target.Name),
 			Namespace:   configSet.Namespace,
@@ -327,13 +327,13 @@ func buildConfig(_ context.Context, configSet *configv1alpha1.ConfigSet, target 
 				},
 			},
 		},
-		configv1alpha1.ConfigSpec{
+		configv1.ConfigSpec{
 			Lifecycle: configSet.Spec.Lifecycle,
 			Priority:  configSet.Spec.Priority,
 			Config:    configSet.Spec.Config,
 			Revertive: configSet.Spec.Revertive,
 		},
-		configv1alpha1.ConfigStatus{},
+		configv1.ConfigStatus{},
 	)
 }
 
@@ -350,21 +350,21 @@ func mergeStringMap(dst, src map[string]string) map[string]string {
 	return dst
 }
 
-func (r *reconciler) handleSuccess(ctx context.Context, configSetOrig, configSet *configv1alpha1.ConfigSet) error {
-	return r.updateStatus(ctx, configSetOrig, configSet, condv1alpha1.Ready(), corev1.EventTypeNormal)
+func (r *reconciler) handleSuccess(ctx context.Context, configSetOrig, configSet *configv1.ConfigSet) error {
+	return r.updateStatus(ctx, configSetOrig, configSet, condv1.Ready(), corev1.EventTypeNormal)
 }
 
-func (r *reconciler) handlePending(ctx context.Context, configSetOrig, configSet *configv1alpha1.ConfigSet, msg string) error {
+func (r *reconciler) handlePending(ctx context.Context, configSetOrig, configSet *configv1.ConfigSet, msg string) error {
 	return r.updateStatus(ctx, configSetOrig, configSet,
-		condv1alpha1.NewCondition(condv1alpha1.ConditionTypeReady, metav1.ConditionFalse, configv1alpha1.ConfigReasonPending, msg),
+		condv1.NewCondition(condv1.ConditionTypeReady, metav1.ConditionFalse, configv1.ConfigReasonPending, msg),
 		corev1.EventTypeNormal)
 }
 
-func (r *reconciler) handleError(ctx context.Context, configSetOrig, configSet *configv1alpha1.ConfigSet, msg string, err error) error {
+func (r *reconciler) handleError(ctx context.Context, configSetOrig, configSet *configv1.ConfigSet, msg string, err error) error {
 	if err != nil {
 		msg = fmt.Sprintf("%s err %s", msg, err.Error())
 	}
-	return r.updateStatus(ctx, configSetOrig, configSet, condv1alpha1.Failed(msg), corev1.EventTypeWarning)
+	return r.updateStatus(ctx, configSetOrig, configSet, condv1.Failed(msg), corev1.EventTypeWarning)
 }
 
 // updateStatus applies the Ready condition and per-target statuses via SSA.
@@ -372,14 +372,14 @@ func (r *reconciler) handleError(ctx context.Context, configSetOrig, configSet *
 // and no-op writes are skipped (comparison ignores timestamps).
 func (r *reconciler) updateStatus(
 	ctx context.Context,
-	configSetOrig, configSet *configv1alpha1.ConfigSet,
-	newCond condv1alpha1.Condition,
+	configSetOrig, configSet *configv1.ConfigSet,
+	newCond condv1.Condition,
 	eventType string,
 ) error {
 	log := log.FromContext(ctx)
 
 	newCond.ObservedGeneration = configSet.Generation
-	oldCond := configSetOrig.GetCondition(condv1alpha1.ConditionTypeReady)
+	oldCond := configSetOrig.GetCondition(condv1.ConditionTypeReady)
 	newCond.LastTransitionTime = keepTransitionTime(oldCond, newCond)
 
 	carryTargetTransitionTimes(configSetOrig.Status.Targets, configSet.Status.Targets)
@@ -398,14 +398,14 @@ func (r *reconciler) updateStatus(
 		if msg == "" {
 			msg = strings.ToLower(newCond.Reason)
 		}
-		reconcilers.RecordEvent(r.recorder, configSet, eventType, configv1alpha1.ConfigSetKind, msg)
+		reconcilers.RecordEvent(r.recorder, configSet, eventType, configv1.ConfigSetKind, msg)
 	}
 
-	statusApply := configv1alpha1apply.ConfigSetStatus().
+	statusApply := configv1apply.ConfigSetStatus().
 		WithConditions(newCond).
 		WithTargets(targetStatusToApply(configSet.Status.Targets)...)
 
-	applyConfig := configv1alpha1apply.ConfigSet(configSet.Name, configSet.Namespace).
+	applyConfig := configv1apply.ConfigSet(configSet.Name, configSet.Namespace).
 		WithStatus(statusApply)
 
 	return r.client.Status().Apply(ctx, applyConfig, &client.SubResourceApplyOptions{
@@ -427,19 +427,19 @@ const (
 // Only the outcome reasons Failed and Unrecoverable are failures; every other
 // Ready=False reason of a Config (Pending, TargetNotFound, TargetDeleting,
 // TargetNotReady, TargetRuntimeNotReady) means the config is still waiting.
-func classify(c condv1alpha1.Condition) overallState {
+func classify(c condv1.Condition) overallState {
 	if c.IsTrue() {
 		return stateReady
 	}
-	switch condv1alpha1.ConditionReason(c.Reason) {
-	case condv1alpha1.ConditionReasonFailed, condv1alpha1.ConditionReasonUnrecoverable:
+	switch condv1.ConditionReason(c.Reason) {
+	case condv1.ConditionReasonFailed, condv1.ConditionReasonUnrecoverable:
 		return stateFailed
 	default:
 		return statePending
 	}
 }
 
-func determineOverallStatus(configSet *configv1alpha1.ConfigSet) (overallState, string) {
+func determineOverallStatus(configSet *configv1.ConfigSet) (overallState, string) {
 	var failed, pending []string
 	for _, ts := range configSet.Status.Targets {
 		switch classify(ts.Condition) {
@@ -460,15 +460,15 @@ func determineOverallStatus(configSet *configv1alpha1.ConfigSet) (overallState, 
 }
 
 // keepTransitionTime returns the old transition time if the status did not change.
-func keepTransitionTime(oldCond, newCond condv1alpha1.Condition) metav1.Time {
+func keepTransitionTime(oldCond, newCond condv1.Condition) metav1.Time {
 	if oldCond.Status == newCond.Status && !oldCond.LastTransitionTime.IsZero() {
 		return oldCond.LastTransitionTime
 	}
 	return newCond.LastTransitionTime
 }
 
-func carryTargetTransitionTimes(orig, cur []configv1alpha1.ConfigSetTargetStatus) {
-	prev := make(map[string]condv1alpha1.Condition, len(orig))
+func carryTargetTransitionTimes(orig, cur []configv1.ConfigSetTargetStatus) {
+	prev := make(map[string]condv1.Condition, len(orig))
 	for _, t := range orig {
 		prev[t.Name] = t.Condition
 	}
@@ -479,7 +479,7 @@ func carryTargetTransitionTimes(orig, cur []configv1alpha1.ConfigSetTargetStatus
 	}
 }
 
-func targetsEqual(a, b []configv1alpha1.ConfigSetTargetStatus) bool {
+func targetsEqual(a, b []configv1.ConfigSetTargetStatus) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -491,10 +491,10 @@ func targetsEqual(a, b []configv1alpha1.ConfigSetTargetStatus) bool {
 	return true
 }
 
-func targetStatusToApply(targets []configv1alpha1.ConfigSetTargetStatus) []*configv1alpha1apply.ConfigSetTargetStatusApplyConfiguration {
-	result := make([]*configv1alpha1apply.ConfigSetTargetStatusApplyConfiguration, 0, len(targets))
+func targetStatusToApply(targets []configv1.ConfigSetTargetStatus) []*configv1apply.ConfigSetTargetStatusApplyConfiguration {
+	result := make([]*configv1apply.ConfigSetTargetStatusApplyConfiguration, 0, len(targets))
 	for _, t := range targets {
-		ac := configv1alpha1apply.ConfigSetTargetStatus().
+		ac := configv1apply.ConfigSetTargetStatus().
 			WithName(t.Name)
 		ac.Condition = t.Condition
 		result = append(result, ac)

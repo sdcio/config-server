@@ -36,7 +36,7 @@ spec:
     - jsonPath: .spec.subscriptions[0].interval
       name: INTERVAL
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: Subscription is the Schema for the Subscription API

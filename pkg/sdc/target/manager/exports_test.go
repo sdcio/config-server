@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,14 +119,14 @@ func TestPromLabels(t *testing.T) {
 // of each encoding sorted, whatever the insertion order (PR #513 review).
 func TestGetPathsSortedPerEncoding(t *testing.T) {
 	subs := NewSubscriptions()
-	sub := &invv1alpha1.Subscription{
-		Spec: invv1alpha1.SubscriptionSpec{
-			Encoding: ptr.To(invv1alpha1.Encoding_ASCII),
-			Subscriptions: []invv1alpha1.SubscriptionParameters{{
+	sub := &invv1.Subscription{
+		Spec: invv1.SubscriptionSpec{
+			Encoding: ptr.To(invv1.Encoding_ASCII),
+			Subscriptions: []invv1.SubscriptionParameters{{
 				Name:       "s",
 				Mode:       "onChange",
 				Paths:      []string{"/z", "/a", "/m", "/b"},
-				AdminState: ptr.To(invv1alpha1.AdminState_ENABLED),
+				AdminState: ptr.To(invv1.AdminState_ENABLED),
 			}},
 		},
 	}
@@ -134,7 +134,7 @@ func TestGetPathsSortedPerEncoding(t *testing.T) {
 	sub.SetName("s")
 	require.NoError(t, subs.AddSubscription(sub))
 
-	paths := subs.GetPaths()[invv1alpha1.Encoding_ASCII]
+	paths := subs.GetPaths()[invv1.Encoding_ASCII]
 	require.Len(t, paths, 4)
 	for i := 1; i < len(paths); i++ {
 		assert.Less(t, paths[i-1].Path, paths[i].Path, "paths must be sorted")

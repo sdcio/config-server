@@ -33,7 +33,7 @@ spec:
     - jsonPath: .spec.sync[0].interval
       name: INTERVAL
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: TargetSyncProfile is the Schema for the TargetSyncProfile API

@@ -35,9 +35,9 @@ func TestGetObject(t *testing.T) {
 		/*
 			"Config": {
 				path:        "../../example/config/config.yaml",
-				addToScheme: configv1alpha1.AddToScheme,
-				gv:         configv1alpha1.ConfigGroupVersion,
-				obj:         &configv1alpha1.Config{},
+				addToScheme: configv1.AddToScheme,
+				gv:         configv1.ConfigGroupVersion,
+				obj:         &configv1.Config{},
 			},
 		*/
 	}

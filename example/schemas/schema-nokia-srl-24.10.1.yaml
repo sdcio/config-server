@@ -1,4 +1,4 @@
-apiVersion: inv.sdcio.dev/v1alpha1
+apiVersion: inv.sdcio.dev/v1
 kind: Schema
 metadata:
   name: srl.nokia.sdcio.dev-24.10.1

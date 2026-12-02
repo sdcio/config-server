@@ -33,7 +33,7 @@ spec:
     - jsonPath: .spec.repositories[0].ref
       name: REF
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: Schema is the Schema for the Schema API

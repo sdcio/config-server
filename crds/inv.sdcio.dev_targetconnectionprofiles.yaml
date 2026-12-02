@@ -33,7 +33,7 @@ spec:
     - jsonPath: .spec.skipVerify
       name: SKIPVERIFY
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: TargetConnectionProfile is the Schema for the TargetConnectionProfile

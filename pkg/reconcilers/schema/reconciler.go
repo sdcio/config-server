@@ -26,10 +26,10 @@ import (
 
 	"github.com/henderiw/logger/log"
 	pkgerrors "github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	sdcerrors "github.com/sdcio/config-server/pkg/errors"
-	invv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1alpha1"
+	invv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1"
 	"github.com/sdcio/config-server/pkg/git/auth/secret"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
@@ -88,7 +88,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := invv1alpha1apply.Schema(name, namespace)
+			ac := invv1apply.Schema(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -111,7 +111,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&invv1alpha1.Schema{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&invv1.Schema{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&corev1.Secret{}, &eventhandler.SecretForSchemaEventHandler{Client: mgr.GetClient(), ControllerName: reconcilerName}).
 		Complete(r)
 }
@@ -130,7 +130,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	schema := &invv1alpha1.Schema{}
+	schema := &invv1.Schema{}
 	if err := r.client.Get(ctx, req.NamespacedName, schema); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if !k8serrors.IsNotFound(err) {
@@ -206,9 +206,9 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	if !dirExists {
 		// SSA apply for loading condition
-		loadingApply := invv1alpha1apply.Schema(schema.Name, schema.Namespace).
-			WithStatus(invv1alpha1apply.SchemaStatus().
-				WithConditions(invv1alpha1.Loading()),
+		loadingApply := invv1apply.Schema(schema.Name, schema.Namespace).
+			WithStatus(invv1apply.SchemaStatus().
+				WithConditions(invv1.Loading()),
 			)
 		if err := r.client.Status().Apply(ctx, loadingApply, &client.SubResourceApplyOptions{
 			ApplyOptions: client.ApplyOptions{
@@ -283,12 +283,12 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 }
 
-func (r *reconciler) handleSuccess(ctx context.Context, schema *invv1alpha1.Schema, updatedStatus *invv1alpha1.SchemaStatus) (ctrl.Result, error) {
+func (r *reconciler) handleSuccess(ctx context.Context, schema *invv1.Schema, updatedStatus *invv1.SchemaStatus) (ctrl.Result, error) {
 	log := log.FromContext(ctx)
 	log.Debug("handleSuccess", "key", schema.GetNamespacedName(), "status old", schema.DeepCopy().Status)
 
-	newCond := condv1alpha1.Ready()
-	oldCond := schema.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Ready()
+	oldCond := schema.GetCondition(condv1.ConditionTypeReady)
 
 	// no-change guard includes both condition and repositories
 	if newCond.Equal(oldCond) && reflect.DeepEqual(updatedStatus.Repositories, schema.Status.Repositories) {
@@ -296,9 +296,9 @@ func (r *reconciler) handleSuccess(ctx context.Context, schema *invv1alpha1.Sche
 		return ctrl.Result{}, nil
 	}
 
-	reconcilers.RecordEvent(r.recorder, schema, corev1.EventTypeNormal, invv1alpha1.SchemaKind, "ready")
+	reconcilers.RecordEvent(r.recorder, schema, corev1.EventTypeNormal, invv1.SchemaKind, "ready")
 
-	statusApply := invv1alpha1apply.SchemaStatus().
+	statusApply := invv1apply.SchemaStatus().
 		WithConditions(newCond)
 
 	// only set repositories if populated
@@ -306,7 +306,7 @@ func (r *reconciler) handleSuccess(ctx context.Context, schema *invv1alpha1.Sche
 		statusApply = statusApply.WithRepositories(repoStatusToApply(updatedStatus.Repositories)...)
 	}
 
-	applyConfig := invv1alpha1apply.Schema(schema.Name, schema.Namespace).
+	applyConfig := invv1apply.Schema(schema.Name, schema.Namespace).
 		WithStatus(statusApply)
 
 	return ctrl.Result{}, pkgerrors.Wrap(r.client.Status().Apply(ctx, applyConfig, &client.SubResourceApplyOptions{
@@ -323,7 +323,7 @@ func (r *reconciler) handleSuccess(ctx context.Context, schema *invv1alpha1.Sche
 // (spec change, secret change, pod restart) triggers a reconcile.
 // The retry decision is made before the no-change guard so that seeing the
 // same failure twice still requeues.
-func (r *reconciler) handleError(ctx context.Context, schema *invv1alpha1.Schema, msg string, err error) (ctrl.Result, error) {
+func (r *reconciler) handleError(ctx context.Context, schema *invv1.Schema, msg string, err error) (ctrl.Result, error) {
 	log := log.FromContext(ctx)
 
 	result := requeueFor(err)
@@ -332,8 +332,8 @@ func (r *reconciler) handleError(ctx context.Context, schema *invv1alpha1.Schema
 		msg = fmt.Sprintf("%s err %s", msg, err.Error())
 	}
 
-	newCond := condv1alpha1.Failed(msg)
-	oldCond := schema.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Failed(msg)
+	oldCond := schema.GetCondition(condv1.ConditionTypeReady)
 
 	if newCond.Equal(oldCond) {
 		log.Info("handleError -> no change", "requeueAfter", result.RequeueAfter)
@@ -343,8 +343,8 @@ func (r *reconciler) handleError(ctx context.Context, schema *invv1alpha1.Schema
 	log.Error(msg, "requeueAfter", result.RequeueAfter)
 	reconcilers.RecordEvent(r.recorder, schema, corev1.EventTypeWarning, crName, msg)
 
-	applyConfig := invv1alpha1apply.Schema(schema.Name, schema.Namespace).
-		WithStatus(invv1alpha1apply.SchemaStatus().
+	applyConfig := invv1apply.Schema(schema.Name, schema.Namespace).
+		WithStatus(invv1apply.SchemaStatus().
 			WithConditions(newCond),
 		)
 
@@ -397,10 +397,10 @@ func isTransient(err error) bool {
 	}
 }
 
-func repoStatusToApply(repos []invv1alpha1.SchemaRepositoryStatus) []*invv1alpha1apply.SchemaRepositoryStatusApplyConfiguration {
-	result := make([]*invv1alpha1apply.SchemaRepositoryStatusApplyConfiguration, 0, len(repos))
+func repoStatusToApply(repos []invv1.SchemaRepositoryStatus) []*invv1apply.SchemaRepositoryStatusApplyConfiguration {
+	result := make([]*invv1apply.SchemaRepositoryStatusApplyConfiguration, 0, len(repos))
 	for _, r := range repos {
-		a := invv1alpha1apply.SchemaRepositoryStatus()
+		a := invv1apply.SchemaRepositoryStatus()
 		if r.RepoURL != "" {
 			a.WithRepoURL(r.RepoURL)
 		}

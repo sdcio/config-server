@@ -20,24 +20,24 @@ import (
 	"context"
 	"testing"
 
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var readyTestTarget = &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+var readyTestTarget = &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 
-func newUnrecoverableConfig(name string, generation int64) *configv1alpha1.Config {
+func newUnrecoverableConfig(name string, generation int64) *configv1.Config {
 	cfg := newTargetConfig(name, 10)
 	cfg.Generation = generation
-	cfg.SetConditions(configv1alpha1.ConfigFailedUnrecoverable(generation, "malformed intent"))
+	cfg.SetConditions(configv1.ConfigFailedUnrecoverable(generation, "malformed intent"))
 	return cfg
 }
 
-func listTargetConfigs(t *testing.T, c client.Client) *configv1alpha1.ConfigList {
+func listTargetConfigs(t *testing.T, c client.Client) *configv1.ConfigList {
 	t.Helper()
 	cfgs, err := ListTargetConfigs(context.Background(), c, readyTestTarget)
 	require.NoError(t, err)
@@ -52,9 +52,9 @@ func TestUpdateConfigsReady_FollowsListedConfigReady(t *testing.T) {
 
 	require.NoError(t, tr.UpdateConfigsReady(context.Background(), listTargetConfigs(t, c), readyFromOutcomes(nil)))
 
-	ready := getTargetConfig(t, c, "base").GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := getTargetConfig(t, c, "base").GetCondition(condv1.ConditionTypeReady)
 	assert.False(t, ready.IsTrue())
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable), ready.Reason)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), ready.Reason)
 	assert.Equal(t, int64(3), ready.ObservedGeneration)
 }
 
@@ -68,13 +68,13 @@ func TestUpdateConfigsReady_FollowsOutcome(t *testing.T) {
 	listed := listTargetConfigs(t, c)
 	// the transaction writes ConfigReady after the list was taken
 	cfg := getTargetConfig(t, c, "base")
-	cfg.SetConditions(configv1alpha1.ConfigReady(4, ""))
+	cfg.SetConditions(configv1.ConfigReady(4, ""))
 	require.NoError(t, c.Status().Update(ctx, cfg))
 
-	written := outcomes{"default.base": configv1alpha1.ConfigReady(4, "")}
+	written := outcomes{"default.base": configv1.ConfigReady(4, "")}
 	require.NoError(t, tr.UpdateConfigsReady(ctx, listed, readyFromOutcomes(written)))
 
-	ready := getTargetConfig(t, c, "base").GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := getTargetConfig(t, c, "base").GetCondition(condv1.ConditionTypeReady)
 	assert.True(t, ready.IsTrue(), "Ready follows the outcome, not the stale list")
 	assert.Equal(t, int64(4), ready.ObservedGeneration)
 }
@@ -86,14 +86,14 @@ func TestUpdateConfigsReady_NotReadyKeepsConfigReady(t *testing.T) {
 	tr := NewTransactor(c)
 
 	require.NoError(t, tr.UpdateConfigsReady(context.Background(), listTargetConfigs(t, c),
-		NotReady(configv1alpha1.ConfigReasonTargetNotReady, "target down")))
+		NotReady(configv1.ConfigReasonTargetNotReady, "target down")))
 
 	cfg := getTargetConfig(t, c, "base")
-	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
-	assert.Equal(t, string(configv1alpha1.ConfigReasonTargetNotReady), ready.Reason)
+	ready := cfg.GetCondition(condv1.ConditionTypeReady)
+	assert.Equal(t, string(configv1.ConfigReasonTargetNotReady), ready.Reason)
 	assert.Equal(t, int64(2), ready.ObservedGeneration)
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable),
-		cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady).Reason)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable),
+		cfg.GetCondition(configv1.ConditionTypeConfigReady).Reason)
 }
 
 // Ready decided on a stale list is not written (409 dropped): the newer
@@ -105,14 +105,14 @@ func TestUpdateConfigsReady_StaleListDropped(t *testing.T) {
 
 	stale := listTargetConfigs(t, c)
 	require.NoError(t, tr.UpdateConfigsReady(ctx, listTargetConfigs(t, c),
-		NotReady(configv1alpha1.ConfigReasonTargetNotReady, "target down")))
+		NotReady(configv1.ConfigReasonTargetNotReady, "target down")))
 
 	require.NoError(t, tr.UpdateConfigsReady(ctx, stale,
-		NotReady(configv1alpha1.ConfigReasonTargetRuntimeNotReady, "runtime down")),
+		NotReady(configv1.ConfigReasonTargetRuntimeNotReady, "runtime down")),
 		"a conflict is not an error")
 
-	assert.Equal(t, string(configv1alpha1.ConfigReasonTargetNotReady),
-		getTargetConfig(t, c, "base").GetCondition(condv1alpha1.ConditionTypeReady).Reason,
+	assert.Equal(t, string(configv1.ConfigReasonTargetNotReady),
+		getTargetConfig(t, c, "base").GetCondition(condv1.ConditionTypeReady).Reason,
 		"the stale write must not land")
 }
 
@@ -127,5 +127,5 @@ func TestUpdateConfigsReady_ConfigGoneSinceListed(t *testing.T) {
 	require.NoError(t, c.Delete(ctx, getTargetConfig(t, c, "base")))
 
 	require.NoError(t, tr.UpdateConfigsReady(ctx, listed,
-		NotReady(configv1alpha1.ConfigReasonTargetNotFound, "target default/dev1 not found")))
+		NotReady(configv1.ConfigReasonTargetNotFound, "target default/dev1 not found")))
 }

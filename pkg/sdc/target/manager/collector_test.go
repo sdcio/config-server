@@ -25,7 +25,7 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/openconfig/gnmi/proto/gnmi"
 	gapi "github.com/openconfig/gnmic/pkg/api"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,44 +42,44 @@ func TestCollectorHasPathsChanged(t *testing.T) {
 	b0 := Path{Path: "/b", Interval: 0}
 
 	cases := map[string]struct {
-		old  map[invv1alpha1.Encoding][]Path
-		new  map[invv1alpha1.Encoding][]Path
+		old  map[invv1.Encoding][]Path
+		new  map[invv1.Encoding][]Path
 		want bool
 	}{
 		"nil -> empty": {
-			old: nil, new: map[invv1alpha1.Encoding][]Path{}, want: false,
+			old: nil, new: map[invv1.Encoding][]Path{}, want: false,
 		},
 		"nil -> paths": {
-			old: nil, new: map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}}, want: true,
+			old: nil, new: map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}}, want: true,
 		},
 		"identical": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0, b0}},
-			new:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0, b0}},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0, b0}},
+			new:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0, b0}},
 			want: false,
 		},
 		"interval changed": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}},
-			new:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a30}},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}},
+			new:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a30}},
 			want: true,
 		},
 		"path added": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}},
-			new:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0, b0}},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}},
+			new:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0, b0}},
 			want: true,
 		},
 		"path removed": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0, b0}},
-			new:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0, b0}},
+			new:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}},
 			want: true,
 		},
 		"encoding changed": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}},
-			new:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_PROTO: {a0}},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}},
+			new:  map[invv1.Encoding][]Path{invv1.Encoding_PROTO: {a0}},
 			want: true,
 		},
 		"all paths gone": {
-			old:  map[invv1alpha1.Encoding][]Path{invv1alpha1.Encoding_ASCII: {a0}},
-			new:  map[invv1alpha1.Encoding][]Path{},
+			old:  map[invv1.Encoding][]Path{invv1.Encoding_ASCII: {a0}},
+			new:  map[invv1.Encoding][]Path{},
 			want: true,
 		},
 	}
@@ -94,17 +94,17 @@ func TestCollectorHasPathsChanged(t *testing.T) {
 }
 
 func TestBuildSubscribeRequests(t *testing.T) {
-	paths := map[invv1alpha1.Encoding][]Path{
-		invv1alpha1.Encoding_ASCII: {{Path: "/a", Interval: 0}},
-		invv1alpha1.Encoding_PROTO: {{Path: "/b", Interval: 30}},
+	paths := map[invv1.Encoding][]Path{
+		invv1.Encoding_ASCII: {{Path: "/a", Interval: 0}},
+		invv1.Encoding_PROTO: {{Path: "/b", Interval: 30}},
 	}
 
 	reqs, err := buildSubscribeRequests(paths)
 	require.NoError(t, err)
 	require.Len(t, reqs, 2)
 
-	asciiName := fmt.Sprintf("configserver %s", invv1alpha1.Encoding_ASCII.String())
-	protoName := fmt.Sprintf("configserver %s", invv1alpha1.Encoding_PROTO.String())
+	asciiName := fmt.Sprintf("configserver %s", invv1.Encoding_ASCII.String())
+	protoName := fmt.Sprintf("configserver %s", invv1.Encoding_PROTO.String())
 
 	t.Run("onChange", func(t *testing.T) {
 		req, ok := reqs[asciiName]
@@ -211,7 +211,7 @@ func TestCollectorNotifyCoalesces(t *testing.T) {
 func TestCollectorUpdateWithoutTarget(t *testing.T) {
 	subs := NewSubscriptions()
 	require.NoError(t, subs.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))))
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))))
 
 	c := NewCollector(testTargetKey(), subs)
 	c.update(context.Background())
@@ -225,7 +225,7 @@ func TestCollectorUpdateWithoutTarget(t *testing.T) {
 func TestCollectorUpdateStaleContext(t *testing.T) {
 	subs := NewSubscriptions()
 	require.NoError(t, subs.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))))
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))))
 
 	// NewTarget does not dial, so this needs no device.
 	tg, err := gapi.NewTarget(gapi.Name("dev1"), gapi.Address("127.0.0.1:57400"), gapi.Insecure(true))

@@ -21,7 +21,7 @@ import (
 
 const (
 	GroupName = "config.sdcio.dev"
-	//Version = "v1alpha1"
+	//Version = "v1"
 	Version = runtime.APIVersionInternal
 )
 

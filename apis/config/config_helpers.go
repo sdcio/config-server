@@ -148,7 +148,7 @@ func (r *ConfigSpec) GetShaSum(ctx context.Context) [20]byte {
 
 func (r *Config) GetOwnerReference() metav1.OwnerReference {
 	return metav1.OwnerReference{
-		APIVersion: "config.sdcio.dev/v1alpha1",
+		APIVersion: "config.sdcio.dev/v1",
 		Kind:       "Config",
 		Name:       r.Name,
 		UID:        r.UID,

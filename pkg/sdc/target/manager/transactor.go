@@ -26,10 +26,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -64,7 +64,7 @@ func NewTransactor(c client.Client) *Transactor {
 		client: c,
 		finalizer: resource.NewAPIFinalizer(c, finalizer, finalizerFieldManager,
 			func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-				ac := configv1alpha1apply.Config(name, namespace)
+				ac := configv1apply.Config(name, namespace)
 				if len(finalizers) > 0 {
 					ac.WithFinalizers(finalizers...)
 				}
@@ -79,7 +79,7 @@ func NewTransactor(c client.Client) *Transactor {
 // into the datastore and writes the recovery outcome on them. It runs on the
 // target runtime, when the datastore needs recovery, so it lists the Configs
 // itself: once, for both the replay and the status.
-func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1alpha1.Target, dsctx *DatastoreHandle) (*string, error) {
+func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target, dsctx *DatastoreHandle) (*string, error) {
 	log := log.FromContext(ctx)
 	log.Debug("RecoverConfigs")
 	cfgs, err := ListTargetConfigs(ctx, r.client, target)
@@ -90,7 +90,7 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1alpha1.
 	// the replay uses the internal type; a copy, as the conversion shares
 	// memory with cfgs
 	configList := &config.ConfigList{}
-	if err := configv1alpha1.Convert_v1alpha1_ConfigList_To_config_ConfigList(cfgs.DeepCopy(), configList, nil); err != nil {
+	if err := configv1.Convert_v1_ConfigList_To_config_ConfigList(cfgs.DeepCopy(), configList, nil); err != nil {
 		return nil, err
 	}
 	configs := []*config.Config{}
@@ -108,8 +108,8 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1alpha1.
 		// on a target. We set the target config status to Failed.
 		// Most likely a human intervention is needed
 
-		if serr := r.setRecoveredConfigs(ctx, cfgs, func(cfg *configv1alpha1.Config) condv1alpha1.Condition {
-			return configv1alpha1.ConfigFailed(cfg.GetGeneration(), msg)
+		if serr := r.setRecoveredConfigs(ctx, cfgs, func(cfg *configv1.Config) condv1.Condition {
+			return configv1.ConfigFailed(cfg.GetGeneration(), msg)
 		}); serr != nil {
 			return ptr.To("recovery failed, and failed to update config status"), serr
 		}
@@ -123,8 +123,8 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1alpha1.
 	// applied again, so their lastAppliedTime moves (sdcio/config-server#556)
 	if err := errors.Join(
 		r.setRecoveredApplied(ctx, cfgs, metav1.Now()),
-		r.setRecoveredConfigs(ctx, cfgs, func(cfg *configv1alpha1.Config) condv1alpha1.Condition {
-			return configv1alpha1.ConfigReady(cfg.GetGeneration(), "target recovered")
+		r.setRecoveredConfigs(ctx, cfgs, func(cfg *configv1.Config) condv1.Condition {
+			return configv1.ConfigReady(cfg.GetGeneration(), "target recovered")
 		}),
 	); err != nil {
 		// recovery succeeded but we failed to patch status -> surface it
@@ -206,9 +206,9 @@ func (r *Transactor) TransactionSet(
 // caller listed them.
 func (r *Transactor) Transact(
 	ctx context.Context,
-	target *configv1alpha1.Target,
+	target *configv1.Target,
 	dsctx *DatastoreHandle,
-	cfgs *configv1alpha1.ConfigList,
+	cfgs *configv1.ConfigList,
 ) (bool, error) {
 	results, retry, err := r.transact(ctx, target, dsctx, cfgs)
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
@@ -222,9 +222,9 @@ func (r *Transactor) Transact(
 // transact returns the outcome per config.
 func (r *Transactor) transact(
 	ctx context.Context,
-	target *configv1alpha1.Target,
+	target *configv1.Target,
 	dsctx *DatastoreHandle,
-	cfgs *configv1alpha1.ConfigList,
+	cfgs *configv1.ConfigList,
 ) (map[string]txResult, bool, error) {
 	log := log.FromContext(ctx)
 	log.Debug("Transact")
@@ -232,7 +232,7 @@ func (r *Transactor) transact(
 	// the classification and the intents use the internal type; a copy, as
 	// the conversion shares memory with cfgs
 	configList := &config.ConfigList{}
-	if err := configv1alpha1.Convert_v1alpha1_ConfigList_To_config_ConfigList(cfgs.DeepCopy(), configList, nil); err != nil {
+	if err := configv1.Convert_v1_ConfigList_To_config_ConfigList(cfgs.DeepCopy(), configList, nil); err != nil {
 		return nil, true, err
 	}
 
@@ -312,8 +312,8 @@ func (r *Transactor) transact(
 	now := metav1.Now()
 	results := make(map[string]txResult, len(configsToUpdate))
 	for key, cfg := range configsToUpdate {
-		applied := &configv1alpha1.ConfigSpec{}
-		if err := configv1alpha1.Convert_config_ConfigSpec_To_v1alpha1_ConfigSpec(&cfg.Spec, applied, nil); err != nil {
+		applied := &configv1.ConfigSpec{}
+		if err := configv1.Convert_config_ConfigSpec_To_v1_ConfigSpec(&cfg.Spec, applied, nil); err != nil {
 			return results, false, err
 		}
 		// a config sent unchanged with the others keeps its applied time
@@ -322,7 +322,7 @@ func (r *Transactor) transact(
 			lastApplied = &now
 		}
 		results[key] = txResult{
-			configReady: configv1alpha1.ConfigReady(cfg.GetGeneration(), ""),
+			configReady: configv1.ConfigReady(cfg.GetGeneration(), ""),
 			applied:     applied,
 			schema:      dsctx.Schema,
 			lastApplied: lastApplied,
@@ -342,7 +342,7 @@ func (r *Transactor) transact(
 // so a deletion does not wait on a target that is gone
 // (sdcio/config-server#529). What the released Configs left on a device
 // that comes back is reported as a target deviation.
-func (r *Transactor) ReleaseDeletingConfigs(ctx context.Context, cfgs *configv1alpha1.ConfigList) error {
+func (r *Transactor) ReleaseDeletingConfigs(ctx context.Context, cfgs *configv1.ConfigList) error {
 	deleting := sets.New[string]()
 	for i := range cfgs.Items {
 		if cfgs.Items[i].GetDeletionTimestamp() != nil {
@@ -360,7 +360,7 @@ func (r *Transactor) ReleaseDeletingConfigs(ctx context.Context, cfgs *configv1a
 // releaseConfigs lets the listed configs with a key in keys go: it deletes
 // their deviation, while the finalizer still holds the Config so a failure
 // is retried, then removes the finalizer so the apiserver can remove them.
-func (r *Transactor) releaseConfigs(ctx context.Context, cfgs *configv1alpha1.ConfigList, keys sets.Set[string]) error {
+func (r *Transactor) releaseConfigs(ctx context.Context, cfgs *configv1.ConfigList, keys sets.Set[string]) error {
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
 		if !keys.Has(config.GetGVKNSN(cfg)) {
@@ -438,9 +438,9 @@ func (r *Transactor) setIntents(
 	return rsp, err
 }
 
-func (r *Transactor) deleteDeviation(ctx context.Context, cfg *configv1alpha1.Config) error {
-	deviation := &configv1alpha1.Deviation{}
-	deviation.Name = configv1alpha1.DeviationName(configv1alpha1.DeviationType_CONFIG, cfg.Name)
+func (r *Transactor) deleteDeviation(ctx context.Context, cfg *configv1.Config) error {
+	deviation := &configv1.Deviation{}
+	deviation.Name = configv1.DeviationName(configv1.DeviationType_CONFIG, cfg.Name)
 	deviation.Namespace = cfg.Namespace
 	if err := r.client.Delete(ctx, deviation); err != nil {
 		if resource.IgnoreNotFound(err) != nil {
@@ -450,29 +450,29 @@ func (r *Transactor) deleteDeviation(ctx context.Context, cfg *configv1alpha1.Co
 	return nil
 }
 
-func (r *Transactor) applyDeviation(ctx context.Context, config *config.Config) (configv1alpha1.Deviation, error) {
+func (r *Transactor) applyDeviation(ctx context.Context, config *config.Config) (configv1.Deviation, error) {
 	key := types.NamespacedName{
-		Name:      configv1alpha1.DeviationName(configv1alpha1.DeviationType_CONFIG, config.Name),
+		Name:      configv1.DeviationName(configv1.DeviationType_CONFIG, config.Name),
 		Namespace: config.Namespace,
 	}
 
-	deviation := &configv1alpha1.Deviation{}
+	deviation := &configv1.Deviation{}
 	if err := r.client.Get(ctx, key, deviation); err != nil {
 		if resource.IgnoreNotFound(err) != nil {
-			return configv1alpha1.Deviation{}, err
+			return configv1.Deviation{}, err
 		}
 		// Not found: create new deviation
-		newDeviation := configv1alpha1.BuildDeviation(metav1.ObjectMeta{
-			Name:            configv1alpha1.DeviationName(configv1alpha1.DeviationType_CONFIG, config.Name),
+		newDeviation := configv1.BuildDeviation(metav1.ObjectMeta{
+			Name:            configv1.DeviationName(configv1.DeviationType_CONFIG, config.Name),
 			Namespace:       config.Namespace,
 			OwnerReferences: []metav1.OwnerReference{config.GetOwnerReference()},
 			Labels:          config.Labels,
-		}, &configv1alpha1.DeviationSpec{
-			DeviationType: ptr.To(configv1alpha1.DeviationType_CONFIG),
+		}, &configv1.DeviationSpec{
+			DeviationType: ptr.To(configv1.DeviationType_CONFIG),
 		}, nil)
 
 		if err := r.client.Create(ctx, newDeviation); err != nil {
-			return configv1alpha1.Deviation{}, err
+			return configv1.Deviation{}, err
 		}
 		return *newDeviation, nil
 	}
@@ -714,9 +714,9 @@ func failedResult(ctx context.Context, cfg *config.Config, msg string, err error
 		msg = deletingPrefix + strings.TrimSpace(msg)
 	}
 	if recoverable {
-		return txResult{configReady: configv1alpha1.ConfigFailed(cfg.GetGeneration(), msg)}
+		return txResult{configReady: configv1.ConfigFailed(cfg.GetGeneration(), msg)}
 	}
-	return txResult{configReady: configv1alpha1.ConfigFailedUnrecoverable(cfg.GetGeneration(), msg)}
+	return txResult{configReady: configv1.ConfigFailedUnrecoverable(cfg.GetGeneration(), msg)}
 }
 
 func collectWarnings(errorsOrMsgs []string) []string {

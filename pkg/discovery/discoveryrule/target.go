@@ -24,9 +24,9 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
 
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -41,7 +41,7 @@ const (
 	statusFieldManager = "DiscoveryRuleController-status"
 )
 
-func (r *dr) createTarget(ctx context.Context, provider, address string, di *configv1alpha1.DiscoveryInfo) error {
+func (r *dr) createTarget(ctx context.Context, provider, address string, di *configv1.DiscoveryInfo) error {
 	log := log.FromContext(ctx)
 	log.Info("createTarget start", "hostname", di.Hostname, "address", address)
 	if err := r.children.Apply(ctx, storebackend.ToKey(getTargetName(di.Hostname)), ""); err != nil {
@@ -95,7 +95,7 @@ func (r *dr) applyTargetSpec(ctx context.Context, targetKey types.NamespacedName
 	}
 	targetProfile := targetProfiles[0]
 
-	applyConfig := configv1alpha1apply.Target(targetKey.Name, targetKey.Namespace).
+	applyConfig := configv1apply.Target(targetKey.Name, targetKey.Namespace).
 		WithLabels(labels).
 		WithAnnotations(anno).
 		WithOwnerReferences(ownerRefsToApply([]metav1.OwnerReference{
@@ -109,10 +109,10 @@ func (r *dr) applyTargetSpec(ctx context.Context, targetKey types.NamespacedName
 				UID:        r.cfg.CR.GetUID(),
 				Controller: ptr.To[bool](true),
 			}})...).
-		WithSpec(specToApply(&configv1alpha1.TargetSpec{
+		WithSpec(specToApply(&configv1.TargetSpec{
 			Provider: provider,
 			Address:  address,
-			TargetProfile: invv1alpha1.TargetProfile{
+			TargetProfile: invv1.TargetProfile{
 				Credentials: targetProfile.Credentials,
 				// TODO TLSSecret:
 				ConnectionProfile: targetProfile.ConnectionProfile,
@@ -130,11 +130,11 @@ func (r *dr) applyTargetSpec(ctx context.Context, targetKey types.NamespacedName
 }
 
 // applyTargetStatus applies status (condition + discoveryInfo) via SSA on the status subresource
-func (r *dr) applyTargetStatus(ctx context.Context, targetKey types.NamespacedName, di *configv1alpha1.DiscoveryInfo) (*configv1alpha1.Target, error) {
+func (r *dr) applyTargetStatus(ctx context.Context, targetKey types.NamespacedName, di *configv1.DiscoveryInfo) (*configv1.Target, error) {
 	log := log.FromContext(ctx).With("targetKey", targetKey)
 
 	// Check current state to avoid unnecessary updates
-	target := &configv1alpha1.Target{}
+	target := &configv1.Target{}
 	targetExists := true
 	if err := r.client.Get(ctx, targetKey, target); err != nil {
 		if client.IgnoreNotFound(err) != nil {
@@ -145,8 +145,8 @@ func (r *dr) applyTargetStatus(ctx context.Context, targetKey types.NamespacedNa
 	}
 
 	if targetExists {
-		newCond := configv1alpha1.TargetDiscoveryReady()
-		oldCond := target.GetCondition(configv1alpha1.ConditionTypeTargetDiscoveryReady)
+		newCond := configv1.TargetDiscoveryReady()
+		oldCond := target.GetCondition(configv1.ConditionTypeTargetDiscoveryReady)
 		if newCond.Equal(oldCond) &&
 			equality.Semantic.DeepEqual(di, target.Status.DiscoveryInfo) {
 			log.Info("applyTargetStatus -> no change")
@@ -158,13 +158,13 @@ func (r *dr) applyTargetStatus(ctx context.Context, targetKey types.NamespacedNa
 		)
 	}
 
-	statusApply := configv1alpha1apply.TargetStatus().
-		WithConditions(configv1alpha1.TargetDiscoveryReady())
+	statusApply := configv1apply.TargetStatus().
+		WithConditions(configv1.TargetDiscoveryReady())
 	if di != nil {
 		statusApply = statusApply.WithDiscoveryInfo(discoveryInfoToApply(di))
 	}
 
-	applyConfig := configv1alpha1apply.Target(targetKey.Name, targetKey.Namespace).
+	applyConfig := configv1apply.Target(targetKey.Name, targetKey.Namespace).
 		WithStatus(statusApply)
 
 	if err := r.client.Status().Apply(ctx, applyConfig, &client.SubResourceApplyOptions{
@@ -183,11 +183,11 @@ func (r *dr) applyTargetStatus(ctx context.Context, targetKey types.NamespacedNa
 	return target, nil
 }
 
-func discoveryInfoToApply(di *configv1alpha1.DiscoveryInfo) *configv1alpha1apply.DiscoveryInfoApplyConfiguration {
+func discoveryInfoToApply(di *configv1.DiscoveryInfo) *configv1apply.DiscoveryInfoApplyConfiguration {
 	if di == nil {
 		return nil
 	}
-	a := configv1alpha1apply.DiscoveryInfo()
+	a := configv1apply.DiscoveryInfo()
 	if di.Protocol != "" {
 		a.WithProtocol(di.Protocol)
 	}
@@ -217,8 +217,8 @@ func getTargetName(s string) string {
 	return strings.ToLower(targetName)
 }
 
-func specToApply(spec *configv1alpha1.TargetSpec) *configv1alpha1apply.TargetSpecApplyConfiguration {
-	a := configv1alpha1apply.TargetSpec().
+func specToApply(spec *configv1.TargetSpec) *configv1apply.TargetSpecApplyConfiguration {
+	a := configv1apply.TargetSpec().
 		WithProvider(spec.Provider).
 		WithAddress(spec.Address).
 		WithCredentials(spec.Credentials).

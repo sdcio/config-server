@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/generated/clientset/versioned/scheme"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -42,7 +42,7 @@ func createFakeClient(secret, targetConnProfile, targetSyncProfile string) clien
 	if err := clientgoscheme.AddToScheme(runScheme); err != nil {
 		log.Error("cannot add scheme", "err", err)
 	}
-	if err := invv1alpha1.AddToScheme(runScheme); err != nil {
+	if err := invv1.AddToScheme(runScheme); err != nil {
 		log.Error("cannot add scheme", "err", err)
 	}
 	client := fake.NewClientBuilder().WithScheme(runScheme).Build()
@@ -53,14 +53,14 @@ func createFakeClient(secret, targetConnProfile, targetSyncProfile string) clien
 	}); err != nil {
 		log.Error("cannot create client", "err", err)
 	}
-	if err := client.Create(ctx, &invv1alpha1.TargetConnectionProfile{
+	if err := client.Create(ctx, &invv1.TargetConnectionProfile{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: targetConnProfile,
 		},
 	}); err != nil {
 		log.Error("cannot create client", "err", err)
 	}
-	if err := client.Create(ctx, &invv1alpha1.TargetSyncProfile{
+	if err := client.Create(ctx, &invv1.TargetSyncProfile{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: targetSyncProfile,
 		},
@@ -76,22 +76,22 @@ func TestGetDRConfig(t *testing.T) {
 	targetSyncProfileName := "c"
 
 	cases := map[string]struct {
-		dr          *invv1alpha1.DiscoveryRule
+		dr          *invv1.DiscoveryRule
 		expectedErr error
 	}{
 		"Static": {
-			dr: &invv1alpha1.DiscoveryRule{
-				Spec: invv1alpha1.DiscoveryRuleSpec{
-					Addresses: []invv1alpha1.DiscoveryRuleAddress{
+			dr: &invv1.DiscoveryRule{
+				Spec: invv1.DiscoveryRuleSpec{
+					Addresses: []invv1.DiscoveryRuleAddress{
 						{Address: "1.1.1.1", HostName: "dev1"},
 						{Address: "1.1.1.2", HostName: "dev2"},
 					},
-					DiscoveryParameters: invv1alpha1.DiscoveryParameters{
-						DefaultSchema: &invv1alpha1.SchemaKey{
+					DiscoveryParameters: invv1.DiscoveryParameters{
+						DefaultSchema: &invv1.SchemaKey{
 							Provider: "x.y.z",
 							Version:  "v1",
 						},
-						TargetConnectionProfiles: []invv1alpha1.TargetProfile{
+						TargetConnectionProfiles: []invv1.TargetProfile{
 							{
 								Credentials:       secretName,
 								ConnectionProfile: targetConnProfileName,
@@ -104,17 +104,17 @@ func TestGetDRConfig(t *testing.T) {
 			expectedErr: nil,
 		},
 		"Dynamic": {
-			dr: &invv1alpha1.DiscoveryRule{
-				Spec: invv1alpha1.DiscoveryRuleSpec{
-					Prefixes: []invv1alpha1.DiscoveryRulePrefix{
+			dr: &invv1.DiscoveryRule{
+				Spec: invv1.DiscoveryRuleSpec{
+					Prefixes: []invv1.DiscoveryRulePrefix{
 						{Prefix: "1.1.1.0/24"},
 					},
-					DiscoveryParameters: invv1alpha1.DiscoveryParameters{
-						DiscoveryProfile: &invv1alpha1.DiscoveryProfile{
+					DiscoveryParameters: invv1.DiscoveryParameters{
+						DiscoveryProfile: &invv1.DiscoveryProfile{
 							Credentials:        secretName,
 							ConnectionProfiles: []string{targetConnProfileName},
 						},
-						TargetConnectionProfiles: []invv1alpha1.TargetProfile{
+						TargetConnectionProfiles: []invv1.TargetProfile{
 							{
 								Credentials:       secretName,
 								ConnectionProfile: targetConnProfileName,

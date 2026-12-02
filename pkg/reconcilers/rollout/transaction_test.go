@@ -27,9 +27,9 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/target"
 	"github.com/stretchr/testify/assert"
 	"k8s.io/apimachinery/pkg/types"
@@ -46,7 +46,7 @@ func TestTransactionManager(t *testing.T) {
 		updateCount      int                                       // Number of config updates per target
 		deleteCount      int                                       // Number of config deletes per target
 		expectError      bool                                      // Whether the transaction should fail
-		expectedStatuses map[string]condv1alpha1.ConditionedStatus // Expected final conditions per target
+		expectedStatuses map[string]condv1.ConditionedStatus // Expected final conditions per target
 	}{
 		"Success": {
 			targets: map[string]*target.MockContext{
@@ -56,9 +56,9 @@ func TestTransactionManager(t *testing.T) {
 			updateCount: 2,
 			deleteCount: 2,
 			expectError: false,
-			expectedStatuses: map[string]condv1alpha1.ConditionedStatus{
-				"target1": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigConfirmReady()}},
-				"target2": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigConfirmReady()}},
+			expectedStatuses: map[string]condv1.ConditionedStatus{
+				"target1": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigConfirmReady()}},
+				"target2": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigConfirmReady()}},
 			},
 		},
 		"TargetFailure": {
@@ -69,9 +69,9 @@ func TestTransactionManager(t *testing.T) {
 			updateCount: 2,
 			deleteCount: 2,
 			expectError: true,
-			expectedStatuses: map[string]condv1alpha1.ConditionedStatus{
-				"target1": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigCancelReady()}},
-				"target2": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyFailed("dummy")}},
+			expectedStatuses: map[string]condv1.ConditionedStatus{
+				"target1": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigCancelReady()}},
+				"target2": {Conditions: []condv1.Condition{invv1.ConfigApplyFailed("dummy")}},
 			},
 		},
 		"TargetTimeout": {
@@ -82,9 +82,9 @@ func TestTransactionManager(t *testing.T) {
 			updateCount: 2,
 			deleteCount: 2,
 			expectError: true,
-			expectedStatuses: map[string]condv1alpha1.ConditionedStatus{
-				"target1": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyFailed("dummy")}},
-				"target2": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigCancelReady()}},
+			expectedStatuses: map[string]condv1.ConditionedStatus{
+				"target1": {Conditions: []condv1.Condition{invv1.ConfigApplyFailed("dummy")}},
+				"target2": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigCancelReady()}},
 			},
 		},
 		"TargetConfirmError": {
@@ -95,9 +95,9 @@ func TestTransactionManager(t *testing.T) {
 			updateCount: 2,
 			deleteCount: 2,
 			expectError: true,
-			expectedStatuses: map[string]condv1alpha1.ConditionedStatus{
-				"target1": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigConfirmFailed("dummy")}},
-				"target2": {Conditions: []condv1alpha1.Condition{invv1alpha1.ConfigApplyReady(), invv1alpha1.ConfigConfirmReady()}},
+			expectedStatuses: map[string]condv1.ConditionedStatus{
+				"target1": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigConfirmFailed("dummy")}},
+				"target2": {Conditions: []condv1.Condition{invv1.ConfigApplyReady(), invv1.ConfigConfirmReady()}},
 			},
 		},
 	}
@@ -134,18 +134,18 @@ func TestTransactionManager(t *testing.T) {
 
 				// 🔍 **Check each expected condition**
 				for _, expectedCond := range expectedConditions.Conditions {
-					actualCond := targetStatus.GetCondition(condv1alpha1.ConditionType(expectedCond.Type))
+					actualCond := targetStatus.GetCondition(condv1.ConditionType(expectedCond.Type))
 					assert.Equal(t, expectedCond.Status, actualCond.Status, "Condition status should be correct for "+name)
 				}
 
 				actualConditions := targetStatus.Conditions
-				expectedConditionTypes := make(map[condv1alpha1.ConditionType]bool)
+				expectedConditionTypes := make(map[condv1.ConditionType]bool)
 
 				for _, expectedCond := range expectedConditions.Conditions {
-					expectedConditionTypes[condv1alpha1.ConditionType(expectedCond.Type)] = true
+					expectedConditionTypes[condv1.ConditionType(expectedCond.Type)] = true
 				}
 				for _, actualCond := range actualConditions {
-					if !expectedConditionTypes[condv1alpha1.ConditionType(actualCond.Type)] {
+					if !expectedConditionTypes[condv1.ConditionType(actualCond.Type)] {
 						t.Errorf("Unexpected condition %s found in target %s", actualCond.Type, name)
 					}
 				}

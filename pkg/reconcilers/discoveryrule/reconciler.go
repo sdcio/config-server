@@ -25,10 +25,10 @@ import (
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
 	errors "github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/discovery/discoveryrule"
-	invv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1alpha1"
+	invv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"github.com/sdcio/config-server/pkg/reconcilers/eventhandler"
@@ -70,7 +70,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := invv1alpha1apply.DiscoveryRule(name, namespace)
+			ac := invv1apply.DiscoveryRule(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -83,9 +83,9 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&invv1alpha1.DiscoveryRule{}).
-		Watches(&invv1alpha1.TargetConnectionProfile{}, &eventhandler.TargetConnProfileForDiscoveryRuleEventHandler{Client: mgr.GetClient()}).
-		Watches(&invv1alpha1.TargetSyncProfile{}, &eventhandler.TargetSyncProfileForDiscoveryRuleEventHandler{Client: mgr.GetClient()}).
+		For(&invv1.DiscoveryRule{}).
+		Watches(&invv1.TargetConnectionProfile{}, &eventhandler.TargetConnProfileForDiscoveryRuleEventHandler{Client: mgr.GetClient()}).
+		Watches(&invv1.TargetSyncProfile{}, &eventhandler.TargetSyncProfileForDiscoveryRuleEventHandler{Client: mgr.GetClient()}).
 		Watches(&corev1.Secret{}, &eventhandler.SecretForDiscoveryRuleEventHandler{Client: mgr.GetClient()}).
 		Complete(r)
 }
@@ -106,7 +106,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	key := storebackend.KeyFromNSN(req.NamespacedName)
 
-	discoveryRule := &invv1alpha1.DiscoveryRule{}
+	discoveryRule := &invv1.DiscoveryRule{}
 	if err := r.client.Get(ctx, req.NamespacedName, discoveryRule); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if resource.IgnoreNotFound(err) != nil {
@@ -282,27 +282,27 @@ func (r *reconciler) HasChanged(ctx context.Context, newDRConfig, currentDRConfi
 	return false
 }
 
-func (r *reconciler) handleSuccess(ctx context.Context, discoveryRule *invv1alpha1.DiscoveryRule, changed bool) error {
+func (r *reconciler) handleSuccess(ctx context.Context, discoveryRule *invv1.DiscoveryRule, changed bool) error {
 	log := log.FromContext(ctx)
 	log.Debug("handleSuccess", "key", discoveryRule.GetNamespacedName(), "status old", discoveryRule.DeepCopy().Status)
 
-	newCond := condv1alpha1.Ready()
-	oldCond := discoveryRule.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Ready()
+	oldCond := discoveryRule.GetCondition(condv1.ConditionTypeReady)
 
 	if newCond.Equal(oldCond) && !changed {
 		log.Info("handleSuccess -> no change")
 		return nil
 	}
 
-	statusApply := invv1alpha1apply.DiscoveryRuleStatus().
+	statusApply := invv1apply.DiscoveryRuleStatus().
 		WithConditions(newCond)
 
 	if changed {
 		statusApply = statusApply.WithStartTime(metav1.Now())
-		reconcilers.RecordEvent(r.recorder, discoveryRule, corev1.EventTypeNormal, invv1alpha1.DiscoveryRuleKind, "ready")
+		reconcilers.RecordEvent(r.recorder, discoveryRule, corev1.EventTypeNormal, invv1.DiscoveryRuleKind, "ready")
 	}
 
-	applyConfig := invv1alpha1apply.DiscoveryRule(discoveryRule.Name, discoveryRule.Namespace).
+	applyConfig := invv1apply.DiscoveryRule(discoveryRule.Name, discoveryRule.Namespace).
 		WithStatus(statusApply)
 
 	return r.client.Status().Apply(ctx, applyConfig, &client.SubResourceApplyOptions{
@@ -312,24 +312,24 @@ func (r *reconciler) handleSuccess(ctx context.Context, discoveryRule *invv1alph
 	})
 }
 
-func (r *reconciler) handleError(ctx context.Context, discoveryRule *invv1alpha1.DiscoveryRule, msg string, err error) error {
+func (r *reconciler) handleError(ctx context.Context, discoveryRule *invv1.DiscoveryRule, msg string, err error) error {
 	log := log.FromContext(ctx)
 
 	if err != nil {
 		msg = fmt.Sprintf("%s err %s", msg, err.Error())
 	}
 
-	newCond := condv1alpha1.Failed(msg)
-	oldCond := discoveryRule.GetCondition(condv1alpha1.ConditionTypeReady)
+	newCond := condv1.Failed(msg)
+	oldCond := discoveryRule.GetCondition(condv1.ConditionTypeReady)
 
 	// always update on error since StartTime changes
 	_ = oldCond
 
 	log.Error(msg)
-	reconcilers.RecordEvent(r.recorder, discoveryRule, corev1.EventTypeWarning, invv1alpha1.DiscoveryRuleKind, msg)
+	reconcilers.RecordEvent(r.recorder, discoveryRule, corev1.EventTypeWarning, invv1.DiscoveryRuleKind, msg)
 
-	applyConfig := invv1alpha1apply.DiscoveryRule(discoveryRule.Name, discoveryRule.Namespace).
-		WithStatus(invv1alpha1apply.DiscoveryRuleStatus().
+	applyConfig := invv1apply.DiscoveryRule(discoveryRule.Name, discoveryRule.Namespace).
+		WithStatus(invv1apply.DiscoveryRuleStatus().
 			WithConditions(newCond).
 			WithStartTime(metav1.Now()),
 		)

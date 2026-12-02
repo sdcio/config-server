@@ -21,8 +21,8 @@ import (
 	"fmt"
 
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
@@ -57,7 +57,7 @@ func (r *TargetConnProfileForTargetEventHandler) Generic(ctx context.Context, ev
 }
 
 func (r *TargetConnProfileForTargetEventHandler) add(ctx context.Context, obj runtime.Object, queue adder) {
-	cr, ok := obj.(*invv1alpha1.TargetConnectionProfile)
+	cr, ok := obj.(*invv1.TargetConnectionProfile)
 	if !ok {
 		return
 	}
@@ -70,7 +70,7 @@ func (r *TargetConnProfileForTargetEventHandler) add(ctx context.Context, obj ru
 	opts := []client.ListOption{
 		client.InNamespace(cr.Namespace),
 	}
-	targets := &configv1alpha1.TargetList{}
+	targets := &configv1.TargetList{}
 	if err := r.Client.List(ctx, targets, opts...); err != nil {
 		log.Error("cannot list targets", "error", err)
 		return
