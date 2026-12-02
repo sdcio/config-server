@@ -181,6 +181,9 @@ spec:
             - repositories
             - version
             type: object
+            x-kubernetes-validations:
+            - message: spec is immutable
+              rule: self == oldSelf
           status:
             description: SchemaStatus defines the observed state of Schema
             properties:
@@ -258,6 +261,8 @@ spec:
                 type: array
                 x-kubernetes-list-type: atomic
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
