@@ -35,6 +35,11 @@ package targetmanager
 // A failed transaction writes ConfigReady only: appliedConfig is not part of
 // that apply, so a stale cache can neither remove nor regress it.
 //
+// A deleting Config is only transacted as a delete intent: a successful
+// delete releases it (no status), a failed one writes its outcome, with the
+// message prefixed "deleting:", so the reason the Config is held by its
+// finalizer is visible (sdcio/config-server#548).
+//
 // Every write is applied: the apiserver computes the delta and drops a status
 // update that changes nothing (no resourceVersion, no watch event).
 //
@@ -191,14 +196,16 @@ func (t txResult) applyTo(cfg *configv1alpha1.Config) {
 // the applied config on success. It returns the outcomes it wrote. All
 // configs are attempted, so one failure does not lose the results of the
 // others.
+//
+// A deleting Config only has a result when its delete failed (a successful
+// one is released, see Transact), and never an applied config: its failure
+// is written like any other, so the Config shows why it is not removed. A
+// Config released since it was listed is gone: there is nothing to report on.
 func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1alpha1.ConfigList, results map[string]txResult) (outcomes, error) {
 	written := make(outcomes, len(results))
 	var errs error
 	for i := range cfgs.Items {
 		cached := &cfgs.Items[i]
-		if cached.GetDeletionTimestamp() != nil {
-			continue
-		}
 		key := config.GetGVKNSN(cached)
 		res, ok := results[key]
 		if !ok {
@@ -208,9 +215,8 @@ func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1alpha1.Confi
 		if res.applied != nil {
 			errs = errors.Join(errs, r.status.writeApplied(ctx, cached, res.applied, res.schema, res.lastApplied))
 		}
-		if err := r.status.writeOutcome(ctx, cached, res.configReady); err != nil {
+		if err := r.status.writeOutcome(ctx, cached, res.configReady); resource.IgnoreNotFound(err) != nil {
 			errs = errors.Join(errs, err)
-			continue
 		}
 	}
 	return written, errs
