@@ -22,7 +22,7 @@ import (
 
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	scheme "github.com/sdcio/config-server/pkg/generated/clientset/versioned/scheme"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
 	watch "k8s.io/apimachinery/pkg/watch"
 	gentype "k8s.io/client-go/gentype"
@@ -36,16 +36,16 @@ type SubscriptionsGetter interface {
 
 // SubscriptionInterface has methods to work with Subscription resources.
 type SubscriptionInterface interface {
-	Create(ctx context.Context, subscription *invv1.Subscription, opts v1.CreateOptions) (*invv1.Subscription, error)
-	Update(ctx context.Context, subscription *invv1.Subscription, opts v1.UpdateOptions) (*invv1.Subscription, error)
+	Create(ctx context.Context, subscription *invv1.Subscription, opts metav1.CreateOptions) (*invv1.Subscription, error)
+	Update(ctx context.Context, subscription *invv1.Subscription, opts metav1.UpdateOptions) (*invv1.Subscription, error)
 	// Add a +genclient:noStatus comment above the type to avoid generating UpdateStatus().
-	UpdateStatus(ctx context.Context, subscription *invv1.Subscription, opts v1.UpdateOptions) (*invv1.Subscription, error)
-	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
-	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
-	Get(ctx context.Context, name string, opts v1.GetOptions) (*invv1.Subscription, error)
-	List(ctx context.Context, opts v1.ListOptions) (*invv1.SubscriptionList, error)
-	Watch(ctx context.Context, opts v1.ListOptions) (watch.Interface, error)
-	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts v1.PatchOptions, subresources ...string) (result *invv1.Subscription, err error)
+	UpdateStatus(ctx context.Context, subscription *invv1.Subscription, opts metav1.UpdateOptions) (*invv1.Subscription, error)
+	Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error
+	DeleteCollection(ctx context.Context, opts metav1.DeleteOptions, listOpts metav1.ListOptions) error
+	Get(ctx context.Context, name string, opts metav1.GetOptions) (*invv1.Subscription, error)
+	List(ctx context.Context, opts metav1.ListOptions) (*invv1.SubscriptionList, error)
+	Watch(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error)
+	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *invv1.Subscription, err error)
 	SubscriptionExpansion
 }
 

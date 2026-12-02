@@ -22,7 +22,7 @@ import (
 
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	scheme "github.com/sdcio/config-server/pkg/generated/clientset/versioned/scheme"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
 	watch "k8s.io/apimachinery/pkg/watch"
 	gentype "k8s.io/client-go/gentype"
@@ -36,16 +36,16 @@ type DeviationsGetter interface {
 
 // DeviationInterface has methods to work with Deviation resources.
 type DeviationInterface interface {
-	Create(ctx context.Context, deviation *configv1.Deviation, opts v1.CreateOptions) (*configv1.Deviation, error)
-	Update(ctx context.Context, deviation *configv1.Deviation, opts v1.UpdateOptions) (*configv1.Deviation, error)
+	Create(ctx context.Context, deviation *configv1.Deviation, opts metav1.CreateOptions) (*configv1.Deviation, error)
+	Update(ctx context.Context, deviation *configv1.Deviation, opts metav1.UpdateOptions) (*configv1.Deviation, error)
 	// Add a +genclient:noStatus comment above the type to avoid generating UpdateStatus().
-	UpdateStatus(ctx context.Context, deviation *configv1.Deviation, opts v1.UpdateOptions) (*configv1.Deviation, error)
-	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
-	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
-	Get(ctx context.Context, name string, opts v1.GetOptions) (*configv1.Deviation, error)
-	List(ctx context.Context, opts v1.ListOptions) (*configv1.DeviationList, error)
-	Watch(ctx context.Context, opts v1.ListOptions) (watch.Interface, error)
-	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts v1.PatchOptions, subresources ...string) (result *configv1.Deviation, err error)
+	UpdateStatus(ctx context.Context, deviation *configv1.Deviation, opts metav1.UpdateOptions) (*configv1.Deviation, error)
+	Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error
+	DeleteCollection(ctx context.Context, opts metav1.DeleteOptions, listOpts metav1.ListOptions) error
+	Get(ctx context.Context, name string, opts metav1.GetOptions) (*configv1.Deviation, error)
+	List(ctx context.Context, opts metav1.ListOptions) (*configv1.DeviationList, error)
+	Watch(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error)
+	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *configv1.Deviation, err error)
 	DeviationExpansion
 }
 

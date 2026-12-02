@@ -40,9 +40,7 @@ func newFakeTargets(fake *FakeConfigV1, namespace string) configv1.TargetInterfa
 			func() *v1.TargetList { return &v1.TargetList{} },
 			func(dst, src *v1.TargetList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.TargetList) []*v1.Target { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.TargetList, items []*v1.Target) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.TargetList, items []*v1.Target) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

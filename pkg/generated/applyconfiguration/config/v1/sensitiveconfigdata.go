@@ -18,7 +18,7 @@ limitations under the License.
 package v1
 
 import (
-	v1 "k8s.io/api/core/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 // SensitiveConfigDataApplyConfiguration represents a declarative configuration of the SensitiveConfigData type for use
@@ -27,7 +27,7 @@ type SensitiveConfigDataApplyConfiguration struct {
 	// Path defines the path relative to which the value is applicable
 	Path *string `json:"path,omitempty"`
 	// SecretKeyRef refers to a secret in the same namesapce as the config
-	SecretKeyRef *v1.SecretKeySelector `json:"secretKeyRef,omitempty"`
+	SecretKeyRef *corev1.SecretKeySelector `json:"secretKeyRef,omitempty"`
 }
 
 // SensitiveConfigDataApplyConfiguration constructs a declarative configuration of the SensitiveConfigData type for use with
@@ -47,7 +47,7 @@ func (b *SensitiveConfigDataApplyConfiguration) WithPath(value string) *Sensitiv
 // WithSecretKeyRef sets the SecretKeyRef field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the SecretKeyRef field is set to the value of the last call.
-func (b *SensitiveConfigDataApplyConfiguration) WithSecretKeyRef(value v1.SecretKeySelector) *SensitiveConfigDataApplyConfiguration {
+func (b *SensitiveConfigDataApplyConfiguration) WithSecretKeyRef(value corev1.SecretKeySelector) *SensitiveConfigDataApplyConfiguration {
 	b.SecretKeyRef = &value
 	return b
 }

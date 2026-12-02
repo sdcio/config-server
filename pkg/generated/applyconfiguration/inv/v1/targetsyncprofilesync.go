@@ -19,7 +19,7 @@ package v1
 
 import (
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // TargetSyncProfileSyncApplyConfiguration represents a declarative configuration of the TargetSyncProfileSync type for use
@@ -30,11 +30,11 @@ type TargetSyncProfileSyncApplyConfiguration struct {
 	Name     *string         `json:"name,omitempty"`
 	Protocol *invv1.Protocol `json:"protocol,omitempty"`
 	// Port defines the port on which the scan runs
-	Port     *uint32         `json:"port,omitempty"`
-	Paths    []string        `json:"paths,omitempty"`
-	Mode     *invv1.SyncMode `json:"mode,omitempty"`
-	Encoding *invv1.Encoding `json:"encoding,omitempty"`
-	Interval *v1.Duration    `json:"interval,omitempty"`
+	Port     *uint32          `json:"port,omitempty"`
+	Paths    []string         `json:"paths,omitempty"`
+	Mode     *invv1.SyncMode  `json:"mode,omitempty"`
+	Encoding *invv1.Encoding  `json:"encoding,omitempty"`
+	Interval *metav1.Duration `json:"interval,omitempty"`
 }
 
 // TargetSyncProfileSyncApplyConfiguration constructs a declarative configuration of the TargetSyncProfileSync type for use with
@@ -96,7 +96,7 @@ func (b *TargetSyncProfileSyncApplyConfiguration) WithEncoding(value invv1.Encod
 // WithInterval sets the Interval field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Interval field is set to the value of the last call.
-func (b *TargetSyncProfileSyncApplyConfiguration) WithInterval(value v1.Duration) *TargetSyncProfileSyncApplyConfiguration {
+func (b *TargetSyncProfileSyncApplyConfiguration) WithInterval(value metav1.Duration) *TargetSyncProfileSyncApplyConfiguration {
 	b.Interval = &value
 	return b
 }

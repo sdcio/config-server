@@ -40,9 +40,7 @@ func newFakeDeviations(fake *FakeConfigV1, namespace string) configv1.DeviationI
 			func() *v1.DeviationList { return &v1.DeviationList{} },
 			func(dst, src *v1.DeviationList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.DeviationList) []*v1.Deviation { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.DeviationList, items []*v1.Deviation) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.DeviationList, items []*v1.Deviation) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

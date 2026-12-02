@@ -19,7 +19,7 @@ package v1
 
 import (
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // TargetConnectionProfileSpecApplyConfiguration represents a declarative configuration of the TargetConnectionProfileSpec type for use
@@ -27,9 +27,9 @@ import (
 //
 // TargetConnectionProfileSpec defines the desired state of TargetConnectionProfile
 type TargetConnectionProfileSpecApplyConfiguration struct {
-	ConnectRetry *v1.Duration    `json:"connectRetry,omitempty"`
-	Timeout      *v1.Duration    `json:"timeout,omitempty"`
-	Protocol     *invv1.Protocol `json:"protocol,omitempty"`
+	ConnectRetry *metav1.Duration `json:"connectRetry,omitempty"`
+	Timeout      *metav1.Duration `json:"timeout,omitempty"`
+	Protocol     *invv1.Protocol  `json:"protocol,omitempty"`
 	// Port defines the port on which the scan runs
 	Port                    *uint32                `json:"port,omitempty"`
 	Encoding                *invv1.Encoding        `json:"encoding,omitempty"`
@@ -54,7 +54,7 @@ func TargetConnectionProfileSpec() *TargetConnectionProfileSpecApplyConfiguratio
 // WithConnectRetry sets the ConnectRetry field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the ConnectRetry field is set to the value of the last call.
-func (b *TargetConnectionProfileSpecApplyConfiguration) WithConnectRetry(value v1.Duration) *TargetConnectionProfileSpecApplyConfiguration {
+func (b *TargetConnectionProfileSpecApplyConfiguration) WithConnectRetry(value metav1.Duration) *TargetConnectionProfileSpecApplyConfiguration {
 	b.ConnectRetry = &value
 	return b
 }
@@ -62,7 +62,7 @@ func (b *TargetConnectionProfileSpecApplyConfiguration) WithConnectRetry(value v
 // WithTimeout sets the Timeout field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Timeout field is set to the value of the last call.
-func (b *TargetConnectionProfileSpecApplyConfiguration) WithTimeout(value v1.Duration) *TargetConnectionProfileSpecApplyConfiguration {
+func (b *TargetConnectionProfileSpecApplyConfiguration) WithTimeout(value metav1.Duration) *TargetConnectionProfileSpecApplyConfiguration {
 	b.Timeout = &value
 	return b
 }

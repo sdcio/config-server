@@ -40,9 +40,7 @@ func newFakeWorkspaces(fake *FakeInvV1, namespace string) invv1.WorkspaceInterfa
 			func() *v1.WorkspaceList { return &v1.WorkspaceList{} },
 			func(dst, src *v1.WorkspaceList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.WorkspaceList) []*v1.Workspace { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.WorkspaceList, items []*v1.Workspace) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.WorkspaceList, items []*v1.Workspace) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

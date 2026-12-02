@@ -40,9 +40,7 @@ func newFakeSchemas(fake *FakeInvV1, namespace string) invv1.SchemaInterface {
 			func() *v1.SchemaList { return &v1.SchemaList{} },
 			func(dst, src *v1.SchemaList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.SchemaList) []*v1.Schema { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.SchemaList, items []*v1.Schema) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.SchemaList, items []*v1.Schema) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

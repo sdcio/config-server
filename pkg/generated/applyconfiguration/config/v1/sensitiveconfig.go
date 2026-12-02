@@ -18,9 +18,9 @@ limitations under the License.
 package v1
 
 import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
-	v1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
 // SensitiveConfigApplyConfiguration represents a declarative configuration of the SensitiveConfig type for use
@@ -28,10 +28,10 @@ import (
 //
 // SensitiveConfig defines the Schema for the SensitiveConfig API
 type SensitiveConfigApplyConfiguration struct {
-	v1.TypeMetaApplyConfiguration    `json:",inline"`
-	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
-	Spec                             *SensitiveConfigSpecApplyConfiguration   `json:"spec,omitempty"`
-	Status                           *SensitiveConfigStatusApplyConfiguration `json:"status,omitempty"`
+	metav1.TypeMetaApplyConfiguration    `json:",inline"`
+	*metav1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
+	Spec                                 *SensitiveConfigSpecApplyConfiguration   `json:"spec,omitempty"`
+	Status                               *SensitiveConfigStatusApplyConfiguration `json:"status,omitempty"`
 }
 
 // SensitiveConfig constructs a declarative configuration of the SensitiveConfig type for use with
@@ -120,7 +120,7 @@ func (b *SensitiveConfigApplyConfiguration) WithGeneration(value int64) *Sensiti
 // WithCreationTimestamp sets the CreationTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the CreationTimestamp field is set to the value of the last call.
-func (b *SensitiveConfigApplyConfiguration) WithCreationTimestamp(value metav1.Time) *SensitiveConfigApplyConfiguration {
+func (b *SensitiveConfigApplyConfiguration) WithCreationTimestamp(value apismetav1.Time) *SensitiveConfigApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.CreationTimestamp = &value
 	return b
@@ -129,7 +129,7 @@ func (b *SensitiveConfigApplyConfiguration) WithCreationTimestamp(value metav1.T
 // WithDeletionTimestamp sets the DeletionTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the DeletionTimestamp field is set to the value of the last call.
-func (b *SensitiveConfigApplyConfiguration) WithDeletionTimestamp(value metav1.Time) *SensitiveConfigApplyConfiguration {
+func (b *SensitiveConfigApplyConfiguration) WithDeletionTimestamp(value apismetav1.Time) *SensitiveConfigApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.DeletionTimestamp = &value
 	return b
@@ -177,7 +177,7 @@ func (b *SensitiveConfigApplyConfiguration) WithAnnotations(entries map[string]s
 // WithOwnerReferences adds the given value to the OwnerReferences field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the OwnerReferences field.
-func (b *SensitiveConfigApplyConfiguration) WithOwnerReferences(values ...*v1.OwnerReferenceApplyConfiguration) *SensitiveConfigApplyConfiguration {
+func (b *SensitiveConfigApplyConfiguration) WithOwnerReferences(values ...*metav1.OwnerReferenceApplyConfiguration) *SensitiveConfigApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	for i := range values {
 		if values[i] == nil {
@@ -201,7 +201,7 @@ func (b *SensitiveConfigApplyConfiguration) WithFinalizers(values ...string) *Se
 
 func (b *SensitiveConfigApplyConfiguration) ensureObjectMetaApplyConfigurationExists() {
 	if b.ObjectMetaApplyConfiguration == nil {
-		b.ObjectMetaApplyConfiguration = &v1.ObjectMetaApplyConfiguration{}
+		b.ObjectMetaApplyConfiguration = &metav1.ObjectMetaApplyConfiguration{}
 	}
 }
 

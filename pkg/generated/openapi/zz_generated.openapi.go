@@ -1107,7 +1107,7 @@ func schema_config_server_apis_config_v1_ConfigStatus(ref common.ReferenceCallba
 					},
 					"lastAppliedTime": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastAppliedTime is when appliedConfig was last applied to the target: it moves only when new content is applied, and survives failed applies. A config sent again unchanged (with other configs of the target) or replayed on target recovery keeps it.",
+							Description: "LastAppliedTime is when appliedConfig was last applied to the target: it moves when new content is applied and when the target is recovered (the device comes back under sdc management and the config is replayed), and survives failed applies. A config sent again unchanged, with other configs of the target, keeps it.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},

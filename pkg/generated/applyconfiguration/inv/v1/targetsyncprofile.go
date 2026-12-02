@@ -18,9 +18,9 @@ limitations under the License.
 package v1
 
 import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
-	v1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
 // TargetSyncProfileApplyConfiguration represents a declarative configuration of the TargetSyncProfile type for use
@@ -28,9 +28,9 @@ import (
 //
 // TargetSyncProfile is the Schema for the TargetSyncProfile API
 type TargetSyncProfileApplyConfiguration struct {
-	v1.TypeMetaApplyConfiguration    `json:",inline"`
-	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
-	Spec                             *TargetSyncProfileSpecApplyConfiguration `json:"spec,omitempty"`
+	metav1.TypeMetaApplyConfiguration    `json:",inline"`
+	*metav1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
+	Spec                                 *TargetSyncProfileSpecApplyConfiguration `json:"spec,omitempty"`
 }
 
 // TargetSyncProfile constructs a declarative configuration of the TargetSyncProfile type for use with
@@ -119,7 +119,7 @@ func (b *TargetSyncProfileApplyConfiguration) WithGeneration(value int64) *Targe
 // WithCreationTimestamp sets the CreationTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the CreationTimestamp field is set to the value of the last call.
-func (b *TargetSyncProfileApplyConfiguration) WithCreationTimestamp(value metav1.Time) *TargetSyncProfileApplyConfiguration {
+func (b *TargetSyncProfileApplyConfiguration) WithCreationTimestamp(value apismetav1.Time) *TargetSyncProfileApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.CreationTimestamp = &value
 	return b
@@ -128,7 +128,7 @@ func (b *TargetSyncProfileApplyConfiguration) WithCreationTimestamp(value metav1
 // WithDeletionTimestamp sets the DeletionTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the DeletionTimestamp field is set to the value of the last call.
-func (b *TargetSyncProfileApplyConfiguration) WithDeletionTimestamp(value metav1.Time) *TargetSyncProfileApplyConfiguration {
+func (b *TargetSyncProfileApplyConfiguration) WithDeletionTimestamp(value apismetav1.Time) *TargetSyncProfileApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.DeletionTimestamp = &value
 	return b
@@ -176,7 +176,7 @@ func (b *TargetSyncProfileApplyConfiguration) WithAnnotations(entries map[string
 // WithOwnerReferences adds the given value to the OwnerReferences field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the OwnerReferences field.
-func (b *TargetSyncProfileApplyConfiguration) WithOwnerReferences(values ...*v1.OwnerReferenceApplyConfiguration) *TargetSyncProfileApplyConfiguration {
+func (b *TargetSyncProfileApplyConfiguration) WithOwnerReferences(values ...*metav1.OwnerReferenceApplyConfiguration) *TargetSyncProfileApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	for i := range values {
 		if values[i] == nil {
@@ -200,7 +200,7 @@ func (b *TargetSyncProfileApplyConfiguration) WithFinalizers(values ...string) *
 
 func (b *TargetSyncProfileApplyConfiguration) ensureObjectMetaApplyConfigurationExists() {
 	if b.ObjectMetaApplyConfiguration == nil {
-		b.ObjectMetaApplyConfiguration = &v1.ObjectMetaApplyConfiguration{}
+		b.ObjectMetaApplyConfiguration = &metav1.ObjectMetaApplyConfiguration{}
 	}
 }
 

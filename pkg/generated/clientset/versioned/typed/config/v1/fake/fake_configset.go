@@ -40,9 +40,7 @@ func newFakeConfigSets(fake *FakeConfigV1, namespace string) configv1.ConfigSetI
 			func() *v1.ConfigSetList { return &v1.ConfigSetList{} },
 			func(dst, src *v1.ConfigSetList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.ConfigSetList) []*v1.ConfigSet { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.ConfigSetList, items []*v1.ConfigSet) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.ConfigSetList, items []*v1.ConfigSet) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

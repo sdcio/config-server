@@ -22,7 +22,7 @@ import (
 
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	scheme "github.com/sdcio/config-server/pkg/generated/clientset/versioned/scheme"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
 	watch "k8s.io/apimachinery/pkg/watch"
 	gentype "k8s.io/client-go/gentype"
@@ -36,14 +36,14 @@ type DiscoveryVendorProfilesGetter interface {
 
 // DiscoveryVendorProfileInterface has methods to work with DiscoveryVendorProfile resources.
 type DiscoveryVendorProfileInterface interface {
-	Create(ctx context.Context, discoveryVendorProfile *invv1.DiscoveryVendorProfile, opts v1.CreateOptions) (*invv1.DiscoveryVendorProfile, error)
-	Update(ctx context.Context, discoveryVendorProfile *invv1.DiscoveryVendorProfile, opts v1.UpdateOptions) (*invv1.DiscoveryVendorProfile, error)
-	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
-	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
-	Get(ctx context.Context, name string, opts v1.GetOptions) (*invv1.DiscoveryVendorProfile, error)
-	List(ctx context.Context, opts v1.ListOptions) (*invv1.DiscoveryVendorProfileList, error)
-	Watch(ctx context.Context, opts v1.ListOptions) (watch.Interface, error)
-	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts v1.PatchOptions, subresources ...string) (result *invv1.DiscoveryVendorProfile, err error)
+	Create(ctx context.Context, discoveryVendorProfile *invv1.DiscoveryVendorProfile, opts metav1.CreateOptions) (*invv1.DiscoveryVendorProfile, error)
+	Update(ctx context.Context, discoveryVendorProfile *invv1.DiscoveryVendorProfile, opts metav1.UpdateOptions) (*invv1.DiscoveryVendorProfile, error)
+	Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error
+	DeleteCollection(ctx context.Context, opts metav1.DeleteOptions, listOpts metav1.ListOptions) error
+	Get(ctx context.Context, name string, opts metav1.GetOptions) (*invv1.DiscoveryVendorProfile, error)
+	List(ctx context.Context, opts metav1.ListOptions) (*invv1.DiscoveryVendorProfileList, error)
+	Watch(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error)
+	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *invv1.DiscoveryVendorProfile, err error)
 	DiscoveryVendorProfileExpansion
 }
 

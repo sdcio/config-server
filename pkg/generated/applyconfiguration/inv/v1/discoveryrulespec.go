@@ -18,8 +18,8 @@ limitations under the License.
 package v1
 
 import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	v1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
 // DiscoveryRuleSpecApplyConfiguration represents a declarative configuration of the DiscoveryRuleSpec type for use
@@ -32,9 +32,9 @@ type DiscoveryRuleSpecApplyConfiguration struct {
 	// IP Prefixes for which this discovery rule applies
 	Addresses []DiscoveryRuleAddressApplyConfiguration `json:"addresses,omitempty"`
 	// PodSelector defines the pod selector for which this discovery rule applies
-	PodSelector *v1.LabelSelectorApplyConfiguration `json:"podSelector,omitempty"`
+	PodSelector *metav1.LabelSelectorApplyConfiguration `json:"podSelector,omitempty"`
 	// ServiceSelector defines the service selector for which this discovery rule applies
-	ServiceSelector *v1.LabelSelectorApplyConfiguration `json:"serviceSelector,omitempty"`
+	ServiceSelector *metav1.LabelSelectorApplyConfiguration `json:"serviceSelector,omitempty"`
 	// ServiceDomain defines the service domain of the cluster, used by svc discovery to identify the
 	// domain name in the k8s cluster where the service reside.
 	ServiceDomain *string `json:"serviceDomain,omitempty"`
@@ -77,7 +77,7 @@ func (b *DiscoveryRuleSpecApplyConfiguration) WithAddresses(values ...*Discovery
 // WithPodSelector sets the PodSelector field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the PodSelector field is set to the value of the last call.
-func (b *DiscoveryRuleSpecApplyConfiguration) WithPodSelector(value *v1.LabelSelectorApplyConfiguration) *DiscoveryRuleSpecApplyConfiguration {
+func (b *DiscoveryRuleSpecApplyConfiguration) WithPodSelector(value *metav1.LabelSelectorApplyConfiguration) *DiscoveryRuleSpecApplyConfiguration {
 	b.PodSelector = value
 	return b
 }
@@ -85,7 +85,7 @@ func (b *DiscoveryRuleSpecApplyConfiguration) WithPodSelector(value *v1.LabelSel
 // WithServiceSelector sets the ServiceSelector field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the ServiceSelector field is set to the value of the last call.
-func (b *DiscoveryRuleSpecApplyConfiguration) WithServiceSelector(value *v1.LabelSelectorApplyConfiguration) *DiscoveryRuleSpecApplyConfiguration {
+func (b *DiscoveryRuleSpecApplyConfiguration) WithServiceSelector(value *metav1.LabelSelectorApplyConfiguration) *DiscoveryRuleSpecApplyConfiguration {
 	b.ServiceSelector = value
 	return b
 }
@@ -138,7 +138,7 @@ func (b *DiscoveryRuleSpecApplyConfiguration) WithTargetTemplate(value *TargetTe
 // WithPeriod sets the Period field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Period field is set to the value of the last call.
-func (b *DiscoveryRuleSpecApplyConfiguration) WithPeriod(value metav1.Duration) *DiscoveryRuleSpecApplyConfiguration {
+func (b *DiscoveryRuleSpecApplyConfiguration) WithPeriod(value apismetav1.Duration) *DiscoveryRuleSpecApplyConfiguration {
 	b.DiscoveryParametersApplyConfiguration.Period = &value
 	return b
 }

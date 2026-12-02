@@ -300,6 +300,8 @@ message RolloutTargetStatus {
 message Schema {
   optional .k8s.io.apimachinery.pkg.apis.meta.v1.ObjectMeta metadata = 1;
 
+  // +kubebuilder:validation:Required
+  // +kubebuilder:validation:XValidation:rule="self == oldSelf",message="spec is immutable"
   optional SchemaSpec spec = 2;
 
   optional SchemaStatus status = 3;

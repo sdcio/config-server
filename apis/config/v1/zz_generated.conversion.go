@@ -26,7 +26,7 @@ import (
 	condition "github.com/sdcio/config-server/apis/condition"
 	conditionv1 "github.com/sdcio/config-server/apis/condition/v1"
 	config "github.com/sdcio/config-server/apis/config"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	conversion "k8s.io/apimachinery/pkg/conversion"
 	runtime "k8s.io/apimachinery/pkg/runtime"
 )
@@ -706,7 +706,7 @@ func Convert_config_ConfigSetStatus_To_v1_ConfigSetStatus(in *config.ConfigSetSt
 }
 
 func autoConvert_v1_ConfigSetTarget_To_config_ConfigSetTarget(in *ConfigSetTarget, out *config.ConfigSetTarget, s conversion.Scope) error {
-	out.TargetSelector = (*v1.LabelSelector)(unsafe.Pointer(in.TargetSelector))
+	out.TargetSelector = (*metav1.LabelSelector)(unsafe.Pointer(in.TargetSelector))
 	return nil
 }
 
@@ -716,7 +716,7 @@ func Convert_v1_ConfigSetTarget_To_config_ConfigSetTarget(in *ConfigSetTarget, o
 }
 
 func autoConvert_config_ConfigSetTarget_To_v1_ConfigSetTarget(in *config.ConfigSetTarget, out *ConfigSetTarget, s conversion.Scope) error {
-	out.TargetSelector = (*v1.LabelSelector)(unsafe.Pointer(in.TargetSelector))
+	out.TargetSelector = (*metav1.LabelSelector)(unsafe.Pointer(in.TargetSelector))
 	return nil
 }
 
@@ -784,7 +784,7 @@ func autoConvert_v1_ConfigStatus_To_config_ConfigStatus(in *ConfigStatus, out *c
 	out.LastKnownGoodSchema = (*config.ConfigStatusLastKnownGoodSchema)(unsafe.Pointer(in.LastKnownGoodSchema))
 	out.AppliedConfig = (*config.ConfigSpec)(unsafe.Pointer(in.AppliedConfig))
 	out.DeviationGeneration = (*int64)(unsafe.Pointer(in.DeviationGeneration))
-	out.LastAppliedTime = (*v1.Time)(unsafe.Pointer(in.LastAppliedTime))
+	out.LastAppliedTime = (*metav1.Time)(unsafe.Pointer(in.LastAppliedTime))
 	return nil
 }
 
@@ -800,7 +800,7 @@ func autoConvert_config_ConfigStatus_To_v1_ConfigStatus(in *config.ConfigStatus,
 	out.LastKnownGoodSchema = (*ConfigStatusLastKnownGoodSchema)(unsafe.Pointer(in.LastKnownGoodSchema))
 	out.AppliedConfig = (*ConfigSpec)(unsafe.Pointer(in.AppliedConfig))
 	out.DeviationGeneration = (*int64)(unsafe.Pointer(in.DeviationGeneration))
-	out.LastAppliedTime = (*v1.Time)(unsafe.Pointer(in.LastAppliedTime))
+	out.LastAppliedTime = (*metav1.Time)(unsafe.Pointer(in.LastAppliedTime))
 	return nil
 }
 

@@ -39,9 +39,7 @@ func newFakeDiscoveryRules(fake *FakeInvV1, namespace string) invv1.DiscoveryRul
 			func() *v1.DiscoveryRule { return &v1.DiscoveryRule{} },
 			func() *v1.DiscoveryRuleList { return &v1.DiscoveryRuleList{} },
 			func(dst, src *v1.DiscoveryRuleList) { dst.ListMeta = src.ListMeta },
-			func(list *v1.DiscoveryRuleList) []*v1.DiscoveryRule {
-				return gentype.ToPointerSlice(list.Items)
-			},
+			func(list *v1.DiscoveryRuleList) []*v1.DiscoveryRule { return gentype.ToPointerSlice(list.Items) },
 			func(list *v1.DiscoveryRuleList, items []*v1.DiscoveryRule) {
 				list.Items = gentype.FromPointerSlice(items)
 			},

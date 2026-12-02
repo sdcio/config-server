@@ -3626,7 +3626,7 @@ func (this *DiscoveryRuleStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&DiscoveryRuleStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`StartTime:` + strings.Replace(fmt.Sprintf("%v", this.StartTime), "Time", "v1.Time", 1) + `,`,
 		`}`,
 	}, "")
@@ -3763,7 +3763,7 @@ func (this *RolloutStatus) String() string {
 	}
 	repeatedStringForTargets += "}"
 	s := strings.Join([]string{`&RolloutStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`Targets:` + repeatedStringForTargets + `,`,
 		`}`,
 	}, "")
@@ -3775,7 +3775,7 @@ func (this *RolloutTargetStatus) String() string {
 	}
 	s := strings.Join([]string{`&RolloutTargetStatus{`,
 		`Name:` + fmt.Sprintf("%v", this.Name) + `,`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -3886,7 +3886,7 @@ func (this *SchemaStatus) String() string {
 	}
 	repeatedStringForRepositories += "}"
 	s := strings.Join([]string{`&SchemaStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`Repositories:` + repeatedStringForRepositories + `,`,
 		`}`,
 	}, "")
@@ -3981,7 +3981,7 @@ func (this *SubscriptionStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&SubscriptionStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`Targets:` + fmt.Sprintf("%v", this.Targets) + `,`,
 		`}`,
 	}, "")
@@ -4195,7 +4195,7 @@ func (this *WorkspaceStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&WorkspaceStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`Kind:` + valueToStringGenerated(this.Kind) + `,`,
 		`DeployedRef:` + valueToStringGenerated(this.DeployedRef) + `,`,
 		`}`,

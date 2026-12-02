@@ -2664,7 +2664,7 @@ func (this *ConfigSetStatus) String() string {
 	}
 	repeatedStringForTargets += "}"
 	s := strings.Join([]string{`&ConfigSetStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`Targets:` + repeatedStringForTargets + `,`,
 		`}`,
 	}, "")
@@ -2686,7 +2686,7 @@ func (this *ConfigSetTargetStatus) String() string {
 	}
 	s := strings.Join([]string{`&ConfigSetTargetStatus{`,
 		`Name:` + fmt.Sprintf("%v", this.Name) + `,`,
-		`Condition:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.Condition), "Condition", "v1.Condition", 1), `&`, ``, 1) + `,`,
+		`Condition:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.Condition), "Condition", "v11.Condition", 1), `&`, ``, 1) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -2714,7 +2714,7 @@ func (this *ConfigStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&ConfigStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`LastKnownGoodSchema:` + strings.Replace(this.LastKnownGoodSchema.String(), "ConfigStatusLastKnownGoodSchema", "ConfigStatusLastKnownGoodSchema", 1) + `,`,
 		`AppliedConfig:` + strings.Replace(this.AppliedConfig.String(), "ConfigSpec", "ConfigSpec", 1) + `,`,
 		`DeviationGeneration:` + valueToStringGenerated(this.DeviationGeneration) + `,`,
@@ -2784,7 +2784,7 @@ func (this *DeviationStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&DeviationStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -2834,7 +2834,7 @@ func (this *SensitiveConfigData) String() string {
 	}
 	s := strings.Join([]string{`&SensitiveConfigData{`,
 		`Path:` + fmt.Sprintf("%v", this.Path) + `,`,
-		`SecretKeyRef:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.SecretKeyRef), "SecretKeySelector", "v11.SecretKeySelector", 1), `&`, ``, 1) + `,`,
+		`SecretKeyRef:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.SecretKeyRef), "SecretKeySelector", "v12.SecretKeySelector", 1), `&`, ``, 1) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -2878,7 +2878,7 @@ func (this *SensitiveConfigStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&SensitiveConfigStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`LastKnownGoodSchema:` + strings.Replace(this.LastKnownGoodSchema.String(), "ConfigStatusLastKnownGoodSchema", "ConfigStatusLastKnownGoodSchema", 1) + `,`,
 		`AppliedSensitiveConfig:` + strings.Replace(this.AppliedSensitiveConfig.String(), "SensitiveConfigSpec", "SensitiveConfigSpec", 1) + `,`,
 		`DeviationGeneration:` + valueToStringGenerated(this.DeviationGeneration) + `,`,
@@ -3024,7 +3024,7 @@ func (this *TargetSpec) String() string {
 	s := strings.Join([]string{`&TargetSpec{`,
 		`Provider:` + fmt.Sprintf("%v", this.Provider) + `,`,
 		`Address:` + fmt.Sprintf("%v", this.Address) + `,`,
-		`TargetProfile:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.TargetProfile), "TargetProfile", "v11.TargetProfile", 1), `&`, ``, 1) + `,`,
+		`TargetProfile:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.TargetProfile), "TargetProfile", "v13.TargetProfile", 1), `&`, ``, 1) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -3034,7 +3034,7 @@ func (this *TargetStatus) String() string {
 		return "nil"
 	}
 	s := strings.Join([]string{`&TargetStatus{`,
-		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v1.ConditionedStatus", 1), `&`, ``, 1) + `,`,
+		`ConditionedStatus:` + strings.Replace(strings.Replace(fmt.Sprintf("%v", this.ConditionedStatus), "ConditionedStatus", "v11.ConditionedStatus", 1), `&`, ``, 1) + `,`,
 		`DiscoveryInfo:` + strings.Replace(this.DiscoveryInfo.String(), "DiscoveryInfo", "DiscoveryInfo", 1) + `,`,
 		`UsedReferences:` + strings.Replace(this.UsedReferences.String(), "TargetStatusUsedReferences", "TargetStatusUsedReferences", 1) + `,`,
 		`}`,

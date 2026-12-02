@@ -18,14 +18,14 @@ limitations under the License.
 package v1
 
 import (
-	v1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
 // ConfigSetTargetApplyConfiguration represents a declarative configuration of the ConfigSetTarget type for use
 // with apply.
 type ConfigSetTargetApplyConfiguration struct {
 	// TargetSelector defines the selector used to select the targets to which the config applies
-	TargetSelector *v1.LabelSelectorApplyConfiguration `json:"targetSelector,omitempty"`
+	TargetSelector *metav1.LabelSelectorApplyConfiguration `json:"targetSelector,omitempty"`
 }
 
 // ConfigSetTargetApplyConfiguration constructs a declarative configuration of the ConfigSetTarget type for use with
@@ -37,7 +37,7 @@ func ConfigSetTarget() *ConfigSetTargetApplyConfiguration {
 // WithTargetSelector sets the TargetSelector field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the TargetSelector field is set to the value of the last call.
-func (b *ConfigSetTargetApplyConfiguration) WithTargetSelector(value *v1.LabelSelectorApplyConfiguration) *ConfigSetTargetApplyConfiguration {
+func (b *ConfigSetTargetApplyConfiguration) WithTargetSelector(value *metav1.LabelSelectorApplyConfiguration) *ConfigSetTargetApplyConfiguration {
 	b.TargetSelector = value
 	return b
 }

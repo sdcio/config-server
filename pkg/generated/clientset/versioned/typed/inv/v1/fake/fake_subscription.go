@@ -39,9 +39,7 @@ func newFakeSubscriptions(fake *FakeInvV1, namespace string) invv1.SubscriptionI
 			func() *v1.Subscription { return &v1.Subscription{} },
 			func() *v1.SubscriptionList { return &v1.SubscriptionList{} },
 			func(dst, src *v1.SubscriptionList) { dst.ListMeta = src.ListMeta },
-			func(list *v1.SubscriptionList) []*v1.Subscription {
-				return gentype.ToPointerSlice(list.Items)
-			},
+			func(list *v1.SubscriptionList) []*v1.Subscription { return gentype.ToPointerSlice(list.Items) },
 			func(list *v1.SubscriptionList, items []*v1.Subscription) {
 				list.Items = gentype.FromPointerSlice(items)
 			},

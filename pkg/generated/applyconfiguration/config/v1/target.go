@@ -18,9 +18,9 @@ limitations under the License.
 package v1
 
 import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
-	v1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
 // TargetApplyConfiguration represents a declarative configuration of the Target type for use
@@ -28,10 +28,10 @@ import (
 //
 // Target is the Schema for the Target API
 type TargetApplyConfiguration struct {
-	v1.TypeMetaApplyConfiguration    `json:",inline"`
-	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
-	Spec                             *TargetSpecApplyConfiguration   `json:"spec,omitempty"`
-	Status                           *TargetStatusApplyConfiguration `json:"status,omitempty"`
+	metav1.TypeMetaApplyConfiguration    `json:",inline"`
+	*metav1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
+	Spec                                 *TargetSpecApplyConfiguration   `json:"spec,omitempty"`
+	Status                               *TargetStatusApplyConfiguration `json:"status,omitempty"`
 }
 
 // Target constructs a declarative configuration of the Target type for use with
@@ -120,7 +120,7 @@ func (b *TargetApplyConfiguration) WithGeneration(value int64) *TargetApplyConfi
 // WithCreationTimestamp sets the CreationTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the CreationTimestamp field is set to the value of the last call.
-func (b *TargetApplyConfiguration) WithCreationTimestamp(value metav1.Time) *TargetApplyConfiguration {
+func (b *TargetApplyConfiguration) WithCreationTimestamp(value apismetav1.Time) *TargetApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.CreationTimestamp = &value
 	return b
@@ -129,7 +129,7 @@ func (b *TargetApplyConfiguration) WithCreationTimestamp(value metav1.Time) *Tar
 // WithDeletionTimestamp sets the DeletionTimestamp field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the DeletionTimestamp field is set to the value of the last call.
-func (b *TargetApplyConfiguration) WithDeletionTimestamp(value metav1.Time) *TargetApplyConfiguration {
+func (b *TargetApplyConfiguration) WithDeletionTimestamp(value apismetav1.Time) *TargetApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	b.ObjectMetaApplyConfiguration.DeletionTimestamp = &value
 	return b
@@ -177,7 +177,7 @@ func (b *TargetApplyConfiguration) WithAnnotations(entries map[string]string) *T
 // WithOwnerReferences adds the given value to the OwnerReferences field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the OwnerReferences field.
-func (b *TargetApplyConfiguration) WithOwnerReferences(values ...*v1.OwnerReferenceApplyConfiguration) *TargetApplyConfiguration {
+func (b *TargetApplyConfiguration) WithOwnerReferences(values ...*metav1.OwnerReferenceApplyConfiguration) *TargetApplyConfiguration {
 	b.ensureObjectMetaApplyConfigurationExists()
 	for i := range values {
 		if values[i] == nil {
@@ -201,7 +201,7 @@ func (b *TargetApplyConfiguration) WithFinalizers(values ...string) *TargetApply
 
 func (b *TargetApplyConfiguration) ensureObjectMetaApplyConfigurationExists() {
 	if b.ObjectMetaApplyConfiguration == nil {
-		b.ObjectMetaApplyConfiguration = &v1.ObjectMetaApplyConfiguration{}
+		b.ObjectMetaApplyConfiguration = &metav1.ObjectMetaApplyConfiguration{}
 	}
 }
 

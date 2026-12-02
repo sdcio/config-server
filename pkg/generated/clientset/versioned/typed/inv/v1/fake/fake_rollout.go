@@ -40,9 +40,7 @@ func newFakeRollouts(fake *FakeInvV1, namespace string) invv1.RolloutInterface {
 			func() *v1.RolloutList { return &v1.RolloutList{} },
 			func(dst, src *v1.RolloutList) { dst.ListMeta = src.ListMeta },
 			func(list *v1.RolloutList) []*v1.Rollout { return gentype.ToPointerSlice(list.Items) },
-			func(list *v1.RolloutList, items []*v1.Rollout) {
-				list.Items = gentype.FromPointerSlice(items)
-			},
+			func(list *v1.RolloutList, items []*v1.Rollout) { list.Items = gentype.FromPointerSlice(items) },
 		),
 		fake,
 	}

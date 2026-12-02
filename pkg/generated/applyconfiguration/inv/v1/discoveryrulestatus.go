@@ -19,7 +19,7 @@ package v1
 
 import (
 	conditionv1 "github.com/sdcio/config-server/apis/condition/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // DiscoveryRuleStatusApplyConfiguration represents a declarative configuration of the DiscoveryRuleStatus type for use
@@ -34,7 +34,7 @@ type DiscoveryRuleStatusApplyConfiguration struct {
 	// if both are true the other attributes in the status are meaningful
 	conditionv1.ConditionedStatus `json:",inline"`
 	// StartTime identifies when the dr got started
-	StartTime *v1.Time `json:"startTime,omitempty"`
+	StartTime *metav1.Time `json:"startTime,omitempty"`
 }
 
 // DiscoveryRuleStatusApplyConfiguration constructs a declarative configuration of the DiscoveryRuleStatus type for use with
@@ -56,7 +56,7 @@ func (b *DiscoveryRuleStatusApplyConfiguration) WithConditions(values ...conditi
 // WithStartTime sets the StartTime field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the StartTime field is set to the value of the last call.
-func (b *DiscoveryRuleStatusApplyConfiguration) WithStartTime(value v1.Time) *DiscoveryRuleStatusApplyConfiguration {
+func (b *DiscoveryRuleStatusApplyConfiguration) WithStartTime(value metav1.Time) *DiscoveryRuleStatusApplyConfiguration {
 	b.StartTime = &value
 	return b
 }

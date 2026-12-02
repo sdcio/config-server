@@ -19,7 +19,7 @@ package v1
 
 import (
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // SubscriptionParametersApplyConfiguration represents a declarative configuration of the SubscriptionParameters type for use
@@ -36,7 +36,7 @@ type SubscriptionParametersApplyConfiguration struct {
 	// AdminState allows to disable the subscription
 	AdminState *invv1.AdminState `json:"adminState,omitempty"`
 	Mode       *invv1.SyncMode   `json:"mode,omitempty"`
-	Interval   *v1.Duration      `json:"interval,omitempty"`
+	Interval   *metav1.Duration  `json:"interval,omitempty"`
 	Paths      []string          `json:"paths,omitempty"`
 }
 
@@ -95,7 +95,7 @@ func (b *SubscriptionParametersApplyConfiguration) WithMode(value invv1.SyncMode
 // WithInterval sets the Interval field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Interval field is set to the value of the last call.
-func (b *SubscriptionParametersApplyConfiguration) WithInterval(value v1.Duration) *SubscriptionParametersApplyConfiguration {
+func (b *SubscriptionParametersApplyConfiguration) WithInterval(value metav1.Duration) *SubscriptionParametersApplyConfiguration {
 	b.Interval = &value
 	return b
 }

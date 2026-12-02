@@ -22,7 +22,7 @@ import (
 
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	scheme "github.com/sdcio/config-server/pkg/generated/clientset/versioned/scheme"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
 	watch "k8s.io/apimachinery/pkg/watch"
 	gentype "k8s.io/client-go/gentype"
@@ -36,16 +36,16 @@ type RolloutsGetter interface {
 
 // RolloutInterface has methods to work with Rollout resources.
 type RolloutInterface interface {
-	Create(ctx context.Context, rollout *invv1.Rollout, opts v1.CreateOptions) (*invv1.Rollout, error)
-	Update(ctx context.Context, rollout *invv1.Rollout, opts v1.UpdateOptions) (*invv1.Rollout, error)
+	Create(ctx context.Context, rollout *invv1.Rollout, opts metav1.CreateOptions) (*invv1.Rollout, error)
+	Update(ctx context.Context, rollout *invv1.Rollout, opts metav1.UpdateOptions) (*invv1.Rollout, error)
 	// Add a +genclient:noStatus comment above the type to avoid generating UpdateStatus().
-	UpdateStatus(ctx context.Context, rollout *invv1.Rollout, opts v1.UpdateOptions) (*invv1.Rollout, error)
-	Delete(ctx context.Context, name string, opts v1.DeleteOptions) error
-	DeleteCollection(ctx context.Context, opts v1.DeleteOptions, listOpts v1.ListOptions) error
-	Get(ctx context.Context, name string, opts v1.GetOptions) (*invv1.Rollout, error)
-	List(ctx context.Context, opts v1.ListOptions) (*invv1.RolloutList, error)
-	Watch(ctx context.Context, opts v1.ListOptions) (watch.Interface, error)
-	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts v1.PatchOptions, subresources ...string) (result *invv1.Rollout, err error)
+	UpdateStatus(ctx context.Context, rollout *invv1.Rollout, opts metav1.UpdateOptions) (*invv1.Rollout, error)
+	Delete(ctx context.Context, name string, opts metav1.DeleteOptions) error
+	DeleteCollection(ctx context.Context, opts metav1.DeleteOptions, listOpts metav1.ListOptions) error
+	Get(ctx context.Context, name string, opts metav1.GetOptions) (*invv1.Rollout, error)
+	List(ctx context.Context, opts metav1.ListOptions) (*invv1.RolloutList, error)
+	Watch(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error)
+	Patch(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *invv1.Rollout, err error)
 	RolloutExpansion
 }
 

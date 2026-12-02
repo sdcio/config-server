@@ -39,9 +39,7 @@ func newFakeSensitiveConfigs(fake *FakeConfigV1, namespace string) configv1.Sens
 			func() *v1.SensitiveConfig { return &v1.SensitiveConfig{} },
 			func() *v1.SensitiveConfigList { return &v1.SensitiveConfigList{} },
 			func(dst, src *v1.SensitiveConfigList) { dst.ListMeta = src.ListMeta },
-			func(list *v1.SensitiveConfigList) []*v1.SensitiveConfig {
-				return gentype.ToPointerSlice(list.Items)
-			},
+			func(list *v1.SensitiveConfigList) []*v1.SensitiveConfig { return gentype.ToPointerSlice(list.Items) },
 			func(list *v1.SensitiveConfigList, items []*v1.SensitiveConfig) {
 				list.Items = gentype.FromPointerSlice(items)
 			},
