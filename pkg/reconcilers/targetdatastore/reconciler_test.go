@@ -42,6 +42,17 @@ func TestReadyFromRuntime(t *testing.T) {
 			st:    targetmanager.RuntimeStatus{Phase: targetmanager.PhaseRunning, RecoveryMsg: "1 warning"},
 			ready: true, reason: condv1.ConditionReasonReady, msgContains: "1 warning", datastoreUp: true,
 		},
+		"running, device not connected": {
+			st: targetmanager.RuntimeStatus{Phase: targetmanager.PhaseRunning,
+				TargetDisconnected: true, TargetStatusDetails: "connection not initialized"},
+			reason: configv1.TargetReasonNotConnected, msgContains: "connection not initialized",
+			requeue: true, datastoreUp: true,
+		},
+		"running, device not connected without details": {
+			st:     targetmanager.RuntimeStatus{Phase: targetmanager.PhaseRunning, TargetDisconnected: true},
+			reason: configv1.TargetReasonNotConnected, msgContains: "target not connected",
+			requeue: true, datastoreUp: true,
+		},
 		"recovering": {
 			st:     targetmanager.RuntimeStatus{Phase: targetmanager.PhaseRecovering, LastError: "not connected"},
 			reason: configv1.TargetReasonRecovering, msgContains: "not connected", requeue: true, datastoreUp: true,
