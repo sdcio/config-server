@@ -204,7 +204,7 @@ func TargetReady(msg string) condv1.Condition {
 }
 
 // TargetNotReady returns the Ready=False condition with a pipeline reason.
-// The message is bounded (condv1.MaxMessageBytes) at a rune boundary,
+// The message is bounded (condv1.MaxConditionMessageBytes) at a rune boundary,
 // with the cut marked, so long dataserver/device errors stay valid and readable.
 func TargetNotReady(reason condv1.ConditionReason, msg string) condv1.Condition {
 	return condv1.NewCondition(condv1.ConditionTypeReady, metav1.ConditionFalse, reason, msg)

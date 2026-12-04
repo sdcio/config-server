@@ -71,7 +71,7 @@ func TestTruncateMessageInvalidUTF8(t *testing.T) {
 }
 
 func TestConstructorsBoundMessage(t *testing.T) {
-	long := strings.Repeat("x", 5*MaxMessageBytes)
+	long := strings.Repeat("x", 5*MaxConditionMessageBytes)
 
 	for name, c := range map[string]Condition{
 		"Failed":              Failed(long),
@@ -82,15 +82,21 @@ func TestConstructorsBoundMessage(t *testing.T) {
 		"NewCondition":        NewCondition(ConditionTypeReady, metav1.ConditionFalse, ConditionReasonFailed, long),
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.LessOrEqual(t, len(c.Message), MaxMessageBytes)
+			assert.LessOrEqual(t, len(c.Message), MaxConditionMessageBytes)
 			assert.True(t, strings.HasSuffix(c.Message, TruncatedSuffix))
 		})
 	}
 }
 
+// Condition messages are not cut at the event limit.
+func TestConditionKeepsMessageLongerThanEventLimit(t *testing.T) {
+	msg := strings.Repeat("x", 4*MaxEventMessageBytes)
+	assert.Equal(t, msg, Failed(msg).Message)
+}
+
 // Truncation is deterministic, so the no-change guards (Condition.Equal)
 // stay stable when the same long error is reported again.
 func TestTruncatedConditionsCompareEqual(t *testing.T) {
-	long := strings.Repeat("x", 5*MaxMessageBytes)
+	long := strings.Repeat("x", 5*MaxConditionMessageBytes)
 	assert.True(t, Failed(long).Equal(Failed(long)))
 }
