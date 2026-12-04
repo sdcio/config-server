@@ -23,11 +23,14 @@ import (
 )
 
 const (
-	// MaxMessageBytes bounds human-readable messages: condition messages
-	// (built by the constructors in this package) and event notes (the
-	// Kubernetes Event note limit is 1024 bytes). Long dataserver/device
-	// errors stay readable in kubectl output and never exceed API limits.
-	MaxMessageBytes = 1024
+	// MaxConditionMessageBytes bounds condition messages (built by the
+	// constructors in this package). It matches the metav1.Condition message
+	// limit, so long dataserver/device errors are kept in the status.
+	MaxConditionMessageBytes = 32768
+
+	// MaxEventMessageBytes bounds event notes (the Kubernetes Event note
+	// limit is 1024 bytes).
+	MaxEventMessageBytes = 1024
 
 	// TruncatedSuffix marks a message that was shortened.
 	TruncatedSuffix = "..."
@@ -73,6 +76,6 @@ func NewCondition(t ConditionType, status metav1.ConditionStatus, reason Conditi
 		Status:             status,
 		LastTransitionTime: metav1.Now(),
 		Reason:             string(reason),
-		Message:            TruncateMessage(msg, MaxMessageBytes),
+		Message:            TruncateMessage(msg, MaxConditionMessageBytes),
 	}}
 }

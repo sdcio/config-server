@@ -49,10 +49,10 @@ func TestConfigFailedUnrecoverable(t *testing.T) {
 // A long dataserver error must stay bounded: the message is plain text now,
 // so truncating it cannot break IsRecoverable.
 func TestConfigFailedUnrecoverableBoundedMessage(t *testing.T) {
-	long := strings.Repeat("x", 3*condv1.MaxMessageBytes)
+	long := strings.Repeat("x", 3*condv1.MaxConditionMessageBytes)
 	cond := ConfigFailedUnrecoverable(1, long)
-	if len(cond.Message) > condv1.MaxMessageBytes {
-		t.Errorf("len(Message) = %d, want <= %d", len(cond.Message), condv1.MaxMessageBytes)
+	if len(cond.Message) > condv1.MaxConditionMessageBytes {
+		t.Errorf("len(Message) = %d, want <= %d", len(cond.Message), condv1.MaxConditionMessageBytes)
 	}
 }
 

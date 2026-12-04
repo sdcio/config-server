@@ -58,9 +58,9 @@ func (c Condition) Equal(other Condition) bool {
 }
 
 // WithMessage returns a condition by adding the provided message to existing
-// condition. The message is bounded to MaxMessageBytes.
+// condition. The message is bounded to MaxConditionMessageBytes.
 func (c Condition) WithMessage(msg string) Condition {
-	c.Message = TruncateMessage(msg, MaxMessageBytes)
+	c.Message = TruncateMessage(msg, MaxConditionMessageBytes)
 	return c
 }
 
