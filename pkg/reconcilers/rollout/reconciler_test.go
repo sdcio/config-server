@@ -25,7 +25,7 @@ import (
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
 	configapi "github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -108,18 +108,18 @@ func TestGetToBeDeletedConfigsNew(t *testing.T) {
 	}
 }
 
-func getExistingConfigs(existingConfigs map[string][]string) *configv1alpha1.ConfigList {
-	existingConfigList := &configv1alpha1.ConfigList{
-		Items: []configv1alpha1.Config{},
+func getExistingConfigs(existingConfigs map[string][]string) *configv1.ConfigList {
+	existingConfigList := &configv1.ConfigList{
+		Items: []configv1.Config{},
 	}
 	for target, configNames := range existingConfigs {
 		for _, configName := range configNames {
-			config := configv1alpha1.BuildConfig(metav1.ObjectMeta{
+			config := configv1.BuildConfig(metav1.ObjectMeta{
 				Name: configName, Namespace: namespace,
 				Labels: map[string]string{
 					configapi.TargetNameKey:      target,
 				},
-			}, configv1alpha1.ConfigSpec{}, configv1alpha1.ConfigStatus{})
+			}, configv1.ConfigSpec{}, configv1.ConfigStatus{})
 			existingConfigList.Items = append(existingConfigList.Items, *config)
 		}
 

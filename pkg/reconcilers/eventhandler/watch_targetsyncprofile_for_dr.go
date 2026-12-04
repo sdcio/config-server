@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
@@ -55,20 +55,20 @@ func (r *TargetSyncProfileForDiscoveryRuleEventHandler) Generic(ctx context.Cont
 }
 
 func (r *TargetSyncProfileForDiscoveryRuleEventHandler) add(ctx context.Context, obj runtime.Object, queue adder) {
-	cr, ok := obj.(*invv1alpha1.TargetSyncProfile)
+	cr, ok := obj.(*invv1.TargetSyncProfile)
 	if !ok {
 		return
 	}
 	//ctx := context.Background()
 	log := log.FromContext(ctx)
-	log.Debug("event", "gvk", invv1alpha1.TargetSyncProfileGroupVersionKind.String(), "name", cr.GetName())
+	log.Debug("event", "gvk", invv1.TargetSyncProfileGroupVersionKind.String(), "name", cr.GetName())
 
 	// if the endpoint was not claimed, reconcile links whose condition is
 	// not true -> this allows the links to reevaluate the endpoints
 	opts := []client.ListOption{
 		client.InNamespace(cr.Namespace),
 	}
-	drs := &invv1alpha1.DiscoveryRuleList{}
+	drs := &invv1.DiscoveryRuleList{}
 	if err := r.Client.List(ctx, drs, opts...); err != nil {
 		log.Error("cannot list discovery rules", "error", err)
 		return

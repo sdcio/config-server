@@ -55,10 +55,10 @@ import (
 	"fmt"
 
 	"github.com/henderiw/logger/log"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -90,8 +90,8 @@ func newConfigStatus(c client.Client) *configStatus {
 }
 
 // ListTargetConfigs lists the Configs of a target.
-func ListTargetConfigs(ctx context.Context, c client.Reader, target *configv1alpha1.Target) (*configv1alpha1.ConfigList, error) {
-	cfgList := &configv1alpha1.ConfigList{}
+func ListTargetConfigs(ctx context.Context, c client.Reader, target *configv1.Target) (*configv1.ConfigList, error) {
+	cfgList := &configv1.ConfigList{}
 	if err := c.List(ctx, cfgList,
 		client.InNamespace(target.GetNamespace()),
 		client.MatchingLabels{
@@ -108,13 +108,13 @@ func ListTargetConfigs(ctx context.Context, c client.Reader, target *configv1alp
 // ReadyFn returns the Ready condition for a listed Config, and whether it is
 // derived from the listed (cached) Config; such a write is conditional. The
 // reconciler passes NotReady while a target stage blocks.
-type ReadyFn func(cfg *configv1alpha1.Config) (ready condv1alpha1.Condition, fromList bool)
+type ReadyFn func(cfg *configv1.Config) (ready condv1.Condition, fromList bool)
 
 // NotReady: a target stage blocks, every Config of the target is not ready
 // with that reason. The message is bounded by the condition constructor.
-func NotReady(reason condv1alpha1.ConditionReason, msg string) ReadyFn {
-	return func(cfg *configv1alpha1.Config) (condv1alpha1.Condition, bool) {
-		return configv1alpha1.ConfigNotReady(cfg.GetGeneration(), reason, msg), true
+func NotReady(reason condv1.ConditionReason, msg string) ReadyFn {
+	return func(cfg *configv1.Config) (condv1.Condition, bool) {
+		return configv1.ConfigNotReady(cfg.GetGeneration(), reason, msg), true
 	}
 }
 
@@ -122,9 +122,9 @@ func NotReady(reason condv1alpha1.ConditionReason, msg string) ReadyFn {
 // wrote follows that outcome, which is fresh, so the write is unconditional;
 // the others follow their last outcome as listed.
 func readyFromOutcomes(written outcomes) ReadyFn {
-	return func(cfg *configv1alpha1.Config) (condv1alpha1.Condition, bool) {
+	return func(cfg *configv1.Config) (condv1.Condition, bool) {
 		if configReady, ok := written.configReady(cfg); ok {
-			return configv1alpha1.ReadyFromConfigReady(configReady), false
+			return configv1.ReadyFromConfigReady(configReady), false
 		}
 		return cfg.ReadyFromApplied(), true
 	}
@@ -134,7 +134,7 @@ func readyFromOutcomes(written outcomes) ReadyFn {
 // ready decides it. A Config released since it was listed is gone: there is
 // nothing to report on. All Configs are attempted, so one failure does not
 // stop the others.
-func (r *Transactor) UpdateConfigsReady(ctx context.Context, cfgs *configv1alpha1.ConfigList, ready ReadyFn) error {
+func (r *Transactor) UpdateConfigsReady(ctx context.Context, cfgs *configv1.ConfigList, ready ReadyFn) error {
 	var errs error
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
@@ -142,10 +142,10 @@ func (r *Transactor) UpdateConfigsReady(ctx context.Context, cfgs *configv1alpha
 		log.FromContext(ctx).Debug("update config ready", "config", cfg.GetName(),
 			"ready", cond.IsTrue(), "reason", cond.Reason, "observedGeneration", cond.ObservedGeneration)
 		if err := r.status.ready.Write(ctx, cfg, resource.StatusUpdate{
-			Conditions:  []condv1alpha1.Condition{cond},
+			Conditions:  []condv1.Condition{cond},
 			Conditional: fromList,
-			Build: func(conds []condv1alpha1.Condition, rv string) runtime.ApplyConfiguration {
-				return configApply(cfg, rv, configv1alpha1apply.ConfigStatus().WithConditions(conds...))
+			Build: func(conds []condv1.Condition, rv string) runtime.ApplyConfiguration {
+				return configApply(cfg, rv, configv1apply.ConfigStatus().WithConditions(conds...))
 			},
 		}); resource.IgnoreNotFound(err) != nil {
 			errs = errors.Join(errs, err)
@@ -160,19 +160,19 @@ func (r *Transactor) UpdateConfigsReady(ctx context.Context, cfgs *configv1alpha
 // --- outcome: transaction and recovery ---
 
 // outcomes is the ConfigReady condition a transaction wrote, per Config.
-type outcomes map[string]condv1alpha1.Condition
+type outcomes map[string]condv1.Condition
 
 // configReady returns the outcome written for cfg, if it was transacted.
-func (o outcomes) configReady(cfg client.Object) (condv1alpha1.Condition, bool) {
+func (o outcomes) configReady(cfg client.Object) (condv1.Condition, bool) {
 	c, ok := o[config.GetGVKNSN(cfg)]
 	return c, ok
 }
 
 // txResult is the outcome of the transaction for one config.
 type txResult struct {
-	configReady condv1alpha1.Condition
-	applied     *configv1alpha1.ConfigSpec // success only
-	schema      *configv1alpha1.ConfigStatusLastKnownGoodSchema
+	configReady condv1.Condition
+	applied     *configv1.ConfigSpec // success only
+	schema      *configv1.ConfigStatusLastKnownGoodSchema
 	// lastApplied is the time the applied config was applied: now for new
 	// content, the time as listed for a config sent unchanged with the
 	// others, so its status apply is a no-op (sdcio/config-server#556).
@@ -182,7 +182,7 @@ type txResult struct {
 
 // applyTo projects the result onto an in-memory Config: the fields the
 // outcome writes set. Ready is not part of it, see UpdateConfigsReady.
-func (t txResult) applyTo(cfg *configv1alpha1.Config) {
+func (t txResult) applyTo(cfg *configv1.Config) {
 	cfg.SetConditions(t.configReady)
 	cfg.Status.DeviationGeneration = deviationGenerationFor(t.configReady)
 	if t.applied != nil {
@@ -201,7 +201,7 @@ func (t txResult) applyTo(cfg *configv1alpha1.Config) {
 // one is released, see Transact), and never an applied config: its failure
 // is written like any other, so the Config shows why it is not removed. A
 // Config released since it was listed is gone: there is nothing to report on.
-func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1alpha1.ConfigList, results map[string]txResult) (outcomes, error) {
+func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1.ConfigList, results map[string]txResult) (outcomes, error) {
 	written := make(outcomes, len(results))
 	var errs error
 	for i := range cfgs.Items {
@@ -227,7 +227,7 @@ func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1alpha1.Confi
 // out of sdc management and its configs are applied again
 // (sdcio/config-server#556). appliedConfig and its schema are carried as
 // listed, they are what the recovery replayed, from the same list.
-func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1alpha1.ConfigList, now metav1.Time) error {
+func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1.ConfigList, now metav1.Time) error {
 	var errs error
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
@@ -243,7 +243,7 @@ func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1alph
 // Configs that were part of the recovery (the ones with an applied config),
 // from the list the recovery replayed. Ready is left to the targetconfig
 // reconciler: the target is not ready yet while recovering.
-func (r *Transactor) setRecoveredConfigs(ctx context.Context, cfgs *configv1alpha1.ConfigList, cond func(cfg *configv1alpha1.Config) condv1alpha1.Condition) error {
+func (r *Transactor) setRecoveredConfigs(ctx context.Context, cfgs *configv1.ConfigList, cond func(cfg *configv1.Config) condv1.Condition) error {
 	var errs error
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
@@ -257,12 +257,12 @@ func (r *Transactor) setRecoveredConfigs(ctx context.Context, cfgs *configv1alph
 
 // writeOutcome writes ConfigReady and deviationGeneration. The input is the
 // outcome itself, so the apply is unconditional.
-func (s *configStatus) writeOutcome(ctx context.Context, cfg *configv1alpha1.Config, configReady condv1alpha1.Condition) error {
+func (s *configStatus) writeOutcome(ctx context.Context, cfg *configv1.Config, configReady condv1.Condition) error {
 	devGen := deviationGenerationFor(configReady)
 	return s.outcome.Write(ctx, cfg, resource.StatusUpdate{
-		Conditions: []condv1alpha1.Condition{configReady},
-		Build: func(conds []condv1alpha1.Condition, rv string) runtime.ApplyConfiguration {
-			status := configv1alpha1apply.ConfigStatus().WithConditions(conds...)
+		Conditions: []condv1.Condition{configReady},
+		Build: func(conds []condv1.Condition, rv string) runtime.ApplyConfiguration {
+			status := configv1apply.ConfigStatus().WithConditions(conds...)
 			if devGen != nil {
 				status.WithDeviationGeneration(*devGen)
 			}
@@ -273,8 +273,8 @@ func (s *configStatus) writeOutcome(ctx context.Context, cfg *configv1alpha1.Con
 
 // deviationGenerationFor is set (to 0) by an unrecoverable failure and
 // cleared by any other outcome.
-func deviationGenerationFor(configReady condv1alpha1.Condition) *int64 {
-	if configReady.Reason == string(condv1alpha1.ConditionReasonUnrecoverable) {
+func deviationGenerationFor(configReady condv1.Condition) *int64 {
+	if configReady.Reason == string(condv1.ConditionReasonUnrecoverable) {
 		return ptr.To[int64](0)
 	}
 	return nil
@@ -290,10 +290,10 @@ func deviationGenerationFor(configReady condv1alpha1.Condition) *int64 {
 // one apply, so a listed Config whose appliedConfig matches its spec also has
 // the time of that apply. A Config from before lastAppliedTime existed has
 // none until its content next changes.
-func (s *configStatus) writeApplied(ctx context.Context, cfg *configv1alpha1.Config, applied *configv1alpha1.ConfigSpec, schema *configv1alpha1.ConfigStatusLastKnownGoodSchema, lastApplied *metav1.Time) error {
+func (s *configStatus) writeApplied(ctx context.Context, cfg *configv1.Config, applied *configv1.ConfigSpec, schema *configv1.ConfigStatusLastKnownGoodSchema, lastApplied *metav1.Time) error {
 	return s.applied.Write(ctx, cfg, resource.StatusUpdate{
-		Build: func(_ []condv1alpha1.Condition, rv string) runtime.ApplyConfiguration {
-			status := configv1alpha1apply.ConfigStatus().WithAppliedConfig(configSpecToApply(applied))
+		Build: func(_ []condv1.Condition, rv string) runtime.ApplyConfiguration {
+			status := configv1apply.ConfigStatus().WithAppliedConfig(configSpecToApply(applied))
 			if schema != nil {
 				status.WithLastKnownGoodSchema(schemaToApply(schema))
 			}
@@ -305,8 +305,8 @@ func (s *configStatus) writeApplied(ctx context.Context, cfg *configv1alpha1.Con
 	})
 }
 
-func configApply(cfg *configv1alpha1.Config, rv string, status *configv1alpha1apply.ConfigStatusApplyConfiguration) *configv1alpha1apply.ConfigApplyConfiguration {
-	ac := configv1alpha1apply.Config(cfg.Name, cfg.Namespace).WithStatus(status)
+func configApply(cfg *configv1.Config, rv string, status *configv1apply.ConfigStatusApplyConfiguration) *configv1apply.ConfigApplyConfiguration {
+	ac := configv1apply.Config(cfg.Name, cfg.Namespace).WithStatus(status)
 	if rv != "" {
 		ac.WithResourceVersion(rv)
 	}
@@ -315,11 +315,11 @@ func configApply(cfg *configv1alpha1.Config, rv string, status *configv1alpha1ap
 
 // --- conversion to apply configurations ---
 
-func schemaToApply(s *configv1alpha1.ConfigStatusLastKnownGoodSchema) *configv1alpha1apply.ConfigStatusLastKnownGoodSchemaApplyConfiguration {
+func schemaToApply(s *configv1.ConfigStatusLastKnownGoodSchema) *configv1apply.ConfigStatusLastKnownGoodSchemaApplyConfiguration {
 	if s == nil {
 		return nil
 	}
-	a := configv1alpha1apply.ConfigStatusLastKnownGoodSchema()
+	a := configv1apply.ConfigStatusLastKnownGoodSchema()
 	if s.Type != "" {
 		a.WithType(s.Type)
 	}
@@ -332,11 +332,11 @@ func schemaToApply(s *configv1alpha1.ConfigStatusLastKnownGoodSchema) *configv1a
 	return a
 }
 
-func configSpecToApply(s *configv1alpha1.ConfigSpec) *configv1alpha1apply.ConfigSpecApplyConfiguration {
+func configSpecToApply(s *configv1.ConfigSpec) *configv1apply.ConfigSpecApplyConfiguration {
 	if s == nil {
 		return nil
 	}
-	a := configv1alpha1apply.ConfigSpec().
+	a := configv1apply.ConfigSpec().
 		WithPriority(s.Priority)
 	if s.Revertive != nil {
 		a.WithRevertive(*s.Revertive)
@@ -350,20 +350,20 @@ func configSpecToApply(s *configv1alpha1.ConfigSpec) *configv1alpha1apply.Config
 	return a
 }
 
-func lifecycleToApply(l *configv1alpha1.Lifecycle) *configv1alpha1apply.LifecycleApplyConfiguration {
+func lifecycleToApply(l *configv1.Lifecycle) *configv1apply.LifecycleApplyConfiguration {
 	if l == nil {
 		return nil
 	}
-	a := configv1alpha1apply.Lifecycle()
+	a := configv1apply.Lifecycle()
 	a.WithDeletionPolicy(l.DeletionPolicy)
 	return a
 }
 
-func configBlobToApply(b *configv1alpha1.ConfigBlob) *configv1alpha1apply.ConfigBlobApplyConfiguration {
+func configBlobToApply(b *configv1.ConfigBlob) *configv1apply.ConfigBlobApplyConfiguration {
 	if b == nil {
 		return nil
 	}
-	a := configv1alpha1apply.ConfigBlob()
+	a := configv1apply.ConfigBlob()
 	if b.Path != "" {
 		a.WithPath(b.Path)
 	}

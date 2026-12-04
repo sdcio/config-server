@@ -27,8 +27,8 @@ import (
 	"time"
 
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	dsmanager "github.com/sdcio/config-server/pkg/sdc/dataserver/manager"
 	"github.com/sdcio/config-server/pkg/sdc/target/runtimeview"
@@ -85,7 +85,7 @@ func (m *TargetManager) Events() <-chan event.GenericEvent {
 
 func (m *TargetManager) notifier(key storebackend.Key) func() {
 	return func() {
-		ev := event.GenericEvent{Object: &configv1alpha1.Target{
+		ev := event.GenericEvent{Object: &configv1.Target{
 			ObjectMeta: metav1.ObjectMeta{
 				Namespace: key.Namespace,
 				Name:      key.Name,
@@ -115,7 +115,7 @@ func (m *TargetManager) ApplyDesired(
 	ctx context.Context,
 	key storebackend.Key,
 	req *sdcpb.CreateDataStoreRequest,
-	refs *configv1alpha1.TargetStatusUsedReferences,
+	refs *configv1.TargetStatusUsedReferences,
 	hash string,
 ) {
 	rt := m.GetOrCreate(key)
@@ -228,7 +228,7 @@ type DatastoreHandle struct {
 	Key           storebackend.Key
 	DatastoreName string
 	Client        dsclient.Client
-	Schema        *configv1alpha1.ConfigStatusLastKnownGoodSchema
+	Schema        *configv1.ConfigStatusLastKnownGoodSchema
 	MarkRecovered func(bool) // callback into runtime
 	Status        RuntimeStatus
 }
@@ -277,7 +277,7 @@ func (m *TargetManager) GetRuntimeForTarget(_ context.Context, key storebackend.
 	return m.targets[key]
 }
 
-func ComputeCreateDSHash(req *sdcpb.CreateDataStoreRequest, refs *configv1alpha1.TargetStatusUsedReferences) string {
+func ComputeCreateDSHash(req *sdcpb.CreateDataStoreRequest, refs *configv1.TargetStatusUsedReferences) string {
 	h := sha256.New()
 
 	// hash the request deterministically
@@ -323,7 +323,7 @@ func (m *TargetManager) ForEachRuntime(fn func(runtimeview.TargetRuntimeView)) {
 	}
 }
 
-func (m *TargetManager) ApplySubscription(ctx context.Context, sub *invv1alpha1.Subscription) ([]string, error) {
+func (m *TargetManager) ApplySubscription(ctx context.Context, sub *invv1.Subscription) ([]string, error) {
 	targets, err := m.getDownstreamTargets(ctx, sub) // optional helper
 	if err != nil {
 		return nil, err
@@ -343,7 +343,7 @@ func (m *TargetManager) ApplySubscription(ctx context.Context, sub *invv1alpha1.
 	return targets, errs
 }
 
-func (m *TargetManager) RemoveSubscription(ctx context.Context, sub *invv1alpha1.Subscription) error {
+func (m *TargetManager) RemoveSubscription(ctx context.Context, sub *invv1.Subscription) error {
 	targets, err := m.getDownstreamTargets(ctx, sub)
 	if err != nil {
 		return err
@@ -364,7 +364,7 @@ func (m *TargetManager) RemoveSubscription(ctx context.Context, sub *invv1alpha1
 }
 
 // getDownstreamTargets list the targets
-func (r *TargetManager) getDownstreamTargets(ctx context.Context, sub *invv1alpha1.Subscription) ([]string, error) {
+func (r *TargetManager) getDownstreamTargets(ctx context.Context, sub *invv1.Subscription) ([]string, error) {
 	selector, err := metav1.LabelSelectorAsSelector(sub.Spec.Target.TargetSelector)
 	if err != nil {
 		return nil, fmt.Errorf("parsing selector failed: err: %s", err.Error())
@@ -374,7 +374,7 @@ func (r *TargetManager) getDownstreamTargets(ctx context.Context, sub *invv1alph
 		client.MatchingLabelsSelector{Selector: selector},
 	}
 
-	targetList := &configv1alpha1.TargetList{}
+	targetList := &configv1.TargetList{}
 	if err := r.k8s.List(ctx, targetList, opts...); err != nil {
 		return nil, err
 	}

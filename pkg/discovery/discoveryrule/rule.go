@@ -26,7 +26,7 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"golang.org/x/sync/semaphore"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -51,7 +51,7 @@ type dr struct {
 	protocols *protocols
 	children  storebackend.Storer[string]
 
-	gnmiDiscoveryProfiles map[string]invv1alpha1.GnmiDiscoveryVendorProfileParameters
+	gnmiDiscoveryProfiles map[string]invv1.GnmiDiscoveryVendorProfileParameters
 	cancel                context.CancelFunc
 }
 
@@ -143,11 +143,11 @@ func (r *dr) run(ctx context.Context) error {
 }
 
 func (r *dr) getVendorDiscoveryProfiles(ctx context.Context) error {
-	discoveryVendorProfiles := &invv1alpha1.DiscoveryVendorProfileList{}
+	discoveryVendorProfiles := &invv1.DiscoveryVendorProfileList{}
 	if err := r.client.List(ctx, discoveryVendorProfiles); err != nil {
 		return err
 	}
-	r.gnmiDiscoveryProfiles = map[string]invv1alpha1.GnmiDiscoveryVendorProfileParameters{}
+	r.gnmiDiscoveryProfiles = map[string]invv1.GnmiDiscoveryVendorProfileParameters{}
 
 	for _, discoveryProfile := range discoveryVendorProfiles.Items {
 		r.gnmiDiscoveryProfiles[discoveryProfile.Name] = discoveryProfile.Spec.Gnmi

@@ -21,13 +21,13 @@ import (
 	"errors"
 	"fmt"
 
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/discovery/discoveryrule"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
-func (r *reconciler) getDRConfig(ctx context.Context, cr *invv1alpha1.DiscoveryRule) (*discoveryrule.DiscoveryRuleConfig, error) {
+func (r *reconciler) getDRConfig(ctx context.Context, cr *invv1.DiscoveryRule) (*discoveryrule.DiscoveryRuleConfig, error) {
 	var errm error
 
 	var discProfile *discoveryrule.DiscoveryProfile
@@ -57,7 +57,7 @@ func (r *reconciler) getDRConfig(ctx context.Context, cr *invv1alpha1.DiscoveryR
 	}, nil
 }
 
-func (r *reconciler) getDiscoveryProfile(ctx context.Context, cr *invv1alpha1.DiscoveryRule) (*discoveryrule.DiscoveryProfile, error) {
+func (r *reconciler) getDiscoveryProfile(ctx context.Context, cr *invv1.DiscoveryRule) (*discoveryrule.DiscoveryProfile, error) {
 	if cr.Spec.DiscoveryProfile == nil {
 		return nil, fmt.Errorf("no discovery profile provided")
 	}
@@ -67,7 +67,7 @@ func (r *reconciler) getDiscoveryProfile(ctx context.Context, cr *invv1alpha1.Di
 	if err != nil {
 		errm = errors.Join(errm, err)
 	}
-	connProfiles := make([]*invv1alpha1.TargetConnectionProfile, 0, len(cr.Spec.DiscoveryProfile.ConnectionProfiles))
+	connProfiles := make([]*invv1.TargetConnectionProfile, 0, len(cr.Spec.DiscoveryProfile.ConnectionProfiles))
 	for _, connProfile := range cr.Spec.DiscoveryProfile.ConnectionProfiles {
 		connProfile, err := r.getConnProfile(ctx, types.NamespacedName{Namespace: cr.GetNamespace(), Name: connProfile})
 		if err != nil {
@@ -87,7 +87,7 @@ func (r *reconciler) getDiscoveryProfile(ctx context.Context, cr *invv1alpha1.Di
 	}, nil
 }
 
-func (r *reconciler) getTargetConnectionProfile(ctx context.Context, cr *invv1alpha1.DiscoveryRule) ([]discoveryrule.TargetConnectionProfile, error) {
+func (r *reconciler) getTargetConnectionProfile(ctx context.Context, cr *invv1.DiscoveryRule) ([]discoveryrule.TargetConnectionProfile, error) {
 	var errm error
 	targetConnProfiles := make([]discoveryrule.TargetConnectionProfile, len(cr.Spec.TargetConnectionProfiles))
 	for i, targetConnProfile := range cr.Spec.TargetConnectionProfiles {
@@ -103,7 +103,7 @@ func (r *reconciler) getTargetConnectionProfile(ctx context.Context, cr *invv1al
 			continue
 		}
 		connProfile = connProfile.DeepCopy()
-		var syncProfile *invv1alpha1.TargetSyncProfile
+		var syncProfile *invv1.TargetSyncProfile
 		if targetConnProfile.SyncProfile != nil {
 			syncProfile, err = r.getSyncProfile(ctx, types.NamespacedName{Namespace: cr.GetNamespace(), Name: *targetConnProfile.SyncProfile})
 			if err != nil {
@@ -135,16 +135,16 @@ func (r *reconciler) getSecret(ctx context.Context, key types.NamespacedName) (*
 	return obj, nil
 }
 
-func (r *reconciler) getConnProfile(ctx context.Context, key types.NamespacedName) (*invv1alpha1.TargetConnectionProfile, error) {
-	obj := &invv1alpha1.TargetConnectionProfile{}
+func (r *reconciler) getConnProfile(ctx context.Context, key types.NamespacedName) (*invv1.TargetConnectionProfile, error) {
+	obj := &invv1.TargetConnectionProfile{}
 	if err := r.client.Get(ctx, key, obj); err != nil {
 		return nil, err
 	}
 	return obj, nil
 }
 
-func (r *reconciler) getSyncProfile(ctx context.Context, key types.NamespacedName) (*invv1alpha1.TargetSyncProfile, error) {
-	obj := &invv1alpha1.TargetSyncProfile{}
+func (r *reconciler) getSyncProfile(ctx context.Context, key types.NamespacedName) (*invv1.TargetSyncProfile, error) {
+	obj := &invv1.TargetSyncProfile{}
 	if err := r.client.Get(ctx, key, obj); err != nil {
 		return nil, err
 	}

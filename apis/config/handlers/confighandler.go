@@ -21,7 +21,7 @@ import (
 	"fmt"
 
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	targetmanager "github.com/sdcio/config-server/pkg/sdc/target/manager"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -80,7 +80,7 @@ func (r *ConfigStoreHandler) DryRunDeleteFn(ctx context.Context, key types.Names
 func (r *ConfigStoreHandler) prepareConfigAndTarget(
 	ctx context.Context,
 	obj runtime.Object,
-) (*config.Config, *configv1alpha1.Target, error) {
+) (*config.Config, *configv1.Target, error) {
 	c, ok := obj.(*config.Config)
 	if !ok {
 		return nil, nil, fmt.Errorf("expected *config.Config, got %T", obj)
@@ -91,7 +91,7 @@ func (r *ConfigStoreHandler) prepareConfigAndTarget(
 		return nil, nil, err
 	}
 
-	target := &configv1alpha1.Target{}
+	target := &configv1.Target{}
 	if err := r.Client.Get(ctx, targetKey, target); err != nil {
 		return nil, nil, err
 	}

@@ -21,14 +21,14 @@ import (
 	"fmt"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func (r *dr) GetPODDiscoveryAddresses(ctx context.Context) []invv1alpha1.DiscoveryRuleAddress {
-	addresses := []invv1alpha1.DiscoveryRuleAddress{}
+func (r *dr) GetPODDiscoveryAddresses(ctx context.Context) []invv1.DiscoveryRuleAddress {
+	addresses := []invv1.DiscoveryRuleAddress{}
 	log := log.FromContext(ctx)
 	podList, err := r.getPods(ctx)
 	if err != nil {
@@ -41,7 +41,7 @@ func (r *dr) GetPODDiscoveryAddresses(ctx context.Context) []invv1alpha1.Discove
 			log.Info("pod not ready", "reason", err.Error())
 			continue
 		}
-		addresses = append(addresses, invv1alpha1.DiscoveryRuleAddress{
+		addresses = append(addresses, invv1.DiscoveryRuleAddress{
 			Address:  podIPs[0].String(),
 			HostName: pod.Name,
 		})

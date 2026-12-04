@@ -20,8 +20,8 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -60,20 +60,20 @@ func (r *TargetForSubscriptionEventHandler) Generic(ctx context.Context, evt eve
 }
 
 func (r *TargetForSubscriptionEventHandler) add(ctx context.Context, obj runtime.Object, queue adder) {
-	target, ok := obj.(*configv1alpha1.Target)
+	target, ok := obj.(*configv1.Target)
 	if !ok {
 		return
 	}
 	ctx = ctrlconfig.InitContext(ctx, r.ControllerName, types.NamespacedName{Namespace: "target-event", Name: target.GetName()})
 	log := log.FromContext(ctx)
 
-	log.Debug("event", "gvk", configv1alpha1.TargetGroupVersionKind.String(), "name", target.GetName())
+	log.Debug("event", "gvk", configv1.TargetGroupVersionKind.String(), "name", target.GetName())
 
 	// list the configsets and see
 	opts := []client.ListOption{
 		client.InNamespace(target.Namespace),
 	}
-	subscriptions := &invv1alpha1.SubscriptionList{}
+	subscriptions := &invv1.SubscriptionList{}
 	if err := r.Client.List(ctx, subscriptions, opts...); err != nil {
 		log.Error("cannot list configsets", "error", err)
 		return

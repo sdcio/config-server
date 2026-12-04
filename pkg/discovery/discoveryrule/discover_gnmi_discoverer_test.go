@@ -24,7 +24,7 @@ import (
 	"testing"
 
 	"github.com/openconfig/gnmi/proto/gnmi"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/testhelper"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -97,13 +97,13 @@ func TestGetDiscovererGNMI(t *testing.T) {
 	}
 }
 
-func LoadDiscoveryProfiles(path string) (map[string]invv1alpha1.GnmiDiscoveryVendorProfileParameters, error) {
+func LoadDiscoveryProfiles(path string) (map[string]invv1.GnmiDiscoveryVendorProfileParameters, error) {
 
-	discoveryProfiles := map[string]invv1alpha1.GnmiDiscoveryVendorProfileParameters{}
+	discoveryProfiles := map[string]invv1.GnmiDiscoveryVendorProfileParameters{}
 
-	addToScheme := invv1alpha1.AddToScheme
+	addToScheme := invv1.AddToScheme
 
-	gvk := invv1alpha1.SchemeGroupVersion.WithKind(invv1alpha1.DiscoveryVendorProfileKind)
+	gvk := invv1.SchemeGroupVersion.WithKind(invv1.DiscoveryVendorProfileKind)
 	// build object from file
 
 	// Walk through the directory
@@ -117,7 +117,7 @@ func LoadDiscoveryProfiles(path string) (map[string]invv1alpha1.GnmiDiscoveryVen
 			return nil
 		}
 
-		obj := &invv1alpha1.DiscoveryVendorProfile{}
+		obj := &invv1.DiscoveryVendorProfile{}
 		if err := testhelper.GetKRMResource(path, obj, gvk, addToScheme); err != nil {
 			return err
 		}

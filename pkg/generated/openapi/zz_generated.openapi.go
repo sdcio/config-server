@@ -32,389 +32,389 @@ import (
 
 func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 	return map[string]common.OpenAPIDefinition{
-		"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition":                      schema_config_server_apis_condition_v1alpha1_Condition(ref),
-		"github.com/sdcio/config-server/apis/condition/v1alpha1.ConditionedStatus":              schema_config_server_apis_condition_v1alpha1_ConditionedStatus(ref),
-		"github.com/sdcio/config-server/apis/condition/v1alpha1.UnrecoverableMessage":           schema_config_server_apis_condition_v1alpha1_UnrecoverableMessage(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.Config":                            schema_config_server_apis_config_v1alpha1_Config(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigBlob":                        schema_config_server_apis_config_v1alpha1_ConfigBlob(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigDeviation":                   schema_config_server_apis_config_v1alpha1_ConfigDeviation(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigList":                        schema_config_server_apis_config_v1alpha1_ConfigList(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSet":                         schema_config_server_apis_config_v1alpha1_ConfigSet(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetList":                     schema_config_server_apis_config_v1alpha1_ConfigSetList(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetSpec":                     schema_config_server_apis_config_v1alpha1_ConfigSetSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetStatus":                   schema_config_server_apis_config_v1alpha1_ConfigSetStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTarget":                   schema_config_server_apis_config_v1alpha1_ConfigSetTarget(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTargetStatus":             schema_config_server_apis_config_v1alpha1_ConfigSetTargetStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSpec":                        schema_config_server_apis_config_v1alpha1_ConfigSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatus":                      schema_config_server_apis_config_v1alpha1_ConfigStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatusLastKnownGoodSchema":   schema_config_server_apis_config_v1alpha1_ConfigStatusLastKnownGoodSchema(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.Deviation":                         schema_config_server_apis_config_v1alpha1_Deviation(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.DeviationList":                     schema_config_server_apis_config_v1alpha1_DeviationList(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.DeviationSpec":                     schema_config_server_apis_config_v1alpha1_DeviationSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.DeviationStatus":                   schema_config_server_apis_config_v1alpha1_DeviationStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.DiscoveryInfo":                     schema_config_server_apis_config_v1alpha1_DiscoveryInfo(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle":                         schema_config_server_apis_config_v1alpha1_Lifecycle(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfig":                   schema_config_server_apis_config_v1alpha1_SensitiveConfig(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigData":               schema_config_server_apis_config_v1alpha1_SensitiveConfigData(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigList":               schema_config_server_apis_config_v1alpha1_SensitiveConfigList(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigSpec":               schema_config_server_apis_config_v1alpha1_SensitiveConfigSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigStatus":             schema_config_server_apis_config_v1alpha1_SensitiveConfigStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.Target":                            schema_config_server_apis_config_v1alpha1_Target(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviation":              schema_config_server_apis_config_v1alpha1_TargetClearDeviation(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfig":        schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfig(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfigResult":  schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfigResult(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationSpec":          schema_config_server_apis_config_v1alpha1_TargetClearDeviationSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationStatus":        schema_config_server_apis_config_v1alpha1_TargetClearDeviationStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetConfigBlame":                 schema_config_server_apis_config_v1alpha1_TargetConfigBlame(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetList":                        schema_config_server_apis_config_v1alpha1_TargetList(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetRunningConfig":               schema_config_server_apis_config_v1alpha1_TargetRunningConfig(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetRunningConfigOptions":        schema_config_server_apis_config_v1alpha1_TargetRunningConfigOptions(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetSpec":                        schema_config_server_apis_config_v1alpha1_TargetSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatus":                      schema_config_server_apis_config_v1alpha1_TargetStatus(ref),
-		"github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatusUsedReferences":        schema_config_server_apis_config_v1alpha1_TargetStatusUsedReferences(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryParameters":                  schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryPathDefinition":              schema_config_server_apis_inv_v1alpha1_DiscoveryPathDefinition(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryProfile":                     schema_config_server_apis_inv_v1alpha1_DiscoveryProfile(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRule":                        schema_config_server_apis_inv_v1alpha1_DiscoveryRule(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleAddress":                 schema_config_server_apis_inv_v1alpha1_DiscoveryRuleAddress(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleList":                    schema_config_server_apis_inv_v1alpha1_DiscoveryRuleList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRulePrefix":                  schema_config_server_apis_inv_v1alpha1_DiscoveryRulePrefix(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleSpec":                    schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleStatus":                  schema_config_server_apis_inv_v1alpha1_DiscoveryRuleStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfile":               schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfile(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfileList":           schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfileSpec":           schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.GnmiDiscoveryVendorProfileParameters": schema_config_server_apis_inv_v1alpha1_GnmiDiscoveryVendorProfileParameters(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy":                                schema_config_server_apis_inv_v1alpha1_Proxy(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Repository":                           schema_config_server_apis_inv_v1alpha1_Repository(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Rollout":                              schema_config_server_apis_inv_v1alpha1_Rollout(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutList":                          schema_config_server_apis_inv_v1alpha1_RolloutList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutSpec":                          schema_config_server_apis_inv_v1alpha1_RolloutSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutStatus":                        schema_config_server_apis_inv_v1alpha1_RolloutStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutTargetStatus":                  schema_config_server_apis_inv_v1alpha1_RolloutTargetStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Schema":                               schema_config_server_apis_inv_v1alpha1_Schema(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaKey":                            schema_config_server_apis_inv_v1alpha1_SchemaKey(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaList":                           schema_config_server_apis_inv_v1alpha1_SchemaList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaRepositoryStatus":               schema_config_server_apis_inv_v1alpha1_SchemaRepositoryStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpec":                           schema_config_server_apis_inv_v1alpha1_SchemaSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecRepository":                 schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecSchema":                     schema_config_server_apis_inv_v1alpha1_SchemaSpecSchema(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaStatus":                         schema_config_server_apis_inv_v1alpha1_SchemaStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SrcDstPath":                           schema_config_server_apis_inv_v1alpha1_SrcDstPath(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Subscription":                         schema_config_server_apis_inv_v1alpha1_Subscription(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionList":                     schema_config_server_apis_inv_v1alpha1_SubscriptionList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionParameters":               schema_config_server_apis_inv_v1alpha1_SubscriptionParameters(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionSpec":                     schema_config_server_apis_inv_v1alpha1_SubscriptionSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionStatus":                   schema_config_server_apis_inv_v1alpha1_SubscriptionStatus(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionTarget":                   schema_config_server_apis_inv_v1alpha1_SubscriptionTarget(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfile":              schema_config_server_apis_inv_v1alpha1_TargetConnectionProfile(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfileList":          schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfileSpec":          schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetProfile":                        schema_config_server_apis_inv_v1alpha1_TargetProfile(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfile":                    schema_config_server_apis_inv_v1alpha1_TargetSyncProfile(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileList":                schema_config_server_apis_inv_v1alpha1_TargetSyncProfileList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSpec":                schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSync":                schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSync(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetTemplate":                       schema_config_server_apis_inv_v1alpha1_TargetTemplate(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.Workspace":                            schema_config_server_apis_inv_v1alpha1_Workspace(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceList":                        schema_config_server_apis_inv_v1alpha1_WorkspaceList(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceSpec":                        schema_config_server_apis_inv_v1alpha1_WorkspaceSpec(ref),
-		"github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceStatus":                      schema_config_server_apis_inv_v1alpha1_WorkspaceStatus(ref),
-		v1.AWSElasticBlockStoreVolumeSource{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_AWSElasticBlockStoreVolumeSource(ref),
-		v1.Affinity{}.OpenAPIModelName():                                                        schema_k8sio_api_core_v1_Affinity(ref),
-		v1.AppArmorProfile{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_AppArmorProfile(ref),
-		v1.AttachedVolume{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_AttachedVolume(ref),
-		v1.AvoidPods{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_AvoidPods(ref),
-		v1.AzureDiskVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_AzureDiskVolumeSource(ref),
-		v1.AzureFilePersistentVolumeSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_AzureFilePersistentVolumeSource(ref),
-		v1.AzureFileVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_AzureFileVolumeSource(ref),
-		v1.Binding{}.OpenAPIModelName():                                                         schema_k8sio_api_core_v1_Binding(ref),
-		v1.CSIPersistentVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_CSIPersistentVolumeSource(ref),
-		v1.CSIVolumeSource{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_CSIVolumeSource(ref),
-		v1.Capabilities{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_Capabilities(ref),
-		v1.CephFSPersistentVolumeSource{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_CephFSPersistentVolumeSource(ref),
-		v1.CephFSVolumeSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_CephFSVolumeSource(ref),
-		v1.CinderPersistentVolumeSource{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_CinderPersistentVolumeSource(ref),
-		v1.CinderVolumeSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_CinderVolumeSource(ref),
-		v1.ClientIPConfig{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ClientIPConfig(ref),
-		v1.ClusterTrustBundleProjection{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_ClusterTrustBundleProjection(ref),
-		v1.ComponentCondition{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_ComponentCondition(ref),
-		v1.ComponentStatus{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_ComponentStatus(ref),
-		v1.ComponentStatusList{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ComponentStatusList(ref),
-		v1.ConfigMap{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_ConfigMap(ref),
-		v1.ConfigMapEnvSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_ConfigMapEnvSource(ref),
-		v1.ConfigMapKeySelector{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ConfigMapKeySelector(ref),
-		v1.ConfigMapList{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ConfigMapList(ref),
-		v1.ConfigMapNodeConfigSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ConfigMapNodeConfigSource(ref),
-		v1.ConfigMapProjection{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ConfigMapProjection(ref),
-		v1.ConfigMapVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ConfigMapVolumeSource(ref),
-		v1.Container{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_Container(ref),
-		v1.ContainerExtendedResourceRequest{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_ContainerExtendedResourceRequest(ref),
-		v1.ContainerImage{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ContainerImage(ref),
-		v1.ContainerPort{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ContainerPort(ref),
-		v1.ContainerResizePolicy{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ContainerResizePolicy(ref),
-		v1.ContainerRestartRule{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ContainerRestartRule(ref),
-		v1.ContainerRestartRuleOnExitCodes{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_ContainerRestartRuleOnExitCodes(ref),
-		v1.ContainerState{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ContainerState(ref),
-		v1.ContainerStateRunning{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ContainerStateRunning(ref),
-		v1.ContainerStateTerminated{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_ContainerStateTerminated(ref),
-		v1.ContainerStateWaiting{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ContainerStateWaiting(ref),
-		v1.ContainerStatus{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_ContainerStatus(ref),
-		v1.ContainerUser{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ContainerUser(ref),
-		v1.DaemonEndpoint{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_DaemonEndpoint(ref),
-		v1.DownwardAPIProjection{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_DownwardAPIProjection(ref),
-		v1.DownwardAPIVolumeFile{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_DownwardAPIVolumeFile(ref),
-		v1.DownwardAPIVolumeSource{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_DownwardAPIVolumeSource(ref),
-		v1.EmptyDirVolumeSource{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_EmptyDirVolumeSource(ref),
-		v1.EndpointAddress{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_EndpointAddress(ref),
-		v1.EndpointPort{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_EndpointPort(ref),
-		v1.EndpointSubset{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_EndpointSubset(ref),
-		v1.Endpoints{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_Endpoints(ref),
-		v1.EndpointsList{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_EndpointsList(ref),
-		v1.EnvFromSource{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_EnvFromSource(ref),
-		v1.EnvVar{}.OpenAPIModelName():                                                          schema_k8sio_api_core_v1_EnvVar(ref),
-		v1.EnvVarSource{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_EnvVarSource(ref),
-		v1.EphemeralContainer{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_EphemeralContainer(ref),
-		v1.EphemeralContainerCommon{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_EphemeralContainerCommon(ref),
-		v1.EphemeralVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_EphemeralVolumeSource(ref),
-		v1.Event{}.OpenAPIModelName():                                                           schema_k8sio_api_core_v1_Event(ref),
-		v1.EventList{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_EventList(ref),
-		v1.EventSeries{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_EventSeries(ref),
-		v1.EventSource{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_EventSource(ref),
-		v1.ExecAction{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_ExecAction(ref),
-		v1.FCVolumeSource{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_FCVolumeSource(ref),
-		v1.FileKeySelector{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_FileKeySelector(ref),
-		v1.FlexPersistentVolumeSource{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_FlexPersistentVolumeSource(ref),
-		v1.FlexVolumeSource{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_FlexVolumeSource(ref),
-		v1.FlockerVolumeSource{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_FlockerVolumeSource(ref),
-		v1.GCEPersistentDiskVolumeSource{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_GCEPersistentDiskVolumeSource(ref),
-		v1.GRPCAction{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_GRPCAction(ref),
-		v1.GitRepoVolumeSource{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_GitRepoVolumeSource(ref),
-		v1.GlusterfsPersistentVolumeSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_GlusterfsPersistentVolumeSource(ref),
-		v1.GlusterfsVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_GlusterfsVolumeSource(ref),
-		v1.HTTPGetAction{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_HTTPGetAction(ref),
-		v1.HTTPHeader{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_HTTPHeader(ref),
-		v1.HostAlias{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_HostAlias(ref),
-		v1.HostIP{}.OpenAPIModelName():                                                          schema_k8sio_api_core_v1_HostIP(ref),
-		v1.HostPathVolumeSource{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_HostPathVolumeSource(ref),
-		v1.ISCSIPersistentVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ISCSIPersistentVolumeSource(ref),
-		v1.ISCSIVolumeSource{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ISCSIVolumeSource(ref),
-		v1.ImageVolumeSource{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ImageVolumeSource(ref),
-		v1.KeyToPath{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_KeyToPath(ref),
-		v1.Lifecycle{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_Lifecycle(ref),
-		v1.LifecycleHandler{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_LifecycleHandler(ref),
-		v1.LimitRange{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_LimitRange(ref),
-		v1.LimitRangeItem{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_LimitRangeItem(ref),
-		v1.LimitRangeList{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_LimitRangeList(ref),
-		v1.LimitRangeSpec{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_LimitRangeSpec(ref),
-		v1.LinuxContainerUser{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_LinuxContainerUser(ref),
-		v1.List{}.OpenAPIModelName():                                                            schema_k8sio_api_core_v1_List(ref),
-		v1.LoadBalancerIngress{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_LoadBalancerIngress(ref),
-		v1.LoadBalancerStatus{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_LoadBalancerStatus(ref),
-		v1.LocalObjectReference{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_LocalObjectReference(ref),
-		v1.LocalVolumeSource{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_LocalVolumeSource(ref),
-		v1.ModifyVolumeStatus{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_ModifyVolumeStatus(ref),
-		v1.NFSVolumeSource{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_NFSVolumeSource(ref),
-		v1.Namespace{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_Namespace(ref),
-		v1.NamespaceCondition{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_NamespaceCondition(ref),
-		v1.NamespaceList{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_NamespaceList(ref),
-		v1.NamespaceSpec{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_NamespaceSpec(ref),
-		v1.NamespaceStatus{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_NamespaceStatus(ref),
-		v1.Node{}.OpenAPIModelName():                                                            schema_k8sio_api_core_v1_Node(ref),
-		v1.NodeAddress{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_NodeAddress(ref),
-		v1.NodeAffinity{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_NodeAffinity(ref),
-		v1.NodeCondition{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_NodeCondition(ref),
-		v1.NodeConfigSource{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_NodeConfigSource(ref),
-		v1.NodeConfigStatus{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_NodeConfigStatus(ref),
-		v1.NodeDaemonEndpoints{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_NodeDaemonEndpoints(ref),
-		v1.NodeFeatures{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_NodeFeatures(ref),
-		v1.NodeList{}.OpenAPIModelName():                                                        schema_k8sio_api_core_v1_NodeList(ref),
-		v1.NodeProxyOptions{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_NodeProxyOptions(ref),
-		v1.NodeRuntimeHandler{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_NodeRuntimeHandler(ref),
-		v1.NodeRuntimeHandlerFeatures{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_NodeRuntimeHandlerFeatures(ref),
-		v1.NodeSelector{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_NodeSelector(ref),
-		v1.NodeSelectorRequirement{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_NodeSelectorRequirement(ref),
-		v1.NodeSelectorTerm{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_NodeSelectorTerm(ref),
-		v1.NodeSpec{}.OpenAPIModelName():                                                        schema_k8sio_api_core_v1_NodeSpec(ref),
-		v1.NodeStatus{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_NodeStatus(ref),
-		v1.NodeSwapStatus{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_NodeSwapStatus(ref),
-		v1.NodeSystemInfo{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_NodeSystemInfo(ref),
-		v1.ObjectFieldSelector{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ObjectFieldSelector(ref),
-		v1.ObjectReference{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_ObjectReference(ref),
-		v1.PersistentVolume{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_PersistentVolume(ref),
-		v1.PersistentVolumeClaim{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PersistentVolumeClaim(ref),
-		v1.PersistentVolumeClaimCondition{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_PersistentVolumeClaimCondition(ref),
-		v1.PersistentVolumeClaimList{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_PersistentVolumeClaimList(ref),
-		v1.PersistentVolumeClaimSpec{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_PersistentVolumeClaimSpec(ref),
-		v1.PersistentVolumeClaimStatus{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_PersistentVolumeClaimStatus(ref),
-		v1.PersistentVolumeClaimTemplate{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_PersistentVolumeClaimTemplate(ref),
-		v1.PersistentVolumeClaimVolumeSource{}.OpenAPIModelName():                               schema_k8sio_api_core_v1_PersistentVolumeClaimVolumeSource(ref),
-		v1.PersistentVolumeList{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_PersistentVolumeList(ref),
-		v1.PersistentVolumeSource{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PersistentVolumeSource(ref),
-		v1.PersistentVolumeSpec{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_PersistentVolumeSpec(ref),
-		v1.PersistentVolumeStatus{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PersistentVolumeStatus(ref),
-		v1.PhotonPersistentDiskVolumeSource{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_PhotonPersistentDiskVolumeSource(ref),
-		v1.Pod{}.OpenAPIModelName():                                                             schema_k8sio_api_core_v1_Pod(ref),
-		v1.PodAffinity{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_PodAffinity(ref),
-		v1.PodAffinityTerm{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodAffinityTerm(ref),
-		v1.PodAntiAffinity{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodAntiAffinity(ref),
-		v1.PodAttachOptions{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_PodAttachOptions(ref),
-		v1.PodCertificateProjection{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_PodCertificateProjection(ref),
-		v1.PodCondition{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_PodCondition(ref),
-		v1.PodDNSConfig{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_PodDNSConfig(ref),
-		v1.PodDNSConfigOption{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_PodDNSConfigOption(ref),
-		v1.PodExecOptions{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_PodExecOptions(ref),
-		v1.PodExtendedResourceClaimStatus{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_PodExtendedResourceClaimStatus(ref),
-		v1.PodIP{}.OpenAPIModelName():                                                           schema_k8sio_api_core_v1_PodIP(ref),
-		v1.PodList{}.OpenAPIModelName():                                                         schema_k8sio_api_core_v1_PodList(ref),
-		v1.PodLogOptions{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_PodLogOptions(ref),
-		v1.PodOS{}.OpenAPIModelName():                                                           schema_k8sio_api_core_v1_PodOS(ref),
-		v1.PodPortForwardOptions{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodPortForwardOptions(ref),
-		v1.PodProxyOptions{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodProxyOptions(ref),
-		v1.PodReadinessGate{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_PodReadinessGate(ref),
-		v1.PodResourceClaim{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_PodResourceClaim(ref),
-		v1.PodResourceClaimStatus{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PodResourceClaimStatus(ref),
-		v1.PodSchedulingGate{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_PodSchedulingGate(ref),
-		v1.PodSecurityContext{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_PodSecurityContext(ref),
-		v1.PodSignature{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_PodSignature(ref),
-		v1.PodSpec{}.OpenAPIModelName():                                                         schema_k8sio_api_core_v1_PodSpec(ref),
-		v1.PodStatus{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_PodStatus(ref),
-		v1.PodStatusResult{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodStatusResult(ref),
-		v1.PodTemplate{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_PodTemplate(ref),
-		v1.PodTemplateList{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodTemplateList(ref),
-		v1.PodTemplateSpec{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodTemplateSpec(ref),
-		v1.PortStatus{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_PortStatus(ref),
-		v1.PortworxVolumeSource{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_PortworxVolumeSource(ref),
-		v1.PreferAvoidPodsEntry{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_PreferAvoidPodsEntry(ref),
-		v1.PreferredSchedulingTerm{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_PreferredSchedulingTerm(ref),
-		v1.Probe{}.OpenAPIModelName():                                                           schema_k8sio_api_core_v1_Probe(ref),
-		v1.ProbeHandler{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_ProbeHandler(ref),
-		v1.ProjectedVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ProjectedVolumeSource(ref),
-		v1.QuobyteVolumeSource{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_QuobyteVolumeSource(ref),
-		v1.RBDPersistentVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_RBDPersistentVolumeSource(ref),
-		v1.RBDVolumeSource{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_RBDVolumeSource(ref),
-		v1.RangeAllocation{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_RangeAllocation(ref),
-		v1.ReplicationController{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ReplicationController(ref),
-		v1.ReplicationControllerCondition{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_ReplicationControllerCondition(ref),
-		v1.ReplicationControllerList{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ReplicationControllerList(ref),
-		v1.ReplicationControllerSpec{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ReplicationControllerSpec(ref),
-		v1.ReplicationControllerStatus{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ReplicationControllerStatus(ref),
-		v1.ResourceClaim{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ResourceClaim(ref),
-		v1.ResourceFieldSelector{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ResourceFieldSelector(ref),
-		v1.ResourceHealth{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ResourceHealth(ref),
-		v1.ResourceQuota{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ResourceQuota(ref),
-		v1.ResourceQuotaList{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ResourceQuotaList(ref),
-		v1.ResourceQuotaSpec{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ResourceQuotaSpec(ref),
-		v1.ResourceQuotaStatus{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ResourceQuotaStatus(ref),
-		v1.ResourceRequirements{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ResourceRequirements(ref),
-		v1.ResourceStatus{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ResourceStatus(ref),
-		v1.SELinuxOptions{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_SELinuxOptions(ref),
-		v1.ScaleIOPersistentVolumeSource{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_ScaleIOPersistentVolumeSource(ref),
-		v1.ScaleIOVolumeSource{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ScaleIOVolumeSource(ref),
-		v1.ScopeSelector{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ScopeSelector(ref),
-		v1.ScopedResourceSelectorRequirement{}.OpenAPIModelName():                               schema_k8sio_api_core_v1_ScopedResourceSelectorRequirement(ref),
-		v1.SeccompProfile{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_SeccompProfile(ref),
-		v1.Secret{}.OpenAPIModelName():                                                          schema_k8sio_api_core_v1_Secret(ref),
-		v1.SecretEnvSource{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_SecretEnvSource(ref),
-		v1.SecretKeySelector{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_SecretKeySelector(ref),
-		v1.SecretList{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_SecretList(ref),
-		v1.SecretProjection{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_SecretProjection(ref),
-		v1.SecretReference{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_SecretReference(ref),
-		v1.SecretVolumeSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_SecretVolumeSource(ref),
-		v1.SecurityContext{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_SecurityContext(ref),
-		v1.SerializedReference{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_SerializedReference(ref),
-		v1.Service{}.OpenAPIModelName():                                                         schema_k8sio_api_core_v1_Service(ref),
-		v1.ServiceAccount{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_ServiceAccount(ref),
-		v1.ServiceAccountList{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_ServiceAccountList(ref),
-		v1.ServiceAccountTokenProjection{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_ServiceAccountTokenProjection(ref),
-		v1.ServiceList{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_ServiceList(ref),
-		v1.ServicePort{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_ServicePort(ref),
-		v1.ServiceProxyOptions{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ServiceProxyOptions(ref),
-		v1.ServiceSpec{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_ServiceSpec(ref),
-		v1.ServiceStatus{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_ServiceStatus(ref),
-		v1.SessionAffinityConfig{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_SessionAffinityConfig(ref),
-		v1.SleepAction{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_SleepAction(ref),
-		v1.StorageOSPersistentVolumeSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_StorageOSPersistentVolumeSource(ref),
-		v1.StorageOSVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_StorageOSVolumeSource(ref),
-		v1.Sysctl{}.OpenAPIModelName():                                                          schema_k8sio_api_core_v1_Sysctl(ref),
-		v1.TCPSocketAction{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_TCPSocketAction(ref),
-		v1.Taint{}.OpenAPIModelName():                                                           schema_k8sio_api_core_v1_Taint(ref),
-		v1.Toleration{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_Toleration(ref),
-		v1.TopologySelectorLabelRequirement{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_TopologySelectorLabelRequirement(ref),
-		v1.TopologySelectorTerm{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_TopologySelectorTerm(ref),
-		v1.TopologySpreadConstraint{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_TopologySpreadConstraint(ref),
-		v1.TypedLocalObjectReference{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_TypedLocalObjectReference(ref),
-		v1.TypedObjectReference{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_TypedObjectReference(ref),
-		v1.Volume{}.OpenAPIModelName():                                                          schema_k8sio_api_core_v1_Volume(ref),
-		v1.VolumeDevice{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_VolumeDevice(ref),
-		v1.VolumeMount{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_VolumeMount(ref),
-		v1.VolumeMountStatus{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_VolumeMountStatus(ref),
-		v1.VolumeNodeAffinity{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_VolumeNodeAffinity(ref),
-		v1.VolumeProjection{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_VolumeProjection(ref),
-		v1.VolumeResourceRequirements{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_VolumeResourceRequirements(ref),
-		v1.VolumeSource{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_VolumeSource(ref),
-		v1.VsphereVirtualDiskVolumeSource{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_VsphereVirtualDiskVolumeSource(ref),
-		v1.WeightedPodAffinityTerm{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_WeightedPodAffinityTerm(ref),
-		v1.WindowsSecurityContextOptions{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_WindowsSecurityContextOptions(ref),
-		v1.WorkloadReference{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_WorkloadReference(ref),
-		resource.Quantity{}.OpenAPIModelName():                                                  schema_apimachinery_pkg_api_resource_Quantity(ref),
-		metav1.APIGroup{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_APIGroup(ref),
-		metav1.APIGroupList{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_APIGroupList(ref),
-		metav1.APIResource{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_APIResource(ref),
-		metav1.APIResourceList{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_APIResourceList(ref),
-		metav1.APIVersions{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_APIVersions(ref),
-		metav1.ApplyOptions{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_ApplyOptions(ref),
-		metav1.Condition{}.OpenAPIModelName():                                                   schema_pkg_apis_meta_v1_Condition(ref),
-		metav1.CreateOptions{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_CreateOptions(ref),
-		metav1.DeleteOptions{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_DeleteOptions(ref),
-		metav1.Duration{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_Duration(ref),
-		metav1.FieldSelectorRequirement{}.OpenAPIModelName():                                    schema_pkg_apis_meta_v1_FieldSelectorRequirement(ref),
-		metav1.FieldsV1{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_FieldsV1(ref),
-		metav1.GetOptions{}.OpenAPIModelName():                                                  schema_pkg_apis_meta_v1_GetOptions(ref),
-		metav1.GroupKind{}.OpenAPIModelName():                                                   schema_pkg_apis_meta_v1_GroupKind(ref),
-		metav1.GroupResource{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_GroupResource(ref),
-		metav1.GroupVersion{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_GroupVersion(ref),
-		metav1.GroupVersionForDiscovery{}.OpenAPIModelName():                                    schema_pkg_apis_meta_v1_GroupVersionForDiscovery(ref),
-		metav1.GroupVersionKind{}.OpenAPIModelName():                                            schema_pkg_apis_meta_v1_GroupVersionKind(ref),
-		metav1.GroupVersionResource{}.OpenAPIModelName():                                        schema_pkg_apis_meta_v1_GroupVersionResource(ref),
-		metav1.InternalEvent{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_InternalEvent(ref),
-		metav1.LabelSelector{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_LabelSelector(ref),
-		metav1.LabelSelectorRequirement{}.OpenAPIModelName():                                    schema_pkg_apis_meta_v1_LabelSelectorRequirement(ref),
-		metav1.List{}.OpenAPIModelName():                                                        schema_pkg_apis_meta_v1_List(ref),
-		metav1.ListMeta{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_ListMeta(ref),
-		metav1.ListOptions{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_ListOptions(ref),
-		metav1.ManagedFieldsEntry{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_ManagedFieldsEntry(ref),
-		metav1.MicroTime{}.OpenAPIModelName():                                                   schema_pkg_apis_meta_v1_MicroTime(ref),
-		metav1.ObjectMeta{}.OpenAPIModelName():                                                  schema_pkg_apis_meta_v1_ObjectMeta(ref),
-		metav1.OwnerReference{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_OwnerReference(ref),
-		metav1.PartialObjectMetadata{}.OpenAPIModelName():                                       schema_pkg_apis_meta_v1_PartialObjectMetadata(ref),
-		metav1.PartialObjectMetadataList{}.OpenAPIModelName():                                   schema_pkg_apis_meta_v1_PartialObjectMetadataList(ref),
-		metav1.Patch{}.OpenAPIModelName():                                                       schema_pkg_apis_meta_v1_Patch(ref),
-		metav1.PatchOptions{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_PatchOptions(ref),
-		metav1.Preconditions{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_Preconditions(ref),
-		metav1.RootPaths{}.OpenAPIModelName():                                                   schema_pkg_apis_meta_v1_RootPaths(ref),
-		metav1.ServerAddressByClientCIDR{}.OpenAPIModelName():                                   schema_pkg_apis_meta_v1_ServerAddressByClientCIDR(ref),
-		metav1.Status{}.OpenAPIModelName():                                                      schema_pkg_apis_meta_v1_Status(ref),
-		metav1.StatusCause{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_StatusCause(ref),
-		metav1.StatusDetails{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_StatusDetails(ref),
-		metav1.Table{}.OpenAPIModelName():                                                       schema_pkg_apis_meta_v1_Table(ref),
-		metav1.TableColumnDefinition{}.OpenAPIModelName():                                       schema_pkg_apis_meta_v1_TableColumnDefinition(ref),
-		metav1.TableOptions{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_TableOptions(ref),
-		metav1.TableRow{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_TableRow(ref),
-		metav1.TableRowCondition{}.OpenAPIModelName():                                           schema_pkg_apis_meta_v1_TableRowCondition(ref),
-		metav1.Time{}.OpenAPIModelName():                                                        schema_pkg_apis_meta_v1_Time(ref),
-		metav1.Timestamp{}.OpenAPIModelName():                                                   schema_pkg_apis_meta_v1_Timestamp(ref),
-		metav1.TypeMeta{}.OpenAPIModelName():                                                    schema_pkg_apis_meta_v1_TypeMeta(ref),
-		metav1.UpdateOptions{}.OpenAPIModelName():                                               schema_pkg_apis_meta_v1_UpdateOptions(ref),
-		metav1.WatchEvent{}.OpenAPIModelName():                                                  schema_pkg_apis_meta_v1_WatchEvent(ref),
-		runtime.RawExtension{}.OpenAPIModelName():                                               schema_k8sio_apimachinery_pkg_runtime_RawExtension(ref),
-		runtime.TypeMeta{}.OpenAPIModelName():                                                   schema_k8sio_apimachinery_pkg_runtime_TypeMeta(ref),
-		runtime.Unknown{}.OpenAPIModelName():                                                    schema_k8sio_apimachinery_pkg_runtime_Unknown(ref),
-		version.Info{}.OpenAPIModelName():                                                       schema_k8sio_apimachinery_pkg_version_Info(ref),
+		"github.com/sdcio/config-server/apis/condition/v1.Condition":                      schema_config_server_apis_condition_v1_Condition(ref),
+		"github.com/sdcio/config-server/apis/condition/v1.ConditionedStatus":              schema_config_server_apis_condition_v1_ConditionedStatus(ref),
+		"github.com/sdcio/config-server/apis/condition/v1.UnrecoverableMessage":           schema_config_server_apis_condition_v1_UnrecoverableMessage(ref),
+		"github.com/sdcio/config-server/apis/config/v1.Config":                            schema_config_server_apis_config_v1_Config(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigBlob":                        schema_config_server_apis_config_v1_ConfigBlob(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigDeviation":                   schema_config_server_apis_config_v1_ConfigDeviation(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigList":                        schema_config_server_apis_config_v1_ConfigList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSet":                         schema_config_server_apis_config_v1_ConfigSet(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSetList":                     schema_config_server_apis_config_v1_ConfigSetList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSetSpec":                     schema_config_server_apis_config_v1_ConfigSetSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSetStatus":                   schema_config_server_apis_config_v1_ConfigSetStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSetTarget":                   schema_config_server_apis_config_v1_ConfigSetTarget(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSetTargetStatus":             schema_config_server_apis_config_v1_ConfigSetTargetStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigSpec":                        schema_config_server_apis_config_v1_ConfigSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigStatus":                      schema_config_server_apis_config_v1_ConfigStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema":   schema_config_server_apis_config_v1_ConfigStatusLastKnownGoodSchema(ref),
+		"github.com/sdcio/config-server/apis/config/v1.Deviation":                         schema_config_server_apis_config_v1_Deviation(ref),
+		"github.com/sdcio/config-server/apis/config/v1.DeviationList":                     schema_config_server_apis_config_v1_DeviationList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.DeviationSpec":                     schema_config_server_apis_config_v1_DeviationSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.DeviationStatus":                   schema_config_server_apis_config_v1_DeviationStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.DiscoveryInfo":                     schema_config_server_apis_config_v1_DiscoveryInfo(ref),
+		"github.com/sdcio/config-server/apis/config/v1.Lifecycle":                         schema_config_server_apis_config_v1_Lifecycle(ref),
+		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfig":                   schema_config_server_apis_config_v1_SensitiveConfig(ref),
+		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData":               schema_config_server_apis_config_v1_SensitiveConfigData(ref),
+		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigList":               schema_config_server_apis_config_v1_SensitiveConfigList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec":               schema_config_server_apis_config_v1_SensitiveConfigSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus":             schema_config_server_apis_config_v1_SensitiveConfigStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.Target":                            schema_config_server_apis_config_v1_Target(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviation":              schema_config_server_apis_config_v1_TargetClearDeviation(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfig":        schema_config_server_apis_config_v1_TargetClearDeviationConfig(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfigResult":  schema_config_server_apis_config_v1_TargetClearDeviationConfigResult(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationSpec":          schema_config_server_apis_config_v1_TargetClearDeviationSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationStatus":        schema_config_server_apis_config_v1_TargetClearDeviationStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetConfigBlame":                 schema_config_server_apis_config_v1_TargetConfigBlame(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetList":                        schema_config_server_apis_config_v1_TargetList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfig":               schema_config_server_apis_config_v1_TargetRunningConfig(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfigOptions":        schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSpec":                        schema_config_server_apis_config_v1_TargetSpec(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetStatus":                      schema_config_server_apis_config_v1_TargetStatus(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetStatusUsedReferences":        schema_config_server_apis_config_v1_TargetStatusUsedReferences(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryParameters":                  schema_config_server_apis_inv_v1_DiscoveryParameters(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryPathDefinition":              schema_config_server_apis_inv_v1_DiscoveryPathDefinition(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryProfile":                     schema_config_server_apis_inv_v1_DiscoveryProfile(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRule":                        schema_config_server_apis_inv_v1_DiscoveryRule(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleAddress":                 schema_config_server_apis_inv_v1_DiscoveryRuleAddress(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleList":                    schema_config_server_apis_inv_v1_DiscoveryRuleList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRulePrefix":                  schema_config_server_apis_inv_v1_DiscoveryRulePrefix(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleSpec":                    schema_config_server_apis_inv_v1_DiscoveryRuleSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleStatus":                  schema_config_server_apis_inv_v1_DiscoveryRuleStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfile":               schema_config_server_apis_inv_v1_DiscoveryVendorProfile(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfileList":           schema_config_server_apis_inv_v1_DiscoveryVendorProfileList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfileSpec":           schema_config_server_apis_inv_v1_DiscoveryVendorProfileSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.GnmiDiscoveryVendorProfileParameters": schema_config_server_apis_inv_v1_GnmiDiscoveryVendorProfileParameters(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Proxy":                                schema_config_server_apis_inv_v1_Proxy(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Repository":                           schema_config_server_apis_inv_v1_Repository(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Rollout":                              schema_config_server_apis_inv_v1_Rollout(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.RolloutList":                          schema_config_server_apis_inv_v1_RolloutList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.RolloutSpec":                          schema_config_server_apis_inv_v1_RolloutSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.RolloutStatus":                        schema_config_server_apis_inv_v1_RolloutStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.RolloutTargetStatus":                  schema_config_server_apis_inv_v1_RolloutTargetStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Schema":                               schema_config_server_apis_inv_v1_Schema(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaKey":                            schema_config_server_apis_inv_v1_SchemaKey(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaList":                           schema_config_server_apis_inv_v1_SchemaList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaRepositoryStatus":               schema_config_server_apis_inv_v1_SchemaRepositoryStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaSpec":                           schema_config_server_apis_inv_v1_SchemaSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaSpecRepository":                 schema_config_server_apis_inv_v1_SchemaSpecRepository(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaSpecSchema":                     schema_config_server_apis_inv_v1_SchemaSpecSchema(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SchemaStatus":                         schema_config_server_apis_inv_v1_SchemaStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SrcDstPath":                           schema_config_server_apis_inv_v1_SrcDstPath(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Subscription":                         schema_config_server_apis_inv_v1_Subscription(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SubscriptionList":                     schema_config_server_apis_inv_v1_SubscriptionList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SubscriptionParameters":               schema_config_server_apis_inv_v1_SubscriptionParameters(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SubscriptionSpec":                     schema_config_server_apis_inv_v1_SubscriptionSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SubscriptionStatus":                   schema_config_server_apis_inv_v1_SubscriptionStatus(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.SubscriptionTarget":                   schema_config_server_apis_inv_v1_SubscriptionTarget(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfile":              schema_config_server_apis_inv_v1_TargetConnectionProfile(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfileList":          schema_config_server_apis_inv_v1_TargetConnectionProfileList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfileSpec":          schema_config_server_apis_inv_v1_TargetConnectionProfileSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetProfile":                        schema_config_server_apis_inv_v1_TargetProfile(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfile":                    schema_config_server_apis_inv_v1_TargetSyncProfile(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileList":                schema_config_server_apis_inv_v1_TargetSyncProfileList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSpec":                schema_config_server_apis_inv_v1_TargetSyncProfileSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSync":                schema_config_server_apis_inv_v1_TargetSyncProfileSync(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.TargetTemplate":                       schema_config_server_apis_inv_v1_TargetTemplate(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.Workspace":                            schema_config_server_apis_inv_v1_Workspace(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.WorkspaceList":                        schema_config_server_apis_inv_v1_WorkspaceList(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.WorkspaceSpec":                        schema_config_server_apis_inv_v1_WorkspaceSpec(ref),
+		"github.com/sdcio/config-server/apis/inv/v1.WorkspaceStatus":                      schema_config_server_apis_inv_v1_WorkspaceStatus(ref),
+		v1.AWSElasticBlockStoreVolumeSource{}.OpenAPIModelName():                          schema_k8sio_api_core_v1_AWSElasticBlockStoreVolumeSource(ref),
+		v1.Affinity{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_Affinity(ref),
+		v1.AppArmorProfile{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_AppArmorProfile(ref),
+		v1.AttachedVolume{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_AttachedVolume(ref),
+		v1.AvoidPods{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_AvoidPods(ref),
+		v1.AzureDiskVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_AzureDiskVolumeSource(ref),
+		v1.AzureFilePersistentVolumeSource{}.OpenAPIModelName():                           schema_k8sio_api_core_v1_AzureFilePersistentVolumeSource(ref),
+		v1.AzureFileVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_AzureFileVolumeSource(ref),
+		v1.Binding{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_Binding(ref),
+		v1.CSIPersistentVolumeSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_CSIPersistentVolumeSource(ref),
+		v1.CSIVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_CSIVolumeSource(ref),
+		v1.Capabilities{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_Capabilities(ref),
+		v1.CephFSPersistentVolumeSource{}.OpenAPIModelName():                              schema_k8sio_api_core_v1_CephFSPersistentVolumeSource(ref),
+		v1.CephFSVolumeSource{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_CephFSVolumeSource(ref),
+		v1.CinderPersistentVolumeSource{}.OpenAPIModelName():                              schema_k8sio_api_core_v1_CinderPersistentVolumeSource(ref),
+		v1.CinderVolumeSource{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_CinderVolumeSource(ref),
+		v1.ClientIPConfig{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ClientIPConfig(ref),
+		v1.ClusterTrustBundleProjection{}.OpenAPIModelName():                              schema_k8sio_api_core_v1_ClusterTrustBundleProjection(ref),
+		v1.ComponentCondition{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_ComponentCondition(ref),
+		v1.ComponentStatus{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ComponentStatus(ref),
+		v1.ComponentStatusList{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ComponentStatusList(ref),
+		v1.ConfigMap{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_ConfigMap(ref),
+		v1.ConfigMapEnvSource{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_ConfigMapEnvSource(ref),
+		v1.ConfigMapKeySelector{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_ConfigMapKeySelector(ref),
+		v1.ConfigMapList{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ConfigMapList(ref),
+		v1.ConfigMapNodeConfigSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_ConfigMapNodeConfigSource(ref),
+		v1.ConfigMapProjection{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ConfigMapProjection(ref),
+		v1.ConfigMapVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ConfigMapVolumeSource(ref),
+		v1.Container{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_Container(ref),
+		v1.ContainerExtendedResourceRequest{}.OpenAPIModelName():                          schema_k8sio_api_core_v1_ContainerExtendedResourceRequest(ref),
+		v1.ContainerImage{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ContainerImage(ref),
+		v1.ContainerPort{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ContainerPort(ref),
+		v1.ContainerResizePolicy{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ContainerResizePolicy(ref),
+		v1.ContainerRestartRule{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_ContainerRestartRule(ref),
+		v1.ContainerRestartRuleOnExitCodes{}.OpenAPIModelName():                           schema_k8sio_api_core_v1_ContainerRestartRuleOnExitCodes(ref),
+		v1.ContainerState{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ContainerState(ref),
+		v1.ContainerStateRunning{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ContainerStateRunning(ref),
+		v1.ContainerStateTerminated{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_ContainerStateTerminated(ref),
+		v1.ContainerStateWaiting{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ContainerStateWaiting(ref),
+		v1.ContainerStatus{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ContainerStatus(ref),
+		v1.ContainerUser{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ContainerUser(ref),
+		v1.DaemonEndpoint{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_DaemonEndpoint(ref),
+		v1.DownwardAPIProjection{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_DownwardAPIProjection(ref),
+		v1.DownwardAPIVolumeFile{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_DownwardAPIVolumeFile(ref),
+		v1.DownwardAPIVolumeSource{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_DownwardAPIVolumeSource(ref),
+		v1.EmptyDirVolumeSource{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_EmptyDirVolumeSource(ref),
+		v1.EndpointAddress{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_EndpointAddress(ref),
+		v1.EndpointPort{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_EndpointPort(ref),
+		v1.EndpointSubset{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_EndpointSubset(ref),
+		v1.Endpoints{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_Endpoints(ref),
+		v1.EndpointsList{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_EndpointsList(ref),
+		v1.EnvFromSource{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_EnvFromSource(ref),
+		v1.EnvVar{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_EnvVar(ref),
+		v1.EnvVarSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_EnvVarSource(ref),
+		v1.EphemeralContainer{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_EphemeralContainer(ref),
+		v1.EphemeralContainerCommon{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_EphemeralContainerCommon(ref),
+		v1.EphemeralVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_EphemeralVolumeSource(ref),
+		v1.Event{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_Event(ref),
+		v1.EventList{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_EventList(ref),
+		v1.EventSeries{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_EventSeries(ref),
+		v1.EventSource{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_EventSource(ref),
+		v1.ExecAction{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_ExecAction(ref),
+		v1.FCVolumeSource{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_FCVolumeSource(ref),
+		v1.FileKeySelector{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_FileKeySelector(ref),
+		v1.FlexPersistentVolumeSource{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_FlexPersistentVolumeSource(ref),
+		v1.FlexVolumeSource{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_FlexVolumeSource(ref),
+		v1.FlockerVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_FlockerVolumeSource(ref),
+		v1.GCEPersistentDiskVolumeSource{}.OpenAPIModelName():                             schema_k8sio_api_core_v1_GCEPersistentDiskVolumeSource(ref),
+		v1.GRPCAction{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_GRPCAction(ref),
+		v1.GitRepoVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_GitRepoVolumeSource(ref),
+		v1.GlusterfsPersistentVolumeSource{}.OpenAPIModelName():                           schema_k8sio_api_core_v1_GlusterfsPersistentVolumeSource(ref),
+		v1.GlusterfsVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_GlusterfsVolumeSource(ref),
+		v1.HTTPGetAction{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_HTTPGetAction(ref),
+		v1.HTTPHeader{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_HTTPHeader(ref),
+		v1.HostAlias{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_HostAlias(ref),
+		v1.HostIP{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_HostIP(ref),
+		v1.HostPathVolumeSource{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_HostPathVolumeSource(ref),
+		v1.ISCSIPersistentVolumeSource{}.OpenAPIModelName():                               schema_k8sio_api_core_v1_ISCSIPersistentVolumeSource(ref),
+		v1.ISCSIVolumeSource{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_ISCSIVolumeSource(ref),
+		v1.ImageVolumeSource{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_ImageVolumeSource(ref),
+		v1.KeyToPath{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_KeyToPath(ref),
+		v1.Lifecycle{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_Lifecycle(ref),
+		v1.LifecycleHandler{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_LifecycleHandler(ref),
+		v1.LimitRange{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_LimitRange(ref),
+		v1.LimitRangeItem{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_LimitRangeItem(ref),
+		v1.LimitRangeList{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_LimitRangeList(ref),
+		v1.LimitRangeSpec{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_LimitRangeSpec(ref),
+		v1.LinuxContainerUser{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_LinuxContainerUser(ref),
+		v1.List{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_List(ref),
+		v1.LoadBalancerIngress{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_LoadBalancerIngress(ref),
+		v1.LoadBalancerStatus{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_LoadBalancerStatus(ref),
+		v1.LocalObjectReference{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_LocalObjectReference(ref),
+		v1.LocalVolumeSource{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_LocalVolumeSource(ref),
+		v1.ModifyVolumeStatus{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_ModifyVolumeStatus(ref),
+		v1.NFSVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_NFSVolumeSource(ref),
+		v1.Namespace{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_Namespace(ref),
+		v1.NamespaceCondition{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_NamespaceCondition(ref),
+		v1.NamespaceList{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_NamespaceList(ref),
+		v1.NamespaceSpec{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_NamespaceSpec(ref),
+		v1.NamespaceStatus{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_NamespaceStatus(ref),
+		v1.Node{}.OpenAPIModelName():                                                      schema_k8sio_api_core_v1_Node(ref),
+		v1.NodeAddress{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_NodeAddress(ref),
+		v1.NodeAffinity{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_NodeAffinity(ref),
+		v1.NodeCondition{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_NodeCondition(ref),
+		v1.NodeConfigSource{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_NodeConfigSource(ref),
+		v1.NodeConfigStatus{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_NodeConfigStatus(ref),
+		v1.NodeDaemonEndpoints{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_NodeDaemonEndpoints(ref),
+		v1.NodeFeatures{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_NodeFeatures(ref),
+		v1.NodeList{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_NodeList(ref),
+		v1.NodeProxyOptions{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_NodeProxyOptions(ref),
+		v1.NodeRuntimeHandler{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_NodeRuntimeHandler(ref),
+		v1.NodeRuntimeHandlerFeatures{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_NodeRuntimeHandlerFeatures(ref),
+		v1.NodeSelector{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_NodeSelector(ref),
+		v1.NodeSelectorRequirement{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_NodeSelectorRequirement(ref),
+		v1.NodeSelectorTerm{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_NodeSelectorTerm(ref),
+		v1.NodeSpec{}.OpenAPIModelName():                                                  schema_k8sio_api_core_v1_NodeSpec(ref),
+		v1.NodeStatus{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_NodeStatus(ref),
+		v1.NodeSwapStatus{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_NodeSwapStatus(ref),
+		v1.NodeSystemInfo{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_NodeSystemInfo(ref),
+		v1.ObjectFieldSelector{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ObjectFieldSelector(ref),
+		v1.ObjectReference{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_ObjectReference(ref),
+		v1.PersistentVolume{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PersistentVolume(ref),
+		v1.PersistentVolumeClaim{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_PersistentVolumeClaim(ref),
+		v1.PersistentVolumeClaimCondition{}.OpenAPIModelName():                            schema_k8sio_api_core_v1_PersistentVolumeClaimCondition(ref),
+		v1.PersistentVolumeClaimList{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_PersistentVolumeClaimList(ref),
+		v1.PersistentVolumeClaimSpec{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_PersistentVolumeClaimSpec(ref),
+		v1.PersistentVolumeClaimStatus{}.OpenAPIModelName():                               schema_k8sio_api_core_v1_PersistentVolumeClaimStatus(ref),
+		v1.PersistentVolumeClaimTemplate{}.OpenAPIModelName():                             schema_k8sio_api_core_v1_PersistentVolumeClaimTemplate(ref),
+		v1.PersistentVolumeClaimVolumeSource{}.OpenAPIModelName():                         schema_k8sio_api_core_v1_PersistentVolumeClaimVolumeSource(ref),
+		v1.PersistentVolumeList{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_PersistentVolumeList(ref),
+		v1.PersistentVolumeSource{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_PersistentVolumeSource(ref),
+		v1.PersistentVolumeSpec{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_PersistentVolumeSpec(ref),
+		v1.PersistentVolumeStatus{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_PersistentVolumeStatus(ref),
+		v1.PhotonPersistentDiskVolumeSource{}.OpenAPIModelName():                          schema_k8sio_api_core_v1_PhotonPersistentDiskVolumeSource(ref),
+		v1.Pod{}.OpenAPIModelName():                                                       schema_k8sio_api_core_v1_Pod(ref),
+		v1.PodAffinity{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_PodAffinity(ref),
+		v1.PodAffinityTerm{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodAffinityTerm(ref),
+		v1.PodAntiAffinity{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodAntiAffinity(ref),
+		v1.PodAttachOptions{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PodAttachOptions(ref),
+		v1.PodCertificateProjection{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_PodCertificateProjection(ref),
+		v1.PodCondition{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_PodCondition(ref),
+		v1.PodDNSConfig{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_PodDNSConfig(ref),
+		v1.PodDNSConfigOption{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_PodDNSConfigOption(ref),
+		v1.PodExecOptions{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_PodExecOptions(ref),
+		v1.PodExtendedResourceClaimStatus{}.OpenAPIModelName():                            schema_k8sio_api_core_v1_PodExtendedResourceClaimStatus(ref),
+		v1.PodIP{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_PodIP(ref),
+		v1.PodList{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_PodList(ref),
+		v1.PodLogOptions{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_PodLogOptions(ref),
+		v1.PodOS{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_PodOS(ref),
+		v1.PodPortForwardOptions{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_PodPortForwardOptions(ref),
+		v1.PodProxyOptions{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodProxyOptions(ref),
+		v1.PodReadinessGate{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PodReadinessGate(ref),
+		v1.PodResourceClaim{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_PodResourceClaim(ref),
+		v1.PodResourceClaimStatus{}.OpenAPIModelName():                                    schema_k8sio_api_core_v1_PodResourceClaimStatus(ref),
+		v1.PodSchedulingGate{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_PodSchedulingGate(ref),
+		v1.PodSecurityContext{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_PodSecurityContext(ref),
+		v1.PodSignature{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_PodSignature(ref),
+		v1.PodSpec{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_PodSpec(ref),
+		v1.PodStatus{}.OpenAPIModelName():                                                 schema_k8sio_api_core_v1_PodStatus(ref),
+		v1.PodStatusResult{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodStatusResult(ref),
+		v1.PodTemplate{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_PodTemplate(ref),
+		v1.PodTemplateList{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodTemplateList(ref),
+		v1.PodTemplateSpec{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_PodTemplateSpec(ref),
+		v1.PortStatus{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_PortStatus(ref),
+		v1.PortworxVolumeSource{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_PortworxVolumeSource(ref),
+		v1.PreferAvoidPodsEntry{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_PreferAvoidPodsEntry(ref),
+		v1.PreferredSchedulingTerm{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_PreferredSchedulingTerm(ref),
+		v1.Probe{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_Probe(ref),
+		v1.ProbeHandler{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_ProbeHandler(ref),
+		v1.ProjectedVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ProjectedVolumeSource(ref),
+		v1.QuobyteVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_QuobyteVolumeSource(ref),
+		v1.RBDPersistentVolumeSource{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_RBDPersistentVolumeSource(ref),
+		v1.RBDVolumeSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_RBDVolumeSource(ref),
+		v1.RangeAllocation{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_RangeAllocation(ref),
+		v1.ReplicationController{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ReplicationController(ref),
+		v1.ReplicationControllerCondition{}.OpenAPIModelName():                            schema_k8sio_api_core_v1_ReplicationControllerCondition(ref),
+		v1.ReplicationControllerList{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_ReplicationControllerList(ref),
+		v1.ReplicationControllerSpec{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_ReplicationControllerSpec(ref),
+		v1.ReplicationControllerStatus{}.OpenAPIModelName():                               schema_k8sio_api_core_v1_ReplicationControllerStatus(ref),
+		v1.ResourceClaim{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ResourceClaim(ref),
+		v1.ResourceFieldSelector{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_ResourceFieldSelector(ref),
+		v1.ResourceHealth{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ResourceHealth(ref),
+		v1.ResourceQuota{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ResourceQuota(ref),
+		v1.ResourceQuotaList{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_ResourceQuotaList(ref),
+		v1.ResourceQuotaSpec{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_ResourceQuotaSpec(ref),
+		v1.ResourceQuotaStatus{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ResourceQuotaStatus(ref),
+		v1.ResourceRequirements{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_ResourceRequirements(ref),
+		v1.ResourceStatus{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ResourceStatus(ref),
+		v1.SELinuxOptions{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_SELinuxOptions(ref),
+		v1.ScaleIOPersistentVolumeSource{}.OpenAPIModelName():                             schema_k8sio_api_core_v1_ScaleIOPersistentVolumeSource(ref),
+		v1.ScaleIOVolumeSource{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ScaleIOVolumeSource(ref),
+		v1.ScopeSelector{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ScopeSelector(ref),
+		v1.ScopedResourceSelectorRequirement{}.OpenAPIModelName():                         schema_k8sio_api_core_v1_ScopedResourceSelectorRequirement(ref),
+		v1.SeccompProfile{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_SeccompProfile(ref),
+		v1.Secret{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_Secret(ref),
+		v1.SecretEnvSource{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_SecretEnvSource(ref),
+		v1.SecretKeySelector{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_SecretKeySelector(ref),
+		v1.SecretList{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_SecretList(ref),
+		v1.SecretProjection{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_SecretProjection(ref),
+		v1.SecretReference{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_SecretReference(ref),
+		v1.SecretVolumeSource{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_SecretVolumeSource(ref),
+		v1.SecurityContext{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_SecurityContext(ref),
+		v1.SerializedReference{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_SerializedReference(ref),
+		v1.Service{}.OpenAPIModelName():                                                   schema_k8sio_api_core_v1_Service(ref),
+		v1.ServiceAccount{}.OpenAPIModelName():                                            schema_k8sio_api_core_v1_ServiceAccount(ref),
+		v1.ServiceAccountList{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_ServiceAccountList(ref),
+		v1.ServiceAccountTokenProjection{}.OpenAPIModelName():                             schema_k8sio_api_core_v1_ServiceAccountTokenProjection(ref),
+		v1.ServiceList{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ServiceList(ref),
+		v1.ServicePort{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ServicePort(ref),
+		v1.ServiceProxyOptions{}.OpenAPIModelName():                                       schema_k8sio_api_core_v1_ServiceProxyOptions(ref),
+		v1.ServiceSpec{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_ServiceSpec(ref),
+		v1.ServiceStatus{}.OpenAPIModelName():                                             schema_k8sio_api_core_v1_ServiceStatus(ref),
+		v1.SessionAffinityConfig{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_SessionAffinityConfig(ref),
+		v1.SleepAction{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_SleepAction(ref),
+		v1.StorageOSPersistentVolumeSource{}.OpenAPIModelName():                           schema_k8sio_api_core_v1_StorageOSPersistentVolumeSource(ref),
+		v1.StorageOSVolumeSource{}.OpenAPIModelName():                                     schema_k8sio_api_core_v1_StorageOSVolumeSource(ref),
+		v1.Sysctl{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_Sysctl(ref),
+		v1.TCPSocketAction{}.OpenAPIModelName():                                           schema_k8sio_api_core_v1_TCPSocketAction(ref),
+		v1.Taint{}.OpenAPIModelName():                                                     schema_k8sio_api_core_v1_Taint(ref),
+		v1.Toleration{}.OpenAPIModelName():                                                schema_k8sio_api_core_v1_Toleration(ref),
+		v1.TopologySelectorLabelRequirement{}.OpenAPIModelName():                          schema_k8sio_api_core_v1_TopologySelectorLabelRequirement(ref),
+		v1.TopologySelectorTerm{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_TopologySelectorTerm(ref),
+		v1.TopologySpreadConstraint{}.OpenAPIModelName():                                  schema_k8sio_api_core_v1_TopologySpreadConstraint(ref),
+		v1.TypedLocalObjectReference{}.OpenAPIModelName():                                 schema_k8sio_api_core_v1_TypedLocalObjectReference(ref),
+		v1.TypedObjectReference{}.OpenAPIModelName():                                      schema_k8sio_api_core_v1_TypedObjectReference(ref),
+		v1.Volume{}.OpenAPIModelName():                                                    schema_k8sio_api_core_v1_Volume(ref),
+		v1.VolumeDevice{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_VolumeDevice(ref),
+		v1.VolumeMount{}.OpenAPIModelName():                                               schema_k8sio_api_core_v1_VolumeMount(ref),
+		v1.VolumeMountStatus{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_VolumeMountStatus(ref),
+		v1.VolumeNodeAffinity{}.OpenAPIModelName():                                        schema_k8sio_api_core_v1_VolumeNodeAffinity(ref),
+		v1.VolumeProjection{}.OpenAPIModelName():                                          schema_k8sio_api_core_v1_VolumeProjection(ref),
+		v1.VolumeResourceRequirements{}.OpenAPIModelName():                                schema_k8sio_api_core_v1_VolumeResourceRequirements(ref),
+		v1.VolumeSource{}.OpenAPIModelName():                                              schema_k8sio_api_core_v1_VolumeSource(ref),
+		v1.VsphereVirtualDiskVolumeSource{}.OpenAPIModelName():                            schema_k8sio_api_core_v1_VsphereVirtualDiskVolumeSource(ref),
+		v1.WeightedPodAffinityTerm{}.OpenAPIModelName():                                   schema_k8sio_api_core_v1_WeightedPodAffinityTerm(ref),
+		v1.WindowsSecurityContextOptions{}.OpenAPIModelName():                             schema_k8sio_api_core_v1_WindowsSecurityContextOptions(ref),
+		v1.WorkloadReference{}.OpenAPIModelName():                                         schema_k8sio_api_core_v1_WorkloadReference(ref),
+		resource.Quantity{}.OpenAPIModelName():                                            schema_apimachinery_pkg_api_resource_Quantity(ref),
+		metav1.APIGroup{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_APIGroup(ref),
+		metav1.APIGroupList{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_APIGroupList(ref),
+		metav1.APIResource{}.OpenAPIModelName():                                           schema_pkg_apis_meta_v1_APIResource(ref),
+		metav1.APIResourceList{}.OpenAPIModelName():                                       schema_pkg_apis_meta_v1_APIResourceList(ref),
+		metav1.APIVersions{}.OpenAPIModelName():                                           schema_pkg_apis_meta_v1_APIVersions(ref),
+		metav1.ApplyOptions{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_ApplyOptions(ref),
+		metav1.Condition{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_Condition(ref),
+		metav1.CreateOptions{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_CreateOptions(ref),
+		metav1.DeleteOptions{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_DeleteOptions(ref),
+		metav1.Duration{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_Duration(ref),
+		metav1.FieldSelectorRequirement{}.OpenAPIModelName():                              schema_pkg_apis_meta_v1_FieldSelectorRequirement(ref),
+		metav1.FieldsV1{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_FieldsV1(ref),
+		metav1.GetOptions{}.OpenAPIModelName():                                            schema_pkg_apis_meta_v1_GetOptions(ref),
+		metav1.GroupKind{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_GroupKind(ref),
+		metav1.GroupResource{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_GroupResource(ref),
+		metav1.GroupVersion{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_GroupVersion(ref),
+		metav1.GroupVersionForDiscovery{}.OpenAPIModelName():                              schema_pkg_apis_meta_v1_GroupVersionForDiscovery(ref),
+		metav1.GroupVersionKind{}.OpenAPIModelName():                                      schema_pkg_apis_meta_v1_GroupVersionKind(ref),
+		metav1.GroupVersionResource{}.OpenAPIModelName():                                  schema_pkg_apis_meta_v1_GroupVersionResource(ref),
+		metav1.InternalEvent{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_InternalEvent(ref),
+		metav1.LabelSelector{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_LabelSelector(ref),
+		metav1.LabelSelectorRequirement{}.OpenAPIModelName():                              schema_pkg_apis_meta_v1_LabelSelectorRequirement(ref),
+		metav1.List{}.OpenAPIModelName():                                                  schema_pkg_apis_meta_v1_List(ref),
+		metav1.ListMeta{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_ListMeta(ref),
+		metav1.ListOptions{}.OpenAPIModelName():                                           schema_pkg_apis_meta_v1_ListOptions(ref),
+		metav1.ManagedFieldsEntry{}.OpenAPIModelName():                                    schema_pkg_apis_meta_v1_ManagedFieldsEntry(ref),
+		metav1.MicroTime{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_MicroTime(ref),
+		metav1.ObjectMeta{}.OpenAPIModelName():                                            schema_pkg_apis_meta_v1_ObjectMeta(ref),
+		metav1.OwnerReference{}.OpenAPIModelName():                                        schema_pkg_apis_meta_v1_OwnerReference(ref),
+		metav1.PartialObjectMetadata{}.OpenAPIModelName():                                 schema_pkg_apis_meta_v1_PartialObjectMetadata(ref),
+		metav1.PartialObjectMetadataList{}.OpenAPIModelName():                             schema_pkg_apis_meta_v1_PartialObjectMetadataList(ref),
+		metav1.Patch{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_Patch(ref),
+		metav1.PatchOptions{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_PatchOptions(ref),
+		metav1.Preconditions{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_Preconditions(ref),
+		metav1.RootPaths{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_RootPaths(ref),
+		metav1.ServerAddressByClientCIDR{}.OpenAPIModelName():                             schema_pkg_apis_meta_v1_ServerAddressByClientCIDR(ref),
+		metav1.Status{}.OpenAPIModelName():                                                schema_pkg_apis_meta_v1_Status(ref),
+		metav1.StatusCause{}.OpenAPIModelName():                                           schema_pkg_apis_meta_v1_StatusCause(ref),
+		metav1.StatusDetails{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_StatusDetails(ref),
+		metav1.Table{}.OpenAPIModelName():                                                 schema_pkg_apis_meta_v1_Table(ref),
+		metav1.TableColumnDefinition{}.OpenAPIModelName():                                 schema_pkg_apis_meta_v1_TableColumnDefinition(ref),
+		metav1.TableOptions{}.OpenAPIModelName():                                          schema_pkg_apis_meta_v1_TableOptions(ref),
+		metav1.TableRow{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_TableRow(ref),
+		metav1.TableRowCondition{}.OpenAPIModelName():                                     schema_pkg_apis_meta_v1_TableRowCondition(ref),
+		metav1.Time{}.OpenAPIModelName():                                                  schema_pkg_apis_meta_v1_Time(ref),
+		metav1.Timestamp{}.OpenAPIModelName():                                             schema_pkg_apis_meta_v1_Timestamp(ref),
+		metav1.TypeMeta{}.OpenAPIModelName():                                              schema_pkg_apis_meta_v1_TypeMeta(ref),
+		metav1.UpdateOptions{}.OpenAPIModelName():                                         schema_pkg_apis_meta_v1_UpdateOptions(ref),
+		metav1.WatchEvent{}.OpenAPIModelName():                                            schema_pkg_apis_meta_v1_WatchEvent(ref),
+		runtime.RawExtension{}.OpenAPIModelName():                                         schema_k8sio_apimachinery_pkg_runtime_RawExtension(ref),
+		runtime.TypeMeta{}.OpenAPIModelName():                                             schema_k8sio_apimachinery_pkg_runtime_TypeMeta(ref),
+		runtime.Unknown{}.OpenAPIModelName():                                              schema_k8sio_apimachinery_pkg_runtime_Unknown(ref),
+		version.Info{}.OpenAPIModelName():                                                 schema_k8sio_apimachinery_pkg_version_Info(ref),
 	}
 }
 
-func schema_config_server_apis_condition_v1alpha1_Condition(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_condition_v1_Condition(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -474,7 +474,7 @@ func schema_config_server_apis_condition_v1alpha1_Condition(ref common.Reference
 	}
 }
 
-func schema_config_server_apis_condition_v1alpha1_ConditionedStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_condition_v1_ConditionedStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -497,7 +497,7 @@ func schema_config_server_apis_condition_v1alpha1_ConditionedStatus(ref common.R
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -507,11 +507,11 @@ func schema_config_server_apis_condition_v1alpha1_ConditionedStatus(ref common.R
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition"},
 	}
 }
 
-func schema_config_server_apis_condition_v1alpha1_UnrecoverableMessage(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_condition_v1_UnrecoverableMessage(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -538,7 +538,7 @@ func schema_config_server_apis_condition_v1alpha1_UnrecoverableMessage(ref commo
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_Config(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_Config(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -568,24 +568,24 @@ func schema_config_server_apis_config_v1alpha1_Config(ref common.ReferenceCallba
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigSpec", "github.com/sdcio/config-server/apis/config/v1.ConfigStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigBlob(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigBlob(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -612,7 +612,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigBlob(ref common.ReferenceCa
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigDeviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigDeviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -652,7 +652,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigDeviation(ref common.Refere
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -686,7 +686,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigList(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.Config"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.Config"),
 									},
 								},
 							},
@@ -697,11 +697,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigList(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.Config", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.Config", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSet(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSet(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -731,24 +731,24 @@ func schema_config_server_apis_config_v1alpha1_ConfigSet(ref common.ReferenceCal
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigSetSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigSetStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigSetSpec", "github.com/sdcio/config-server/apis/config/v1.ConfigSetStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSetList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSetList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -782,7 +782,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetList(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSet"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigSet"),
 									},
 								},
 							},
@@ -793,11 +793,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetList(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSet", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigSet", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSetSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSetSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -808,13 +808,13 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetSpec(ref common.Referenc
 						SchemaProps: spec.SchemaProps{
 							Description: "Targets defines the targets on which this configSet applies",
 							Default:     map[string]interface{}{},
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTarget"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigSetTarget"),
 						},
 					},
 					"lifecycle": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete will follow",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.Lifecycle"),
 						},
 					},
 					"priority": {
@@ -844,7 +844,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetSpec(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigBlob"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigBlob"),
 									},
 								},
 							},
@@ -855,11 +855,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetSpec(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTarget", "github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle"},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1.ConfigSetTarget", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -882,7 +882,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetStatus(ref common.Refere
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -901,7 +901,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetStatus(ref common.Refere
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTargetStatus"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigSetTargetStatus"),
 									},
 								},
 							},
@@ -911,11 +911,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetStatus(ref common.Refere
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSetTargetStatus"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/config/v1.ConfigSetTargetStatus"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSetTarget(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSetTarget(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -935,7 +935,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetTarget(ref common.Refere
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSetTargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSetTargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1002,7 +1002,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSetTargetStatus(ref common.
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1012,7 +1012,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSpec(ref common.ReferenceCa
 					"lifecycle": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete will follow",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.Lifecycle"),
 						},
 					},
 					"priority": {
@@ -1042,7 +1042,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigSpec(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigBlob"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigBlob"),
 									},
 								},
 							},
@@ -1053,11 +1053,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigSpec(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle"},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1080,7 +1080,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigStatus(ref common.Reference
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -1089,13 +1089,13 @@ func schema_config_server_apis_config_v1alpha1_ConfigStatus(ref common.Reference
 					"lastKnownGoodSchema": {
 						SchemaProps: spec.SchemaProps{
 							Description: "LastKnownGoodSchema identifies the last known good schema used to apply the config successfully",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatusLastKnownGoodSchema"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema"),
 						},
 					},
 					"appliedConfig": {
 						SchemaProps: spec.SchemaProps{
 							Description: "AppliedConfig defines the config applied to the target",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSpec"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigSpec"),
 						},
 					},
 					"deviationGeneration": {
@@ -1107,7 +1107,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigStatus(ref common.Reference
 					},
 					"lastAppliedTime": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastAppliedTime is when appliedConfig was last applied to the target: it moves only when new content is applied, and survives failed applies. A config sent again unchanged (with other configs of the target) or replayed on target recovery keeps it.",
+							Description: "LastAppliedTime is when appliedConfig was last applied to the target: it moves when new content is applied and when the target is recovered (the device comes back under sdc management and the config is replayed), and survives failed applies. A config sent again unchanged, with other configs of the target, keeps it.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
@@ -1115,11 +1115,11 @@ func schema_config_server_apis_config_v1alpha1_ConfigStatus(ref common.Reference
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatusLastKnownGoodSchema", metav1.Time{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/config/v1.ConfigSpec", "github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema", metav1.Time{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_ConfigStatusLastKnownGoodSchema(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_ConfigStatusLastKnownGoodSchema(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1152,7 +1152,7 @@ func schema_config_server_apis_config_v1alpha1_ConfigStatusLastKnownGoodSchema(r
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_Deviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_Deviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1182,24 +1182,24 @@ func schema_config_server_apis_config_v1alpha1_Deviation(ref common.ReferenceCal
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.DeviationSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.DeviationSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.DeviationStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.DeviationStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.DeviationSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.DeviationStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.DeviationSpec", "github.com/sdcio/config-server/apis/config/v1.DeviationStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_DeviationList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_DeviationList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1233,7 +1233,7 @@ func schema_config_server_apis_config_v1alpha1_DeviationList(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.Deviation"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.Deviation"),
 									},
 								},
 							},
@@ -1244,11 +1244,11 @@ func schema_config_server_apis_config_v1alpha1_DeviationList(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.Deviation", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.Deviation", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_DeviationSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_DeviationSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1274,7 +1274,7 @@ func schema_config_server_apis_config_v1alpha1_DeviationSpec(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigDeviation"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigDeviation"),
 									},
 								},
 							},
@@ -1284,11 +1284,11 @@ func schema_config_server_apis_config_v1alpha1_DeviationSpec(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.ConfigDeviation"},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigDeviation"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_DeviationStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_DeviationStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1311,7 +1311,7 @@ func schema_config_server_apis_config_v1alpha1_DeviationStatus(ref common.Refere
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -1321,11 +1321,11 @@ func schema_config_server_apis_config_v1alpha1_DeviationStatus(ref common.Refere
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_DiscoveryInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_DiscoveryInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1406,7 +1406,7 @@ func schema_config_server_apis_config_v1alpha1_DiscoveryInfo(ref common.Referenc
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_Lifecycle(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_Lifecycle(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1425,7 +1425,7 @@ func schema_config_server_apis_config_v1alpha1_Lifecycle(ref common.ReferenceCal
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_SensitiveConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_SensitiveConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1455,24 +1455,24 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfig(ref common.Refere
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_SensitiveConfigData(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_SensitiveConfigData(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1502,7 +1502,7 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigData(ref common.Re
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_SensitiveConfigList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_SensitiveConfigList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1536,7 +1536,7 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigList(ref common.Re
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfig"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfig"),
 									},
 								},
 							},
@@ -1547,11 +1547,11 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigList(ref common.Re
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfig", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.SensitiveConfig", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_SensitiveConfigSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_SensitiveConfigSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1561,7 +1561,7 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigSpec(ref common.Re
 					"lifecycle": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete will follow",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.Lifecycle"),
 						},
 					},
 					"priority": {
@@ -1591,7 +1591,7 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigSpec(ref common.Re
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigData"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData"),
 									},
 								},
 							},
@@ -1602,11 +1602,11 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigSpec(ref common.Re
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.Lifecycle", "github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigData"},
+			"github.com/sdcio/config-server/apis/config/v1.Lifecycle", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_SensitiveConfigStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_SensitiveConfigStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1629,7 +1629,7 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigStatus(ref common.
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -1638,13 +1638,13 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigStatus(ref common.
 					"lastKnownGoodSchema": {
 						SchemaProps: spec.SchemaProps{
 							Description: "LastKnownGoodSchema identifies the last known good schema used to apply the SensitiveConfig successfully",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatusLastKnownGoodSchema"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema"),
 						},
 					},
 					"appliedSensitiveConfig": {
 						SchemaProps: spec.SchemaProps{
 							Description: "AppliedSensitiveConfig defines the SensitiveConfig applied to the target",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigSpec"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"),
 						},
 					},
 					"deviationGeneration": {
@@ -1658,11 +1658,11 @@ func schema_config_server_apis_config_v1alpha1_SensitiveConfigStatus(ref common.
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/config/v1alpha1.ConfigStatusLastKnownGoodSchema", "github.com/sdcio/config-server/apis/config/v1alpha1.SensitiveConfigSpec"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_Target(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_Target(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1692,24 +1692,24 @@ func schema_config_server_apis_config_v1alpha1_Target(ref common.ReferenceCallba
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.TargetSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.TargetSpec", "github.com/sdcio/config-server/apis/config/v1.TargetStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetClearDeviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetClearDeviation(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1738,23 +1738,23 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviation(ref common.R
 					},
 					"spec": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationSpec"),
+							Ref: ref("github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationStatus"),
+							Ref: ref("github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationSpec", "github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationSpec", "github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetClearDeviationConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1790,7 +1790,7 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfig(ref co
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfigResult(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetClearDeviationConfigResult(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1856,7 +1856,7 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationConfigResult(
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetClearDeviationSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetClearDeviationSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1871,7 +1871,7 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationSpec(ref comm
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfig"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfig"),
 									},
 								},
 							},
@@ -1882,11 +1882,11 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationSpec(ref comm
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfig"},
+			"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfig"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetClearDeviationStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetClearDeviationStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1922,7 +1922,7 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationStatus(ref co
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfigResult"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfigResult"),
 									},
 								},
 							},
@@ -1932,11 +1932,11 @@ func schema_config_server_apis_config_v1alpha1_TargetClearDeviationStatus(ref co
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.TargetClearDeviationConfigResult"},
+			"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfigResult"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetConfigBlame(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetConfigBlame(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -1977,7 +1977,7 @@ func schema_config_server_apis_config_v1alpha1_TargetConfigBlame(ref common.Refe
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2011,7 +2011,7 @@ func schema_config_server_apis_config_v1alpha1_TargetList(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1alpha1.Target"),
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.Target"),
 									},
 								},
 							},
@@ -2022,11 +2022,11 @@ func schema_config_server_apis_config_v1alpha1_TargetList(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1alpha1.Target", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.Target", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetRunningConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetRunningConfig(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2076,7 +2076,7 @@ func schema_config_server_apis_config_v1alpha1_TargetRunningConfig(ref common.Re
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetRunningConfigOptions(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2117,7 +2117,7 @@ func schema_config_server_apis_config_v1alpha1_TargetRunningConfigOptions(ref co
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2177,7 +2177,7 @@ func schema_config_server_apis_config_v1alpha1_TargetSpec(ref common.ReferenceCa
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2200,7 +2200,7 @@ func schema_config_server_apis_config_v1alpha1_TargetStatus(ref common.Reference
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -2209,24 +2209,24 @@ func schema_config_server_apis_config_v1alpha1_TargetStatus(ref common.Reference
 					"discoveryInfo": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Discovery info defines the information retrieved during discovery",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.DiscoveryInfo"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.DiscoveryInfo"),
 						},
 					},
 					"usedReferences": {
 						SchemaProps: spec.SchemaProps{
 							Description: "UsedReferences track the resource used to reconcile the cr",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatusUsedReferences"),
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.TargetStatusUsedReferences"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/config/v1alpha1.DiscoveryInfo", "github.com/sdcio/config-server/apis/config/v1alpha1.TargetStatusUsedReferences"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/config/v1.DiscoveryInfo", "github.com/sdcio/config-server/apis/config/v1.TargetStatusUsedReferences"},
 	}
 }
 
-func schema_config_server_apis_config_v1alpha1_TargetStatusUsedReferences(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_config_v1_TargetStatusUsedReferences(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2265,7 +2265,7 @@ func schema_config_server_apis_config_v1alpha1_TargetStatusUsedReferences(ref co
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2274,13 +2274,13 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref common.Refer
 					"defaultSchema": {
 						SchemaProps: spec.SchemaProps{
 							Description: "DefaultSchema define the default schema used to connect to a target Indicates that discovery is disable; cannot be used for prefix based discovery rules",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaKey"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.SchemaKey"),
 						},
 					},
 					"discoveryProfile": {
 						SchemaProps: spec.SchemaProps{
 							Description: "DiscoveryProfile define the profiles the discovery controller uses to discover targets",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryProfile"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryProfile"),
 						},
 					},
 					"targetConnectionProfiles": {
@@ -2296,7 +2296,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref common.Refer
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetProfile"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetProfile"),
 									},
 								},
 							},
@@ -2305,7 +2305,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref common.Refer
 					"targetTemplate": {
 						SchemaProps: spec.SchemaProps{
 							Description: "TargetTemplate defines the template the discovery controller uses to create the targets as a result of the discovery",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetTemplate"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.TargetTemplate"),
 						},
 					},
 					"period": {
@@ -2326,11 +2326,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryParameters(ref common.Refer
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryProfile", "github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaKey", "github.com/sdcio/config-server/apis/inv/v1alpha1.TargetProfile", "github.com/sdcio/config-server/apis/inv/v1alpha1.TargetTemplate", metav1.Duration{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryProfile", "github.com/sdcio/config-server/apis/inv/v1.SchemaKey", "github.com/sdcio/config-server/apis/inv/v1.TargetProfile", "github.com/sdcio/config-server/apis/inv/v1.TargetTemplate", metav1.Duration{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryPathDefinition(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryPathDefinition(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2373,7 +2373,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryPathDefinition(ref common.R
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2421,7 +2421,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryProfile(ref common.Referenc
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRule(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRule(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2451,24 +2451,24 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRule(ref common.ReferenceCa
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleSpec", "github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleSpec", "github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleAddress(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRuleAddress(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2496,7 +2496,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleAddress(ref common.Refe
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRuleList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2530,7 +2530,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleList(ref common.Referen
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRule"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryRule"),
 									},
 								},
 							},
@@ -2541,11 +2541,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleList(ref common.Referen
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRule", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryRule", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRulePrefix(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRulePrefix(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2586,7 +2586,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRulePrefix(ref common.Refer
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRuleSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2606,7 +2606,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRulePrefix"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryRulePrefix"),
 									},
 								},
 							},
@@ -2625,7 +2625,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleAddress"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleAddress"),
 									},
 								},
 							},
@@ -2653,13 +2653,13 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 					"defaultSchema": {
 						SchemaProps: spec.SchemaProps{
 							Description: "DefaultSchema define the default schema used to connect to a target Indicates that discovery is disable; cannot be used for prefix based discovery rules",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaKey"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.SchemaKey"),
 						},
 					},
 					"discoveryProfile": {
 						SchemaProps: spec.SchemaProps{
 							Description: "DiscoveryProfile define the profiles the discovery controller uses to discover targets",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryProfile"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryProfile"),
 						},
 					},
 					"targetConnectionProfiles": {
@@ -2675,7 +2675,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetProfile"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetProfile"),
 									},
 								},
 							},
@@ -2684,7 +2684,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 					"targetTemplate": {
 						SchemaProps: spec.SchemaProps{
 							Description: "TargetTemplate defines the template the discovery controller uses to create the targets as a result of the discovery",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetTemplate"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.TargetTemplate"),
 						},
 					},
 					"period": {
@@ -2705,11 +2705,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleSpec(ref common.Referen
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryProfile", "github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRuleAddress", "github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryRulePrefix", "github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaKey", "github.com/sdcio/config-server/apis/inv/v1alpha1.TargetProfile", "github.com/sdcio/config-server/apis/inv/v1alpha1.TargetTemplate", metav1.Duration{}.OpenAPIModelName(), metav1.LabelSelector{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryProfile", "github.com/sdcio/config-server/apis/inv/v1.DiscoveryRuleAddress", "github.com/sdcio/config-server/apis/inv/v1.DiscoveryRulePrefix", "github.com/sdcio/config-server/apis/inv/v1.SchemaKey", "github.com/sdcio/config-server/apis/inv/v1.TargetProfile", "github.com/sdcio/config-server/apis/inv/v1.TargetTemplate", metav1.Duration{}.OpenAPIModelName(), metav1.LabelSelector{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryRuleStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2732,7 +2732,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleStatus(ref common.Refer
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -2748,11 +2748,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryRuleStatus(ref common.Refer
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", metav1.Time{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", metav1.Time{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryVendorProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2782,18 +2782,18 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfile(ref common.Re
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfileSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfileSpec"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryVendorProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2827,7 +2827,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileList(ref commo
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfile"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfile"),
 									},
 								},
 							},
@@ -2838,11 +2838,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileList(ref commo
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryVendorProfile", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryVendorProfile", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_DiscoveryVendorProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2852,7 +2852,7 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileSpec(ref commo
 					"gnmi": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.GnmiDiscoveryVendorProfileParameters"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.GnmiDiscoveryVendorProfileParameters"),
 						},
 					},
 				},
@@ -2860,11 +2860,11 @@ func schema_config_server_apis_inv_v1alpha1_DiscoveryVendorProfileSpec(ref commo
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.GnmiDiscoveryVendorProfileParameters"},
+			"github.com/sdcio/config-server/apis/inv/v1.GnmiDiscoveryVendorProfileParameters"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_GnmiDiscoveryVendorProfileParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_GnmiDiscoveryVendorProfileParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2896,7 +2896,7 @@ func schema_config_server_apis_inv_v1alpha1_GnmiDiscoveryVendorProfileParameters
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryPathDefinition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.DiscoveryPathDefinition"),
 									},
 								},
 							},
@@ -2919,11 +2919,11 @@ func schema_config_server_apis_inv_v1alpha1_GnmiDiscoveryVendorProfileParameters
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.DiscoveryPathDefinition"},
+			"github.com/sdcio/config-server/apis/inv/v1.DiscoveryPathDefinition"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Proxy(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Proxy(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2952,7 +2952,7 @@ func schema_config_server_apis_inv_v1alpha1_Proxy(ref common.ReferenceCallback) 
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Repository(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Repository(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -2976,7 +2976,7 @@ func schema_config_server_apis_inv_v1alpha1_Repository(ref common.ReferenceCallb
 					"proxy": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Proxy defines the HTTP/HTTPS proxy to be used to connect to the repo.",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.Proxy"),
 						},
 					},
 					"kind": {
@@ -3000,11 +3000,11 @@ func schema_config_server_apis_inv_v1alpha1_Repository(ref common.ReferenceCallb
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"},
+			"github.com/sdcio/config-server/apis/inv/v1.Proxy"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Rollout(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Rollout(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3034,24 +3034,24 @@ func schema_config_server_apis_inv_v1alpha1_Rollout(ref common.ReferenceCallback
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.RolloutSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.RolloutStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutSpec", "github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.RolloutSpec", "github.com/sdcio/config-server/apis/inv/v1.RolloutStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_RolloutList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_RolloutList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3085,7 +3085,7 @@ func schema_config_server_apis_inv_v1alpha1_RolloutList(ref common.ReferenceCall
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Rollout"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.Rollout"),
 									},
 								},
 							},
@@ -3096,11 +3096,11 @@ func schema_config_server_apis_inv_v1alpha1_RolloutList(ref common.ReferenceCall
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Rollout", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.Rollout", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_RolloutSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_RolloutSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3125,7 +3125,7 @@ func schema_config_server_apis_inv_v1alpha1_RolloutSpec(ref common.ReferenceCall
 					"proxy": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Proxy defines the HTTP/HTTPS proxy to be used to connect to the repo.",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.Proxy"),
 						},
 					},
 					"kind": {
@@ -3162,11 +3162,11 @@ func schema_config_server_apis_inv_v1alpha1_RolloutSpec(ref common.ReferenceCall
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"},
+			"github.com/sdcio/config-server/apis/inv/v1.Proxy"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_RolloutStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_RolloutStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3189,7 +3189,7 @@ func schema_config_server_apis_inv_v1alpha1_RolloutStatus(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -3208,7 +3208,7 @@ func schema_config_server_apis_inv_v1alpha1_RolloutStatus(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutTargetStatus"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.RolloutTargetStatus"),
 									},
 								},
 							},
@@ -3218,11 +3218,11 @@ func schema_config_server_apis_inv_v1alpha1_RolloutStatus(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/inv/v1alpha1.RolloutTargetStatus"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/inv/v1.RolloutTargetStatus"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_RolloutTargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_RolloutTargetStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3251,7 +3251,7 @@ func schema_config_server_apis_inv_v1alpha1_RolloutTargetStatus(ref common.Refer
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -3262,11 +3262,11 @@ func schema_config_server_apis_inv_v1alpha1_RolloutTargetStatus(ref common.Refer
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Schema(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Schema(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3296,24 +3296,24 @@ func schema_config_server_apis_inv_v1alpha1_Schema(ref common.ReferenceCallback)
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SchemaSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SchemaStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpec", "github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.SchemaSpec", "github.com/sdcio/config-server/apis/inv/v1.SchemaStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaKey(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaKey(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3342,7 +3342,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaKey(ref common.ReferenceCallba
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3376,7 +3376,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaList(ref common.ReferenceCallb
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Schema"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.Schema"),
 									},
 								},
 							},
@@ -3387,11 +3387,11 @@ func schema_config_server_apis_inv_v1alpha1_SchemaList(ref common.ReferenceCallb
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Schema", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.Schema", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaRepositoryStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaRepositoryStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3418,7 +3418,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaRepositoryStatus(ref common.Re
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3453,7 +3453,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpec(ref common.ReferenceCallb
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecRepository"),
+										Ref: ref("github.com/sdcio/config-server/apis/inv/v1.SchemaSpecRepository"),
 									},
 								},
 							},
@@ -3464,11 +3464,11 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpec(ref common.ReferenceCallb
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecRepository"},
+			"github.com/sdcio/config-server/apis/inv/v1.SchemaSpecRepository"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaSpecRepository(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3492,7 +3492,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref common.Refe
 					"proxy": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Proxy defines the HTTP/HTTPS proxy to be used to connect to the repo.",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.Proxy"),
 						},
 					},
 					"kind": {
@@ -3524,7 +3524,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref common.Refe
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SrcDstPath"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SrcDstPath"),
 									},
 								},
 							},
@@ -3534,7 +3534,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref common.Refe
 						SchemaProps: spec.SchemaProps{
 							Description: "Schema provides the details of which files must be used for the models and which files/directories cana be excludes",
 							Default:     map[string]interface{}{},
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecSchema"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.SchemaSpecSchema"),
 						},
 					},
 				},
@@ -3542,11 +3542,11 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpecRepository(ref common.Refe
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy", "github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaSpecSchema", "github.com/sdcio/config-server/apis/inv/v1alpha1.SrcDstPath"},
+			"github.com/sdcio/config-server/apis/inv/v1.Proxy", "github.com/sdcio/config-server/apis/inv/v1.SchemaSpecSchema", "github.com/sdcio/config-server/apis/inv/v1.SrcDstPath"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaSpecSchema(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaSpecSchema(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3618,7 +3618,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaSpecSchema(ref common.Referenc
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SchemaStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SchemaStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3641,7 +3641,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaStatus(ref common.ReferenceCal
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -3660,7 +3660,7 @@ func schema_config_server_apis_inv_v1alpha1_SchemaStatus(ref common.ReferenceCal
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaRepositoryStatus"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SchemaRepositoryStatus"),
 									},
 								},
 							},
@@ -3670,11 +3670,11 @@ func schema_config_server_apis_inv_v1alpha1_SchemaStatus(ref common.ReferenceCal
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition", "github.com/sdcio/config-server/apis/inv/v1alpha1.SchemaRepositoryStatus"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/inv/v1.SchemaRepositoryStatus"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SrcDstPath(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SrcDstPath(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3704,7 +3704,7 @@ func schema_config_server_apis_inv_v1alpha1_SrcDstPath(ref common.ReferenceCallb
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Subscription(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Subscription(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3734,24 +3734,24 @@ func schema_config_server_apis_inv_v1alpha1_Subscription(ref common.ReferenceCal
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SubscriptionSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SubscriptionStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionSpec", "github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.SubscriptionSpec", "github.com/sdcio/config-server/apis/inv/v1.SubscriptionStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SubscriptionList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SubscriptionList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3785,7 +3785,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionList(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Subscription"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.Subscription"),
 									},
 								},
 							},
@@ -3796,11 +3796,11 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionList(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Subscription", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.Subscription", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SubscriptionParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SubscriptionParameters(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3885,7 +3885,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionParameters(ref common.Re
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SubscriptionSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SubscriptionSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3896,7 +3896,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionSpec(ref common.Referenc
 						SchemaProps: spec.SchemaProps{
 							Description: "Targets defines the targets on which this Subscription applies",
 							Default:     map[string]interface{}{},
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionTarget"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.SubscriptionTarget"),
 						},
 					},
 					"protocol": {
@@ -3932,7 +3932,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionSpec(ref common.Referenc
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionParameters"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.SubscriptionParameters"),
 									},
 								},
 							},
@@ -3943,11 +3943,11 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionSpec(ref common.Referenc
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionParameters", "github.com/sdcio/config-server/apis/inv/v1alpha1.SubscriptionTarget"},
+			"github.com/sdcio/config-server/apis/inv/v1.SubscriptionParameters", "github.com/sdcio/config-server/apis/inv/v1.SubscriptionTarget"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SubscriptionStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SubscriptionStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -3969,7 +3969,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionStatus(ref common.Refere
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -3999,11 +3999,11 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionStatus(ref common.Refere
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_SubscriptionTarget(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_SubscriptionTarget(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4023,7 +4023,7 @@ func schema_config_server_apis_inv_v1alpha1_SubscriptionTarget(ref common.Refere
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetConnectionProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4053,18 +4053,18 @@ func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfile(ref common.R
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfileSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfileSpec"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetConnectionProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4098,7 +4098,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileList(ref comm
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfile"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfile"),
 									},
 								},
 							},
@@ -4109,11 +4109,11 @@ func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileList(ref comm
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetConnectionProfile", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.TargetConnectionProfile", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetConnectionProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4209,7 +4209,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetConnectionProfileSpec(ref comm
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4252,7 +4252,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetProfile(ref common.ReferenceCa
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetSyncProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetSyncProfile(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4282,18 +4282,18 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfile(ref common.Referen
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSpec"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetSyncProfileList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4327,7 +4327,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileList(ref common.Ref
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfile"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfile"),
 									},
 								},
 							},
@@ -4338,11 +4338,11 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileList(ref common.Ref
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfile", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfile", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetSyncProfileSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4379,7 +4379,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSpec(ref common.Ref
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSync"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSync"),
 									},
 								},
 							},
@@ -4390,11 +4390,11 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSpec(ref common.Ref
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.TargetSyncProfileSync"},
+			"github.com/sdcio/config-server/apis/inv/v1.TargetSyncProfileSync"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSync(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetSyncProfileSync(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4469,7 +4469,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetSyncProfileSync(ref common.Ref
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_TargetTemplate(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_TargetTemplate(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4521,7 +4521,7 @@ func schema_config_server_apis_inv_v1alpha1_TargetTemplate(ref common.ReferenceC
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_Workspace(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_Workspace(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4551,24 +4551,24 @@ func schema_config_server_apis_inv_v1alpha1_Workspace(ref common.ReferenceCallba
 					"spec": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceSpec"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.WorkspaceSpec"),
 						},
 					},
 					"status": {
 						SchemaProps: spec.SchemaProps{
 							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceStatus"),
+							Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.WorkspaceStatus"),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceSpec", "github.com/sdcio/config-server/apis/inv/v1alpha1.WorkspaceStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.WorkspaceSpec", "github.com/sdcio/config-server/apis/inv/v1.WorkspaceStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_WorkspaceList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_WorkspaceList(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4602,7 +4602,7 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceList(ref common.ReferenceCa
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Workspace"),
+										Ref:     ref("github.com/sdcio/config-server/apis/inv/v1.Workspace"),
 									},
 								},
 							},
@@ -4613,11 +4613,11 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceList(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Workspace", metav1.ListMeta{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/inv/v1.Workspace", metav1.ListMeta{}.OpenAPIModelName()},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_WorkspaceSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_WorkspaceSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4642,7 +4642,7 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceSpec(ref common.ReferenceCa
 					"proxy": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Proxy defines the HTTP/HTTPS proxy to be used to connect to the repo.",
-							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"),
+							Ref:         ref("github.com/sdcio/config-server/apis/inv/v1.Proxy"),
 						},
 					},
 					"kind": {
@@ -4666,11 +4666,11 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceSpec(ref common.ReferenceCa
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/inv/v1alpha1.Proxy"},
+			"github.com/sdcio/config-server/apis/inv/v1.Proxy"},
 	}
 }
 
-func schema_config_server_apis_inv_v1alpha1_WorkspaceStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+func schema_config_server_apis_inv_v1_WorkspaceStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
@@ -4693,7 +4693,7 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceStatus(ref common.Reference
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
 										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"),
+										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
 									},
 								},
 							},
@@ -4717,7 +4717,7 @@ func schema_config_server_apis_inv_v1alpha1_WorkspaceStatus(ref common.Reference
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1alpha1.Condition"},
+			"github.com/sdcio/config-server/apis/condition/v1.Condition"},
 	}
 }
 

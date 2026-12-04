@@ -31,7 +31,7 @@ import (
 	logf "github.com/henderiw/logger/log"
 	sdcconfig "github.com/sdcio/config-server/apis/config"
 	"github.com/sdcio/config-server/apis/config/handlers"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/internal/verbosity"
 	"github.com/sdcio/config-server/pkg/openapi"
 	_ "github.com/sdcio/config-server/pkg/reconcilers/all"
@@ -82,8 +82,8 @@ func main() {
 	// add the core object to the scheme
 	for _, api := range (runtime.SchemeBuilder{
 		clientgoscheme.AddToScheme,
-		configv1alpha1.AddToScheme,
-		//invv1alpha1.AddToScheme,
+		configv1.AddToScheme,
+		//invv1.AddToScheme,
 	}) {
 		if err := api(runScheme); err != nil {
 			log.Error("cannot add scheme", "err", err)
@@ -161,17 +161,17 @@ func main() {
 	go func() {
 		if err := builder.APIServer.
 			WithServerName("config-server").
-			WithOpenAPIDefinitions("Config", "v1alpha1", openapi.GetOpenAPIDefinitions).
+			WithOpenAPIDefinitions("Config", "v1", openapi.GetOpenAPIDefinitions).
 			WithResourceAndHandler(&sdcconfig.Target{}, targetStorageProvider).
-			WithResourceAndHandler(&configv1alpha1.Target{}, targetStorageProvider).
+			WithResourceAndHandler(&configv1.Target{}, targetStorageProvider).
 			WithResourceAndHandler(&sdcconfig.Config{}, configStorageProvider).
-			WithResourceAndHandler(&configv1alpha1.Config{}, configStorageProvider).
+			WithResourceAndHandler(&configv1.Config{}, configStorageProvider).
 			WithResourceAndHandler(&sdcconfig.SensitiveConfig{}, sensitiveconfigStorageProvider).
-			WithResourceAndHandler(&configv1alpha1.SensitiveConfig{}, sensitiveconfigStorageProvider).
+			WithResourceAndHandler(&configv1.SensitiveConfig{}, sensitiveconfigStorageProvider).
 			WithResourceAndHandler(&sdcconfig.ConfigSet{}, configSetStorageProvider).
-			WithResourceAndHandler(&configv1alpha1.ConfigSet{}, configSetStorageProvider).
+			WithResourceAndHandler(&configv1.ConfigSet{}, configSetStorageProvider).
 			WithResourceAndHandler(&sdcconfig.Deviation{}, deviationStorageProvider).
-			WithResourceAndHandler(&configv1alpha1.Deviation{}, deviationStorageProvider).
+			WithResourceAndHandler(&configv1.Deviation{}, deviationStorageProvider).
 			WithoutEtcd().
 			Execute(ctx); err != nil {
 			log.Info("cannot start config-server")

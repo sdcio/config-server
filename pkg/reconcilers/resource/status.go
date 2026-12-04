@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -70,22 +70,22 @@ func NewStatusWriter(c client.Client, fieldManager string, opts ...StatusWriterO
 // FieldManager is the name the writer applies with.
 func (w *StatusWriter) FieldManager() string { return w.fieldManager }
 
-// ConditionedObject is an object with condv1alpha1 conditions.
+// ConditionedObject is an object with condv1 conditions.
 type ConditionedObject interface {
 	client.Object
-	GetCondition(t condv1alpha1.ConditionType) condv1alpha1.Condition
+	GetCondition(t condv1.ConditionType) condv1.Condition
 }
 
 // StatusApplyFn builds the apply configuration with the owned status fields.
 // conditions are the owned conditions, lastTransitionTime resolved.
 // resourceVersion is "" for an unconditional apply; otherwise the apply
 // configuration must carry it (WithResourceVersion).
-type StatusApplyFn func(conditions []condv1alpha1.Condition, resourceVersion string) runtime.ApplyConfiguration
+type StatusApplyFn func(conditions []condv1.Condition, resourceVersion string) runtime.ApplyConfiguration
 
 // StatusUpdate is the desired state of the fields a manager owns.
 type StatusUpdate struct {
 	// Conditions owned by this manager, as desired.
-	Conditions []condv1alpha1.Condition
+	Conditions []condv1.Condition
 	// Conditional is set when the update is derived from obj itself (the
 	// cache) rather than from fresh input. The apply carries obj's
 	// resourceVersion; a 409 means obj changed since it was read, that
@@ -112,11 +112,11 @@ type StatusUpdate struct {
 func (w *StatusWriter) Write(ctx context.Context, obj ConditionedObject, u StatusUpdate) error {
 	log := log.FromContext(ctx)
 
-	conds := make([]condv1alpha1.Condition, 0, len(u.Conditions))
-	var transitions []condv1alpha1.Condition
+	conds := make([]condv1.Condition, 0, len(u.Conditions))
+	var transitions []condv1.Condition
 	for _, c := range u.Conditions {
 		// GetCondition returns {Type, False} without a reason when absent
-		old := obj.GetCondition(condv1alpha1.ConditionType(c.Type))
+		old := obj.GetCondition(condv1.ConditionType(c.Type))
 		if old.Status == c.Status && !old.LastTransitionTime.IsZero() {
 			c.LastTransitionTime = old.LastTransitionTime
 		}

@@ -25,7 +25,7 @@ import (
 
 	"github.com/henderiw/logger/log"
 	"github.com/otiai10/copy"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/git/auth"
 	"github.com/sdcio/config-server/pkg/utils"
 )
@@ -37,7 +37,7 @@ type Loader struct {
 
 	//schemas contains the Schema Reference indexed by Provider.Version key
 	sm      sync.RWMutex
-	schemas map[string]*invv1alpha1.Schema
+	schemas map[string]*invv1.Schema
 	// repo manager allocates semaphores to ensure no concurrent downloads from the same schema
 	repoMgr *RepoMgr
 }
@@ -50,7 +50,7 @@ type Downloadable interface {
 type providerDownloader struct {
 	destDir            string
 	namespace          string
-	schemaRepo         *invv1alpha1.SchemaSpecRepository
+	schemaRepo         *invv1.SchemaSpecRepository
 	credentialResolver auth.CredentialResolver
 }
 
@@ -74,7 +74,7 @@ func NewLoader(tmpDir string, schemaDir string, credentialResolver auth.Credenti
 	return &Loader{
 		tmpDir:             tmpDir,
 		schemaDir:          schemaDir,
-		schemas:            map[string]*invv1alpha1.Schema{},
+		schemas:            map[string]*invv1.Schema{},
 		credentialResolver: credentialResolver,
 		repoMgr:            NewRepoMgr(),
 	}, nil
@@ -82,7 +82,7 @@ func NewLoader(tmpDir string, schemaDir string, credentialResolver auth.Credenti
 
 // AddRef overwrites the provider schema version
 // The schemaRef is immutable
-func (r *Loader) AddRef(ctx context.Context, schema *invv1alpha1.Schema) {
+func (r *Loader) AddRef(ctx context.Context, schema *invv1.Schema) {
 	r.sm.Lock()
 	defer r.sm.Unlock()
 	r.schemas[schema.Spec.GetKey()] = schema
@@ -112,7 +112,7 @@ func (r *Loader) del(key string) {
 
 // GetRef return an error if the ref does not exist
 // If the ref exists the ref is retrieved with an indication if the base provider schema version dir exists
-func (r *Loader) GetRef(ctx context.Context, key string) (*invv1alpha1.Schema, bool, error) {
+func (r *Loader) GetRef(ctx context.Context, key string) (*invv1.Schema, bool, error) {
 	schema, exists := r.get(key)
 	if !exists {
 		return nil, false, fmt.Errorf("no repository reference registered for key %q", key)
@@ -122,20 +122,20 @@ func (r *Loader) GetRef(ctx context.Context, key string) (*invv1alpha1.Schema, b
 	return schema, utils.DirExists(baseRefPath), nil
 }
 
-func (r *Loader) get(key string) (*invv1alpha1.Schema, bool) {
+func (r *Loader) get(key string) (*invv1.Schema, bool) {
 	r.sm.RLock()
 	defer r.sm.RUnlock()
 	schema, exists := r.schemas[key]
 	return schema, exists
 }
 
-func (r *Loader) Load(ctx context.Context, key string) ([]invv1alpha1.SchemaRepositoryStatus, error) {
+func (r *Loader) Load(ctx context.Context, key string) ([]invv1.SchemaRepositoryStatus, error) {
 	schema, _, err := r.GetRef(ctx, key)
 	if err != nil {
 		return nil, err
 	}
 
-	repoStatuses := make([]invv1alpha1.SchemaRepositoryStatus, 0, len(schema.Spec.Repositories))
+	repoStatuses := make([]invv1.SchemaRepositoryStatus, 0, len(schema.Spec.Repositories))
 	errs := make([]error, 0)
 
 	for _, schemaRepo := range schema.Spec.Repositories {
@@ -144,7 +144,7 @@ func (r *Loader) Load(ctx context.Context, key string) ([]invv1alpha1.SchemaRepo
 		if err != nil {
 			errs = append(errs, err)
 		}
-		repoStatuses = append(repoStatuses, invv1alpha1.SchemaRepositoryStatus{RepoURL: schemaRepo.RepoURL, Reference: reference})
+		repoStatuses = append(repoStatuses, invv1.SchemaRepositoryStatus{RepoURL: schemaRepo.RepoURL, Reference: reference})
 	}
 
 	err = errors.Join(errs...)
@@ -154,7 +154,7 @@ func (r *Loader) Load(ctx context.Context, key string) ([]invv1alpha1.SchemaRepo
 	return repoStatuses, nil
 }
 
-func (r *Loader) download(ctx context.Context, schema *invv1alpha1.Schema, schemaRepo *invv1alpha1.SchemaSpecRepository) (string, error) {
+func (r *Loader) download(ctx context.Context, schema *invv1.Schema, schemaRepo *invv1.SchemaSpecRepository) (string, error) {
 	log := log.FromContext(ctx)
 
 	// for now we only use git, but in the future we can extend this to use other downloaders e.g. OCI/...
@@ -180,7 +180,7 @@ func (r *Loader) download(ctx context.Context, schema *invv1alpha1.Schema, schem
 
 	// copy data to correct destination
 	if len(schemaRepo.Dirs) == 0 {
-		schemaRepo.Dirs = []invv1alpha1.SrcDstPath{{Src: ".", Dst: "."}}
+		schemaRepo.Dirs = []invv1.SrcDstPath{{Src: ".", Dst: "."}}
 	}
 	for i, dir := range schemaRepo.Dirs {
 		// build the source path

@@ -32,15 +32,15 @@ import (
 	"github.com/openconfig/gnmic/pkg/api"
 	"github.com/openconfig/gnmic/pkg/api/path"
 	"github.com/openconfig/gnmic/pkg/api/target"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
-func (r *dr) discoverWithGNMI(ctx context.Context, h *hostInfo, connProfile *invv1alpha1.TargetConnectionProfile) error {
+func (r *dr) discoverWithGNMI(ctx context.Context, h *hostInfo, connProfile *invv1.TargetConnectionProfile) error {
 	log := log.FromContext(ctx)
 	secret := &corev1.Secret{}
 	err := r.client.Get(ctx, types.NamespacedName{
@@ -84,7 +84,7 @@ func (r *dr) discoverWithGNMI(ctx context.Context, h *hostInfo, connProfile *inv
 	return r.createTarget(ctx, discoverer.GetProvider(), h.Address, di)
 }
 
-func createGNMITarget(_ context.Context, address string, secret *corev1.Secret, connProfile *invv1alpha1.TargetConnectionProfile) (*target.Target, error) {
+func createGNMITarget(_ context.Context, address string, secret *corev1.Secret, connProfile *invv1.TargetConnectionProfile) (*target.Target, error) {
 	tOpts := []api.TargetOption{
 		//api.Name(req.NamespacedName.String()),
 		api.Address(address),
@@ -127,14 +127,14 @@ func (r *dr) getDiscovererGNMI(capRsp *gnmi.CapabilityResponse) (*Discoverer, er
 
 type Discoverer struct {
 	Provider            string
-	DiscoveryParameters invv1alpha1.GnmiDiscoveryVendorProfileParameters
+	DiscoveryParameters invv1.GnmiDiscoveryVendorProfileParameters
 }
 
 func (r *Discoverer) GetProvider() string {
 	return r.Provider
 }
 
-func (r *Discoverer) Discover(ctx context.Context, t *target.Target) (*configv1alpha1.DiscoveryInfo, error) {
+func (r *Discoverer) Discover(ctx context.Context, t *target.Target) (*configv1.DiscoveryInfo, error) {
 	var req *gnmi.GetRequest
 	var err error
 	switch r.DiscoveryParameters.GetEncoding() {
@@ -181,8 +181,8 @@ func (r *Discoverer) Discover(ctx context.Context, t *target.Target) (*configv1a
 	return r.parseDiscoveryInformation(ctx, pathMap, capRsp, getRsp)
 }
 
-func getPathMap(req *gnmi.GetRequest, discoveryPaths []invv1alpha1.DiscoveryPathDefinition) (map[string]invv1alpha1.DiscoveryPathDefinition, error) {
-	pathMap := make(map[string]invv1alpha1.DiscoveryPathDefinition)
+func getPathMap(req *gnmi.GetRequest, discoveryPaths []invv1.DiscoveryPathDefinition) (map[string]invv1.DiscoveryPathDefinition, error) {
+	pathMap := make(map[string]invv1.DiscoveryPathDefinition)
 	for _, param := range discoveryPaths {
 		parsedPath, err := path.ParsePath(param.Path)
 		if err != nil {
@@ -198,14 +198,14 @@ func getPathMap(req *gnmi.GetRequest, discoveryPaths []invv1alpha1.DiscoveryPath
 
 func (r *Discoverer) parseDiscoveryInformation(
 	ctx context.Context,
-	pathMap map[string]invv1alpha1.DiscoveryPathDefinition,
+	pathMap map[string]invv1.DiscoveryPathDefinition,
 	capRsp *gnmi.CapabilityResponse,
 	getRsp *gnmi.GetResponse,
-) (*configv1alpha1.DiscoveryInfo, error) {
+) (*configv1.DiscoveryInfo, error) {
 	log := log.FromContext(ctx).With("provider", r.Provider)
 
-	di := &configv1alpha1.DiscoveryInfo{
-		Protocol:           string(invv1alpha1.Protocol_GNMI),
+	di := &configv1.DiscoveryInfo{
+		Protocol:           string(invv1.Protocol_GNMI),
 		Provider:           r.Provider,
 		SupportedEncodings: make([]string, 0, len(capRsp.GetSupportedEncodings())),
 	}
@@ -272,7 +272,7 @@ func (r *Discoverer) parseDiscoveryInformation(
 
 func applyTransformations(
 	ctx context.Context,
-	param invv1alpha1.DiscoveryPathDefinition,
+	param invv1.DiscoveryPathDefinition,
 	value string) (string, error) {
 	var err error
 

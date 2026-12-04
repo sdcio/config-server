@@ -25,10 +25,10 @@ import (
 	"testing"
 	"time"
 
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	internalconfig "github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
@@ -49,15 +49,15 @@ import (
 // These tests exercise the status a failed transaction builds
 // (failedResult -> applyTo -> ReadyFromApplied) and the internal
 // Config.IsRecoverable(ctx) the transaction classification relies on.
-func newConfigWithPriorSuccess(name string) *configv1alpha1.Config {
-	cfg := &configv1alpha1.Config{
+func newConfigWithPriorSuccess(name string) *configv1.Config {
+	cfg := &configv1.Config{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       name,
 			Namespace:  "default",
 			Generation: 10,
 		},
 	}
-	cfg.SetConditions(configv1alpha1.ConfigReady(10, ""))
+	cfg.SetConditions(configv1.ConfigReady(10, ""))
 	cfg.SetConditions(cfg.ReadyFromApplied())
 	return cfg
 }
@@ -69,15 +69,15 @@ func TestFailedResult_NonRecoverable(t *testing.T) {
 	failedResult(ctx, toInternalConfig(t, cfg), "apply failed: malformed intent", nil, false).applyTo(cfg)
 	cfg.SetConditions(cfg.ReadyFromApplied())
 
-	applied := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	applied := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.Equal(t, metav1.ConditionFalse, applied.Status)
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable), applied.Reason)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), applied.Reason)
 	assert.Equal(t, int64(10), applied.ObservedGeneration)
 	assert.Equal(t, ptr.To[int64](0), cfg.Status.DeviationGeneration)
 
-	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := cfg.GetCondition(condv1.ConditionTypeReady)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready must not stay True after the failure")
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable), ready.Reason)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), ready.Reason)
 	assert.Equal(t, "apply failed: malformed intent", ready.Message)
 
 	internalCfg := toInternalConfig(t, cfg)
@@ -95,9 +95,9 @@ func TestFailedResult_Recoverable(t *testing.T) {
 	failedResult(ctx, toInternalConfig(t, cfg), "apply failed: transient EOF", nil, true).applyTo(cfg)
 	cfg.SetConditions(cfg.ReadyFromApplied())
 
-	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := cfg.GetCondition(condv1.ConditionTypeReady)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status)
-	assert.Equal(t, string(condv1alpha1.ConditionReasonFailed), ready.Reason)
+	assert.Equal(t, string(condv1.ConditionReasonFailed), ready.Reason)
 	assert.Nil(t, cfg.Status.DeviationGeneration)
 
 	internalCfg := toInternalConfig(t, cfg)
@@ -109,22 +109,22 @@ func TestFailedResult_Recoverable(t *testing.T) {
 // unrecoverable config stays out of the next transaction.
 func TestTargetNotReady_KeepsUnrecoverable(t *testing.T) {
 	cfg := newConfigWithPriorSuccess("cfg-target-down")
-	cfg.SetConditions(configv1alpha1.ConfigFailedUnrecoverable(cfg.GetGeneration(), "malformed intent"))
-	cfg.SetConditions(configv1alpha1.ConfigNotReady(cfg.GetGeneration(), configv1alpha1.ConfigReasonTargetNotReady, "Recovering: recovering configs"))
+	cfg.SetConditions(configv1.ConfigFailedUnrecoverable(cfg.GetGeneration(), "malformed intent"))
+	cfg.SetConditions(configv1.ConfigNotReady(cfg.GetGeneration(), configv1.ConfigReasonTargetNotReady, "Recovering: recovering configs"))
 
-	assert.Equal(t, string(configv1alpha1.ConfigReasonTargetNotReady),
-		cfg.GetCondition(condv1alpha1.ConditionTypeReady).Reason)
+	assert.Equal(t, string(configv1.ConfigReasonTargetNotReady),
+		cfg.GetCondition(condv1.ConditionTypeReady).Reason)
 	assert.False(t, toInternalConfig(t, cfg).IsRecoverable(context.Background()))
 }
 
-// toInternalConfig converts a versioned configv1alpha1.Config to the internal
+// toInternalConfig converts a versioned configv1.Config to the internal
 // config.Config type, mirroring the conversion the apiserver performs before
 // getConfigsToTransact operates on it, so tests exercise the exact
 // Config.IsRecoverable(ctx) implementation the transactor relies on.
-func toInternalConfig(t *testing.T, in *configv1alpha1.Config) *internalconfig.Config {
+func toInternalConfig(t *testing.T, in *configv1.Config) *internalconfig.Config {
 	t.Helper()
 	out := &internalconfig.Config{}
-	require.NoError(t, configv1alpha1.Convert_v1alpha1_Config_To_config_Config(in, out, nil))
+	require.NoError(t, configv1.Convert_v1_Config_To_config_Config(in, out, nil))
 	return out
 }
 
@@ -164,8 +164,8 @@ func (f *fakeDataServer) TransactionConfirm(context.Context, *sdcpb.TransactionC
 	return &sdcpb.TransactionConfirmResponse{}, nil
 }
 
-func newTargetConfig(name string, priority int32) *configv1alpha1.Config {
-	return &configv1alpha1.Config{
+func newTargetConfig(name string, priority int32) *configv1.Config {
+	return &configv1.Config{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       name,
 			Namespace:  "default",
@@ -174,9 +174,9 @@ func newTargetConfig(name string, priority int32) *configv1alpha1.Config {
 				internalconfig.TargetNameKey: "dev1",
 			},
 		},
-		Spec: configv1alpha1.ConfigSpec{
+		Spec: configv1.ConfigSpec{
 			Priority: priority,
-			Config: []configv1alpha1.ConfigBlob{{
+			Config: []configv1.ConfigBlob{{
 				Path:  "/interface[name=ethernet-1/1]",
 				Value: runtime.RawExtension{Raw: []byte(`{"admin-state":"enable"}`)},
 			}},
@@ -184,9 +184,9 @@ func newTargetConfig(name string, priority int32) *configv1alpha1.Config {
 	}
 }
 
-func getTargetConfig(t *testing.T, c client.Client, name string) *configv1alpha1.Config {
+func getTargetConfig(t *testing.T, c client.Client, name string) *configv1.Config {
 	t.Helper()
-	cfg := &configv1alpha1.Config{}
+	cfg := &configv1.Config{}
 	require.NoError(t, c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: name}, cfg))
 	return cfg
 }
@@ -194,7 +194,7 @@ func getTargetConfig(t *testing.T, c client.Client, name string) *configv1alpha1
 func assertConfigApplied(t *testing.T, c client.Client, name string) {
 	t.Helper()
 	cfg := getTargetConfig(t, c, name)
-	assert.True(t, cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady).IsTrue(), "%s: ConfigReady", name)
+	assert.True(t, cfg.GetCondition(configv1.ConditionTypeConfigReady).IsTrue(), "%s: ConfigReady", name)
 	assert.NotNil(t, cfg.Status.AppliedConfig, "%s: appliedConfig", name)
 	assert.Nil(t, cfg.Status.DeviationGeneration, "%s: deviationGeneration", name)
 }
@@ -215,20 +215,20 @@ func assertConfigApplied(t *testing.T, c client.Client, name string) {
 func newFakeConfigClient(t *testing.T, list func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error, objs ...client.Object) client.WithWatch {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	require.NoError(t, configv1alpha1.AddToScheme(scheme))
+	require.NoError(t, configv1.AddToScheme(scheme))
 	status := newStatusApplier()
 	return fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(objs...).
-		WithStatusSubresource(&configv1alpha1.Config{}).
+		WithStatusSubresource(&configv1.Config{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: list,
 			Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-				ac, ok := obj.(*configv1alpha1apply.ConfigApplyConfiguration)
+				ac, ok := obj.(*configv1apply.ConfigApplyConfiguration)
 				if !ok || ac.Spec != nil || ac.Status != nil {
 					return c.Apply(ctx, obj, opts...)
 				}
-				current := &configv1alpha1.Config{}
+				current := &configv1.Config{}
 				if err := c.Get(ctx, types.NamespacedName{Namespace: *ac.Namespace, Name: *ac.Name}, current); err != nil {
 					return err
 				}
@@ -240,7 +240,7 @@ func newFakeConfigClient(t *testing.T, list func(context.Context, client.WithWat
 				return c.Update(ctx, current)
 			},
 			SubResourceApply: func(ctx context.Context, c client.Client, sub string, obj runtime.ApplyConfiguration, opts ...client.SubResourceApplyOption) error {
-				ac, ok := obj.(*configv1alpha1apply.ConfigApplyConfiguration)
+				ac, ok := obj.(*configv1apply.ConfigApplyConfiguration)
 				if !ok || sub != "status" {
 					return c.SubResource(sub).Apply(ctx, obj, opts...)
 				}
@@ -264,14 +264,14 @@ func newStatusApplier() *statusApplier {
 	return &statusApplier{owned: map[types.NamespacedName]map[string]sets.Set[string]{}}
 }
 
-func (a *statusApplier) apply(ctx context.Context, c client.Client, ac *configv1alpha1apply.ConfigApplyConfiguration, manager string) error {
+func (a *statusApplier) apply(ctx context.Context, c client.Client, ac *configv1apply.ConfigApplyConfiguration, manager string) error {
 	key := types.NamespacedName{Namespace: *ac.Namespace, Name: *ac.Name}
-	current := &configv1alpha1.Config{}
+	current := &configv1.Config{}
 	if err := c.Get(ctx, key, current); err != nil {
 		return err
 	}
 	if ac.ResourceVersion != nil && *ac.ResourceVersion != current.ResourceVersion {
-		return apierrors.NewConflict(configv1alpha1.Resource("configs"), key.Name,
+		return apierrors.NewConflict(configv1.Resource("configs"), key.Name,
 			errors.New("the object has been modified"))
 	}
 
@@ -333,7 +333,7 @@ func (a *statusApplier) apply(ctx context.Context, c client.Client, ac *configv1
 	if string(data) == string(before) {
 		return nil
 	}
-	current.Status = configv1alpha1.ConfigStatus{}
+	current.Status = configv1.ConfigStatus{}
 	if err := json.Unmarshal(data, &current.Status); err != nil {
 		return err
 	}
@@ -360,7 +360,7 @@ func condType(c any) string {
 
 // transact lists the Configs of the target, as the reconciler does, and
 // transacts them.
-func transact(t *testing.T, tr *Transactor, c client.Client, target *configv1alpha1.Target, dsctx *DatastoreHandle) (bool, error) {
+func transact(t *testing.T, tr *Transactor, c client.Client, target *configv1.Target, dsctx *DatastoreHandle) (bool, error) {
 	t.Helper()
 	cfgs, err := ListTargetConfigs(context.Background(), c, target)
 	require.NoError(t, err)
@@ -371,7 +371,7 @@ func newTestDatastore(ds *fakeDataServer) *DatastoreHandle {
 	return &DatastoreHandle{
 		DatastoreName: "default.dev1",
 		Client:        ds,
-		Schema:        &configv1alpha1.ConfigStatusLastKnownGoodSchema{Type: "srl", Vendor: "nokia", Version: "24.10.1"},
+		Schema:        &configv1.ConfigStatusLastKnownGoodSchema{Type: "srl", Vendor: "nokia", Version: "24.10.1"},
 	}
 }
 
@@ -384,10 +384,10 @@ func TestTransact_RetriedUnrecoverableSurvivesStaleCache(t *testing.T) {
 	// once stale is set, every Config List returns the first snapshot taken
 	stale := false
 	staleLists := 0
-	var snapshot *configv1alpha1.ConfigList
+	var snapshot *configv1.ConfigList
 	c := newFakeConfigClient(t,
 		func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			cl, ok := list.(*configv1alpha1.ConfigList)
+			cl, ok := list.(*configv1.ConfigList)
 			if !ok || !stale {
 				return c.List(ctx, list, opts...)
 			}
@@ -404,7 +404,7 @@ func TestTransact_RetriedUnrecoverableSurvivesStaleCache(t *testing.T) {
 		},
 		newTargetConfig("secondary", 20))
 
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	dsctx := newTestDatastore(ds)
 	tr := NewTransactor(c)
@@ -426,8 +426,8 @@ func TestTransact_RetriedUnrecoverableSurvivesStaleCache(t *testing.T) {
 	assertConfigApplied(t, c, "secondary")
 	assertConfigApplied(t, c, "base")
 	// Ready follows the outcome just written, not the stale list
-	assert.True(t, getTargetConfig(t, c, "secondary").GetCondition(condv1alpha1.ConditionTypeReady).IsTrue(), "secondary: Ready")
-	assert.True(t, getTargetConfig(t, c, "base").GetCondition(condv1alpha1.ConditionTypeReady).IsTrue(), "base: Ready")
+	assert.True(t, getTargetConfig(t, c, "secondary").GetCondition(condv1.ConditionTypeReady).IsTrue(), "secondary: Ready")
+	assert.True(t, getTargetConfig(t, c, "base").GetCondition(condv1.ConditionTypeReady).IsTrue(), "base: Ready")
 }
 
 // The finalizer is on the Config before the dataserver has its intent, and
@@ -440,7 +440,7 @@ func TestTransact_FinalizerBeforeTransaction(t *testing.T) {
 	cfg.Finalizers = []string{other}
 	c := newFakeConfigClient(t, nil, cfg)
 
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	ds.onSet = func() {
 		assert.Contains(t, getTargetConfig(t, c, "base").Finalizers, finalizer, "finalizer before the intent")
@@ -452,8 +452,8 @@ func TestTransact_FinalizerBeforeTransaction(t *testing.T) {
 	require.Len(t, ds.calls, 1)
 	assert.ElementsMatch(t, []string{other, finalizer}, getTargetConfig(t, c, "base").Finalizers)
 	assertConfigApplied(t, c, "base")
-	deviationKey := types.NamespacedName{Namespace: "default", Name: configv1alpha1.DeviationName(configv1alpha1.DeviationType_CONFIG, "base")}
-	require.NoError(t, c.Get(ctx, deviationKey, &configv1alpha1.Deviation{}))
+	deviationKey := types.NamespacedName{Namespace: "default", Name: configv1.DeviationName(configv1.DeviationType_CONFIG, "base")}
+	require.NoError(t, c.Get(ctx, deviationKey, &configv1.Deviation{}))
 
 	ds.onSet = nil
 	require.NoError(t, c.Delete(ctx, getTargetConfig(t, c, "base")))
@@ -461,7 +461,7 @@ func TestTransact_FinalizerBeforeTransaction(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ds.calls, 2)
 	assert.Equal(t, []string{other}, getTargetConfig(t, c, "base").Finalizers)
-	assert.True(t, apierrors.IsNotFound(c.Get(ctx, deviationKey, &configv1alpha1.Deviation{})), "deviation deleted")
+	assert.True(t, apierrors.IsNotFound(c.Get(ctx, deviationKey, &configv1.Deviation{})), "deviation deleted")
 }
 
 // A failed transaction writes ConfigReady only: appliedConfig, which recovery
@@ -471,10 +471,10 @@ func TestTransact_FailureKeepsAppliedConfig(t *testing.T) {
 	// once stale is set, every Config List returns the first snapshot taken:
 	// the Config before its first success
 	stale := false
-	var snapshot *configv1alpha1.ConfigList
+	var snapshot *configv1.ConfigList
 	c := newFakeConfigClient(t,
 		func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			cl, ok := list.(*configv1alpha1.ConfigList)
+			cl, ok := list.(*configv1.ConfigList)
 			if ok && stale {
 				snapshot.DeepCopyInto(cl)
 				return nil
@@ -489,7 +489,7 @@ func TestTransact_FailureKeepsAppliedConfig(t *testing.T) {
 		},
 		newTargetConfig("base", 10))
 
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	dsctx := newTestDatastore(ds)
 	tr := NewTransactor(c)
@@ -505,8 +505,8 @@ func TestTransact_FailureKeepsAppliedConfig(t *testing.T) {
 	require.Len(t, ds.calls, 2)
 
 	cfg := getTargetConfig(t, c, "base")
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable),
-		cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady).Reason)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable),
+		cfg.GetCondition(configv1.ConditionTypeConfigReady).Reason)
 	assert.Equal(t, ptr.To[int64](0), cfg.Status.DeviationGeneration)
 	assert.NotNil(t, cfg.Status.AppliedConfig, "appliedConfig survives the failure")
 	assert.Equal(t, dsctx.Schema, cfg.Status.LastKnownGoodSchema, "lastKnownGoodSchema survives the failure")
@@ -515,7 +515,7 @@ func TestTransact_FailureKeepsAppliedConfig(t *testing.T) {
 
 // newDeletingConfig returns a Config that holds the transactor finalizer, so
 // deleting it only sets the deletion timestamp.
-func newDeletingConfig(name string) *configv1alpha1.Config {
+func newDeletingConfig(name string) *configv1.Config {
 	cfg := newTargetConfig(name, 10)
 	cfg.Finalizers = []string{finalizer}
 	return cfg
@@ -528,7 +528,7 @@ func deleteConfig(t *testing.T, c client.Client, name string) {
 
 func assertConfigGone(t *testing.T, c client.Client, name string) {
 	t.Helper()
-	err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: name}, &configv1alpha1.Config{})
+	err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: name}, &configv1.Config{})
 	assert.True(t, apierrors.IsNotFound(err), "%s: released, got %v", name, err)
 }
 
@@ -537,7 +537,7 @@ func assertConfigGone(t *testing.T, c client.Client, name string) {
 func TestReleaseDeletingConfigs(t *testing.T) {
 	ctx := context.Background()
 	c := newFakeConfigClient(t, nil, newDeletingConfig("gone"), newDeletingConfig("kept"))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	tr := NewTransactor(c)
 
 	deleteConfig(t, c, "gone")
@@ -553,9 +553,9 @@ func TestReleaseDeletingConfigs(t *testing.T) {
 // still deleted.
 func TestTransact_DeletesUnrecoverable(t *testing.T) {
 	cfg := newDeletingConfig("bad")
-	cfg.SetConditions(configv1alpha1.ConfigFailedUnrecoverable(cfg.GetGeneration(), "malformed intent"))
+	cfg.SetConditions(configv1.ConfigFailedUnrecoverable(cfg.GetGeneration(), "malformed intent"))
 	c := newFakeConfigClient(t, nil, cfg)
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	tr := NewTransactor(c)
 
@@ -572,9 +572,9 @@ func TestTransact_DeletesUnrecoverable(t *testing.T) {
 // once the transaction succeeds.
 func TestTransact_OrphanDeletedInTransaction(t *testing.T) {
 	orphan := newDeletingConfig("orphan")
-	orphan.Spec.Lifecycle = &configv1alpha1.Lifecycle{DeletionPolicy: configv1alpha1.DeletionOrphan}
+	orphan.Spec.Lifecycle = &configv1.Lifecycle{DeletionPolicy: configv1.DeletionOrphan}
 	c := newFakeConfigClient(t, nil, orphan, newTargetConfig("base", 10))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	tr := NewTransactor(c)
 
@@ -591,7 +591,7 @@ func TestTransact_OrphanDeletedInTransaction(t *testing.T) {
 // (sdcio/config-server#548).
 func TestTransact_DeleteFailureReported(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newDeletingConfig("bad"))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{fail: sets.New("default.bad")}
 	tr := NewTransactor(c)
 
@@ -604,12 +604,12 @@ func TestTransact_DeleteFailureReported(t *testing.T) {
 	cfg := getTargetConfig(t, c, "bad")
 	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
 
-	configReady := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	configReady := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
 	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
 	assert.Contains(t, configReady.Message, "rejected")
 
-	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := cfg.GetCondition(condv1.ConditionTypeReady)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the failed delete")
 	assert.Equal(t, configReady.Message, ready.Message)
 }
@@ -620,7 +620,7 @@ func TestTransact_DeleteFailureReported(t *testing.T) {
 // why it is not removed (sdcio/config-server#548).
 func TestTransact_DeleteHeldBackReported(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newDeletingConfig("base"), newTargetConfig("dependent", 10))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{fail: sets.New("default.dependent")}
 	tr := NewTransactor(c)
 
@@ -634,20 +634,20 @@ func TestTransact_DeleteHeldBackReported(t *testing.T) {
 	cfg := getTargetConfig(t, c, "base")
 	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
 
-	configReady := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	configReady := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
-	assert.Equal(t, string(condv1alpha1.ConditionReasonFailed), configReady.Reason, "not its own failure: recoverable")
+	assert.Equal(t, string(condv1.ConditionReasonFailed), configReady.Reason, "not its own failure: recoverable")
 	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
 	assert.Contains(t, configReady.Message, "default.dependent")
 	assert.Contains(t, configReady.Message, "rejected")
 	assert.Nil(t, cfg.Status.DeviationGeneration)
 
-	ready := cfg.GetCondition(condv1alpha1.ConditionTypeReady)
+	ready := cfg.GetCondition(condv1.ConditionTypeReady)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the held back delete")
 	assert.Equal(t, configReady.Message, ready.Message)
 
-	dependent := getTargetConfig(t, c, "dependent").GetCondition(configv1alpha1.ConditionTypeConfigReady)
-	assert.Equal(t, string(condv1alpha1.ConditionReasonUnrecoverable), dependent.Reason, "the dependent keeps its own failure")
+	dependent := getTargetConfig(t, c, "dependent").GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), dependent.Reason, "the dependent keeps its own failure")
 	assert.False(t, strings.HasPrefix(dependent.Message, deletingPrefix))
 }
 
@@ -689,7 +689,7 @@ func setConfigReadyTime(t *testing.T, c client.Client, name string, ts metav1.Ti
 	cfg := getTargetConfig(t, c, name)
 	found := false
 	for i := range cfg.Status.Conditions {
-		if cfg.Status.Conditions[i].Type == string(configv1alpha1.ConditionTypeConfigReady) {
+		if cfg.Status.Conditions[i].Type == string(configv1.ConditionTypeConfigReady) {
 			cfg.Status.Conditions[i].LastTransitionTime = ts
 			found = true
 		}
@@ -715,7 +715,7 @@ func setLastAppliedTime(t *testing.T, c client.Client, name string, ts metav1.Ti
 func TestTransact_LastAppliedTimeOnlyOnNewContent(t *testing.T) {
 	ctx := context.Background()
 	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newTargetConfig("secondary", 20))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	dsctx := newTestDatastore(ds)
 	tr := NewTransactor(c)
@@ -747,7 +747,7 @@ func TestTransact_LastAppliedTimeOnlyOnNewContent(t *testing.T) {
 	base = getTargetConfig(t, c, "base")
 	require.NotNil(t, base.Status.LastAppliedTime)
 	assert.True(t, base.Status.LastAppliedTime.After(old.Time), "base: new content moves lastAppliedTime")
-	baseReady := base.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+	baseReady := base.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.True(t, baseReady.IsTrue())
 	assert.True(t, baseReady.LastTransitionTime.Time.Equal(old.Time), "base: ConfigReady stays True, lastTransitionTime stays")
 	assert.Equal(t, base.GetGeneration(), baseReady.ObservedGeneration)
@@ -766,7 +766,7 @@ func TestTransact_LastAppliedTimeOnlyOnNewContent(t *testing.T) {
 func TestRecoverConfigs_MovesLastAppliedTime(t *testing.T) {
 	ctx := context.Background()
 	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newTargetConfig("secondary", 20))
-	target := &configv1alpha1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{}
 	dsctx := newTestDatastore(ds)
 	recovered := false
@@ -796,7 +796,7 @@ func TestRecoverConfigs_MovesLastAppliedTime(t *testing.T) {
 		cfg := getTargetConfig(t, c, name)
 		require.NotNil(t, cfg.Status.LastAppliedTime, "%s: lastAppliedTime", name)
 		assert.True(t, cfg.Status.LastAppliedTime.After(old.Time), "%s: recovery moves lastAppliedTime", name)
-		ready := cfg.GetCondition(configv1alpha1.ConditionTypeConfigReady)
+		ready := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 		assert.True(t, ready.IsTrue(), "%s: ConfigReady", name)
 		assert.True(t, ready.LastTransitionTime.Time.Equal(old.Time), "%s: ConfigReady stays True, lastTransitionTime stays", name)
 	}

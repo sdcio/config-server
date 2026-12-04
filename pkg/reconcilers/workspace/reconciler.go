@@ -23,9 +23,9 @@ import (
 
 	"github.com/henderiw/logger/log"
 	"github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
-	invv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
+	invv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1"
 	"github.com/sdcio/config-server/pkg/git/auth/secret"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
@@ -73,7 +73,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := invv1alpha1apply.Workspace(name, namespace)
+			ac := invv1apply.Workspace(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -94,8 +94,8 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&invv1alpha1.Workspace{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
-		Owns(&invv1alpha1.Rollout{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&invv1.Workspace{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		Owns(&invv1.Rollout{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&corev1.Secret{}, &eventhandler.SecretForWorkspaceEventHandler{Client: mgr.GetClient(), ControllerName: reconcilerName}).
 		Complete(r)
 }
@@ -113,7 +113,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	workspace := &invv1alpha1.Workspace{}
+	workspace := &invv1.Workspace{}
 	if err := r.client.Get(ctx, req.NamespacedName, workspace); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if !k8serrors.IsNotFound(err) {
@@ -125,21 +125,21 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	workspaceOrig := workspace.DeepCopy()
 
 	if !workspace.GetDeletionTimestamp().IsZero() {
-		rollout := &invv1alpha1.Rollout{}
+		rollout := &invv1.Rollout{}
 		if err := r.client.Get(ctx, workspace.GetNamespacedName(), rollout); err != nil {
 			if !k8serrors.IsNotFound(err) {
-				return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot get rollout"), true, err)
+				return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot get rollout"), true, err)
 			}
 			// remove the finalizer
 			if err := r.finalizer.RemoveFinalizer(ctx, workspace); err != nil {
-				return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot remove finalizer"), true, err)
+				return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot remove finalizer"), true, err)
 			}
 			// done deleting
 			return ctrl.Result{}, nil
 		}
 
 		if err := r.client.Delete(ctx, rollout); err != nil {
-			return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot delete rollout"), true, err)
+			return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot delete rollout"), true, err)
 		}
 		// done deleting
 		return ctrl.Result{}, nil
@@ -147,7 +147,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	if err := r.finalizer.AddFinalizer(ctx, workspace); err != nil {
 		// we always retry when status fails -> optimistic concurrency
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot add finalizer"), true, err)
+		return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot add finalizer"), true, err)
 
 	}
 
@@ -155,14 +155,14 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	switch rolloutCondition.Type {
 	case string(ConditionType_RolloutGetFailed):
 		// should be handled by the previous status
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot get rollout status"), true, fmt.Errorf("%s", rolloutCondition.Message))
+		return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot get rollout status"), true, fmt.Errorf("%s", rolloutCondition.Message))
 	case string(ConditionType_RollingOut):
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Rollout(fmt.Sprintf("rollout is still ongoing, ref %s", workspace.Spec.Ref)), false, nil)
+		return r.handleStatus(ctx, workspaceOrig, condv1.Rollout(fmt.Sprintf("rollout is still ongoing, ref %s", workspace.Spec.Ref)), false, nil)
 	case string(ConditionType_RolloutDone_NoMatchRef), string(ConditionType_RolloutDone_MatchRefNew):
 		// download the reference
 		branch, err := r.workspaceLoader.EnsureCommit(ctx, workspace)
 		if err != nil {
-			return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot get reference commit"), true, err)
+			return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot get reference commit"), true, err)
 		}
 		if branch != "main" {
 			log.Info("rollforward")
@@ -171,21 +171,21 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		}
 		// apply the rollout CR
 		if err := r.applyRollout(ctx, workspace, rollout); err != nil {
-			return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed("cannot apply rollout"), true, err)
+			return r.handleStatus(ctx, workspaceOrig, condv1.Failed("cannot apply rollout"), true, err)
 		}
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Rollout(fmt.Sprintf("new rollout triggered, ref %s", workspace.Spec.Ref)), false, nil)
+		return r.handleStatus(ctx, workspaceOrig, condv1.Rollout(fmt.Sprintf("new rollout triggered, ref %s", workspace.Spec.Ref)), false, nil)
 	case string(ConditionType_RolloutFailed):
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Failed(rolloutCondition.Message), false, nil)
+		return r.handleStatus(ctx, workspaceOrig, condv1.Failed(rolloutCondition.Message), false, nil)
 	default:
 		// workspace ready -> rollout done and reference match
-		return r.handleStatus(ctx, workspaceOrig, condv1alpha1.Ready(), false, nil)
+		return r.handleStatus(ctx, workspaceOrig, condv1.Ready(), false, nil)
 	}
 }
 
 func (r *reconciler) handleStatus(
 	ctx context.Context,
-	workspace *invv1alpha1.Workspace,
-	condition condv1alpha1.Condition,
+	workspace *invv1.Workspace,
+	condition condv1.Condition,
 	requeue bool,
 	err error,
 ) (ctrl.Result, error) {
@@ -195,20 +195,20 @@ func (r *reconciler) handleStatus(
 		condition.Message = fmt.Sprintf("%s err %s", condition.Message, err.Error())
 	}
 
-	oldCond := workspace.GetCondition(condv1alpha1.ConditionType(condition.Type))
+	oldCond := workspace.GetCondition(condv1.ConditionType(condition.Type))
 	if condition.Equal(oldCond) {
 		return ctrl.Result{Requeue: requeue}, nil
 	}
 
-	if condition.Type == string(condv1alpha1.ConditionTypeReady) {
+	if condition.Type == string(condv1.ConditionTypeReady) {
 		reconcilers.RecordEvent(r.recorder, workspace, corev1.EventTypeNormal, crName, fmt.Sprintf("ready ref %s", workspace.Spec.Ref))
 	} else {
 		log.Error(condition.Message)
 		reconcilers.RecordEvent(r.recorder, workspace, corev1.EventTypeWarning, crName, condition.Message)
 	}
 
-	applyConfig := invv1alpha1apply.Workspace(workspace.Name, workspace.Namespace).
-		WithStatus(invv1alpha1apply.WorkspaceStatus().
+	applyConfig := invv1apply.Workspace(workspace.Name, workspace.Namespace).
+		WithStatus(invv1apply.WorkspaceStatus().
 			WithConditions(condition),
 		)
 

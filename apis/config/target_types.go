@@ -20,7 +20,7 @@ import (
 	"reflect"
 
 	"github.com/sdcio/config-server/apis/condition"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -32,7 +32,7 @@ type TargetSpec struct {
 	// Address defines the address to connect to the target
 	Address string `json:"address" protobuf:"bytes,2,opt,name=address"`
 	// TargetProfile defines the Credentials/TLSSecret and sync/connectivity profile to connect to the target
-	invv1alpha1.TargetProfile `json:",inline" protobuf:"bytes,3,opt,name=targetProfile"`
+	invv1.TargetProfile `json:",inline" protobuf:"bytes,3,opt,name=targetProfile"`
 }
 
 // TargetStatus defines the observed state of Target

@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/henderiw/store"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
@@ -29,9 +29,9 @@ import (
 
 const testPath = "/interfaces/interface[name=eth0]/state/counters"
 
-func newTestSub(crName string, enc invv1alpha1.Encoding, params ...invv1alpha1.SubscriptionParameters) *invv1alpha1.Subscription {
-	sub := &invv1alpha1.Subscription{
-		Spec: invv1alpha1.SubscriptionSpec{
+func newTestSub(crName string, enc invv1.Encoding, params ...invv1.SubscriptionParameters) *invv1.Subscription {
+	sub := &invv1.Subscription{
+		Spec: invv1.SubscriptionSpec{
 			Encoding:      ptr.To(enc),
 			Subscriptions: params,
 		},
@@ -41,8 +41,8 @@ func newTestSub(crName string, enc invv1alpha1.Encoding, params ...invv1alpha1.S
 	return sub
 }
 
-func onChange(name string, admin invv1alpha1.AdminState, paths ...string) invv1alpha1.SubscriptionParameters {
-	return invv1alpha1.SubscriptionParameters{
+func onChange(name string, admin invv1.AdminState, paths ...string) invv1.SubscriptionParameters {
+	return invv1.SubscriptionParameters{
 		Name:       name,
 		Mode:       "onChange",
 		Paths:      paths,
@@ -50,37 +50,37 @@ func onChange(name string, admin invv1alpha1.AdminState, paths ...string) invv1a
 	}
 }
 
-func sample30s(name string, paths ...string) invv1alpha1.SubscriptionParameters {
-	return invv1alpha1.SubscriptionParameters{
+func sample30s(name string, paths ...string) invv1.SubscriptionParameters {
+	return invv1.SubscriptionParameters{
 		Name:       name,
 		Mode:       "sample",
 		Interval:   ptr.To(metav1.Duration{Duration: 30 * time.Second}),
 		Paths:      paths,
-		AdminState: ptr.To(invv1alpha1.AdminState_ENABLED),
+		AdminState: ptr.To(invv1.AdminState_ENABLED),
 	}
 }
 
 func TestAddSubscription(t *testing.T) {
 	subscriptions := NewSubscriptions()
-	sub1 := newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))
-	sub2 := newTestSub("sub2", invv1alpha1.Encoding_ASCII, sample30s("sub2", testPath))
+	sub1 := newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))
+	sub2 := newTestSub("sub2", invv1.Encoding_ASCII, sample30s("sub2", testPath))
 
 	assert.NoError(t, subscriptions.AddSubscription(sub1))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 
 	assert.NoError(t, subscriptions.AddSubscription(sub2))
 	// onChange (interval 0) keeps priority
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 }
 
 func TestDelSubscription(t *testing.T) {
 	subscriptions := NewSubscriptions()
-	sub1 := newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))
+	sub1 := newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))
 
 	for i := 0; i < 3; i++ {
 		assert.NoError(t, subscriptions.AddSubscription(sub1))
 	}
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 
 	assert.NoError(t, subscriptions.DelSubscription(sub1))
 	assert.Empty(t, subscriptions.GetPaths())
@@ -92,29 +92,29 @@ func TestDelSubscription(t *testing.T) {
 
 func TestPromotionAfterRemoval(t *testing.T) {
 	subscriptions := NewSubscriptions()
-	sub1 := newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))
-	sub2 := newTestSub("sub2", invv1alpha1.Encoding_ASCII, sample30s("sub2", testPath))
+	sub1 := newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))
+	sub2 := newTestSub("sub2", invv1.Encoding_ASCII, sample30s("sub2", testPath))
 
 	assert.NoError(t, subscriptions.AddSubscription(sub1))
 	assert.NoError(t, subscriptions.AddSubscription(sub2))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 
 	assert.NoError(t, subscriptions.DelSubscription(sub1))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 30}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 30}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 }
 
 func TestModifyEncoding(t *testing.T) {
 	subscriptions := NewSubscriptions()
-	sub1 := newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))
-	sub1Proto := newTestSub("sub1", invv1alpha1.Encoding_PROTO, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))
+	sub1 := newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))
+	sub1Proto := newTestSub("sub1", invv1.Encoding_PROTO, onChange("sub1", invv1.AdminState_ENABLED, testPath))
 
 	assert.NoError(t, subscriptions.AddSubscription(sub1))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 
 	assert.NoError(t, subscriptions.AddSubscription(sub1Proto))
 	paths := subscriptions.GetPaths()
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, paths[invv1alpha1.Encoding_PROTO])
-	assert.Empty(t, paths[invv1alpha1.Encoding_ASCII])
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, paths[invv1.Encoding_PROTO])
+	assert.Empty(t, paths[invv1.Encoding_ASCII])
 }
 
 // A path dropped from the CR spec must be pruned on the next Add.
@@ -123,12 +123,12 @@ func TestPrunePathRemovedFromSpec(t *testing.T) {
 	subscriptions := NewSubscriptions()
 
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath, other))))
-	assert.Len(t, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII], 2)
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath, other))))
+	assert.Len(t, subscriptions.GetPaths()[invv1.Encoding_ASCII], 2)
 
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))))
+	assert.Equal(t, []Path{{Path: testPath, Interval: 0}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 
 	_, err := subscriptions.Paths.Get(store.ToKey(other))
 	assert.Error(t, err)
@@ -138,13 +138,13 @@ func TestPrunePathRemovedFromSpec(t *testing.T) {
 func TestDisableCurrentPromotes(t *testing.T) {
 	subscriptions := NewSubscriptions()
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_ENABLED, testPath))))
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_ENABLED, testPath))))
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub2", invv1alpha1.Encoding_ASCII, sample30s("sub2", testPath))))
+		newTestSub("sub2", invv1.Encoding_ASCII, sample30s("sub2", testPath))))
 
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_DISABLED, testPath))))
-	assert.Equal(t, []Path{{Path: testPath, Interval: 30}}, subscriptions.GetPaths()[invv1alpha1.Encoding_ASCII])
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_DISABLED, testPath))))
+	assert.Equal(t, []Path{{Path: testPath, Interval: 30}}, subscriptions.GetPaths()[invv1.Encoding_ASCII])
 }
 
 // Only-disabled subscriptions: known, but nothing for the collector to do.
@@ -153,7 +153,7 @@ func TestNoActivePathsWhenAllDisabled(t *testing.T) {
 	assert.False(t, subscriptions.HasActivePaths())
 
 	assert.NoError(t, subscriptions.AddSubscription(
-		newTestSub("sub1", invv1alpha1.Encoding_ASCII, onChange("sub1", invv1alpha1.AdminState_DISABLED, testPath))))
+		newTestSub("sub1", invv1.Encoding_ASCII, onChange("sub1", invv1.AdminState_DISABLED, testPath))))
 	assert.True(t, subscriptions.HasSubscriptions())
 	assert.False(t, subscriptions.HasActivePaths())
 }

@@ -30,7 +30,7 @@ import (
 	gapi "github.com/openconfig/gnmic/pkg/api"
 	"github.com/openconfig/gnmic/pkg/api/target"
 	"github.com/openconfig/gnmic/pkg/cache"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/protobuf/encoding/prototext"
 )
@@ -46,7 +46,7 @@ type Collector struct {
 	m       sync.RWMutex
 	target  *target.Target
 	address string // host:port the gNMI client was created for
-	paths   map[invv1alpha1.Encoding][]Path
+	paths   map[invv1.Encoding][]Path
 
 	// collector lifetime
 	cancel context.CancelFunc
@@ -251,7 +251,7 @@ func (r *Collector) stopSubscriptionLocked() {
 	}
 }
 
-func (r *Collector) hasPathsChanged(newPaths map[invv1alpha1.Encoding][]Path) bool {
+func (r *Collector) hasPathsChanged(newPaths map[invv1.Encoding][]Path) bool {
 	// IMPORTANT: caller holds r.m.Lock()
 	// GetPaths returns paths sorted per encoding, so index comparison is safe.
 	old := r.paths
@@ -291,7 +291,7 @@ func (r *Collector) StopSubscription(ctx context.Context) {
 
 // runSubscription keeps the subscriptions for one path snapshot alive until
 // ctx is cancelled, restarting the streams with a backoff on failure.
-func (r *Collector) runSubscription(ctx context.Context, tg *target.Target, paths map[invv1alpha1.Encoding][]Path) {
+func (r *Collector) runSubscription(ctx context.Context, tg *target.Target, paths map[invv1.Encoding][]Path) {
 	log := log.FromContext(ctx).With("target", r.targetKey.String())
 	log.Info("starting subscription collector", "paths", paths)
 
@@ -368,7 +368,7 @@ func (r *Collector) handleResponse(ctx context.Context, rsp *target.SubscribeRes
 	r.cache.Write(ctx, "", rsp.Response)
 }
 
-func buildSubscribeRequests(paths map[invv1alpha1.Encoding][]Path) (map[string]*gnmi.SubscribeRequest, error) {
+func buildSubscribeRequests(paths map[invv1.Encoding][]Path) (map[string]*gnmi.SubscribeRequest, error) {
 	reqs := make(map[string]*gnmi.SubscribeRequest, len(paths))
 	for enc, encPaths := range paths {
 		opts := make([]gapi.GNMIOption, 0, len(encPaths)+2)

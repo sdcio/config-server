@@ -21,7 +21,7 @@ import (
 	"path"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/git"
 	"github.com/sdcio/config-server/pkg/git/auth"
 	"github.com/sdcio/config-server/pkg/utils"
@@ -45,7 +45,7 @@ func NewLoader(workspaceDir string, credentialResolver auth.CredentialResolver) 
 	}, nil
 }
 
-func (r *Loader) EnsureCommit(ctx context.Context, workspace *invv1alpha1.Workspace) (string, error) {
+func (r *Loader) EnsureCommit(ctx context.Context, workspace *invv1.Workspace) (string, error) {
 	log := log.FromContext(ctx)
 
 	repo, err := git.NewRepo(workspace.Spec.RepoURL)

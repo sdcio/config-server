@@ -21,14 +21,14 @@ import (
 	"fmt"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func (r *dr) GetSVCDiscoveryAddresses(ctx context.Context) []invv1alpha1.DiscoveryRuleAddress {
-	addresses := []invv1alpha1.DiscoveryRuleAddress{}
+func (r *dr) GetSVCDiscoveryAddresses(ctx context.Context) []invv1.DiscoveryRuleAddress {
+	addresses := []invv1.DiscoveryRuleAddress{}
 	log := log.FromContext(ctx)
 	svcList, err := r.getServices(ctx)
 	if err != nil {
@@ -40,7 +40,7 @@ func (r *dr) GetSVCDiscoveryAddresses(ctx context.Context) []invv1alpha1.Discove
 		serviceDomainName = r.cfg.CR.GetServiceDomain()
 	}
 	for _, svc := range svcList.Items {
-		addresses = append(addresses, invv1alpha1.DiscoveryRuleAddress{
+		addresses = append(addresses, invv1.DiscoveryRuleAddress{
 			Address:  fmt.Sprintf("%s.%s.svc.%s", svc.Name, svc.Namespace, serviceDomainName),
 			HostName: svc.Name,
 		})
