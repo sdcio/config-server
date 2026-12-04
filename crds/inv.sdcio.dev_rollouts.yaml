@@ -27,7 +27,7 @@ spec:
     - jsonPath: .spec.ref
       name: REF
       type: string
-    name: v1alpha1
+    name: v1
     schema:
       openAPIV3Schema:
         description: Rollout is the Rollout for the Rollout API

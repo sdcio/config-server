@@ -20,13 +20,13 @@ import (
 	"context"
 
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func ListConfigsByTarget(ctx context.Context, c client.Client, targetNamespace, targetName string) (map[string]*config.Config, error) {
-	v1alpha1configList := &configv1alpha1.ConfigList{}
-	if err := c.List(ctx, v1alpha1configList,
+	v1configList := &configv1.ConfigList{}
+	if err := c.List(ctx, v1configList,
 		client.InNamespace(targetNamespace),
 		client.MatchingLabels{
 			config.TargetNameKey:      targetName,
@@ -36,7 +36,7 @@ func ListConfigsByTarget(ctx context.Context, c client.Client, targetNamespace, 
 	}
 
 	configList := &config.ConfigList{}
-	if err := configv1alpha1.Convert_v1alpha1_ConfigList_To_config_ConfigList(v1alpha1configList, configList, nil); err != nil {
+	if err := configv1.Convert_v1_ConfigList_To_config_ConfigList(v1configList, configList, nil); err != nil {
 		return nil, err
 	}
 

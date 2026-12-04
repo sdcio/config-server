@@ -20,16 +20,16 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 )
 
-func (r *reconciler) getRolloutStatus(ctx context.Context, workspace *invv1alpha1.Workspace) (*invv1alpha1.Rollout, condv1alpha1.Condition) {
+func (r *reconciler) getRolloutStatus(ctx context.Context, workspace *invv1.Workspace) (*invv1.Rollout, condv1.Condition) {
 	log := log.FromContext(ctx)
-	rollout := &invv1alpha1.Rollout{}
+	rollout := &invv1.Rollout{}
 	if err := r.client.Get(ctx, workspace.GetNamespacedName(), rollout); err != nil {
 		if !k8serrors.IsNotFound(err) {
 			log.Error(errGetCr, "error", err)
@@ -37,9 +37,9 @@ func (r *reconciler) getRolloutStatus(ctx context.Context, workspace *invv1alpha
 		}
 		return nil, RolloutDone_NoMatchRefNew()
 	}
-	readyCondition := rollout.GetCondition(condv1alpha1.ConditionTypeReady)
+	readyCondition := rollout.GetCondition(condv1.ConditionTypeReady)
 	if readyCondition.Status != metav1.ConditionTrue {
-		if readyCondition.Reason == string(condv1alpha1.ConditionReasonFailed) {
+		if readyCondition.Reason == string(condv1.ConditionReasonFailed) {
 			return rollout, RolloutFailed(readyCondition.Message)
 		}
 		return rollout, RollingOut()
@@ -50,11 +50,11 @@ func (r *reconciler) getRolloutStatus(ctx context.Context, workspace *invv1alpha
 	return rollout, RolloutDone()
 }
 
-func (r *reconciler) applyRollout(ctx context.Context, workspace *invv1alpha1.Workspace, rollout *invv1alpha1.Rollout) error {
+func (r *reconciler) applyRollout(ctx context.Context, workspace *invv1.Workspace, rollout *invv1.Rollout) error {
 	//log := log.FromContext(ctx)
 
 	if rollout == nil {
-		rollout := invv1alpha1.BuildRollout(
+		rollout := invv1.BuildRollout(
 			metav1.ObjectMeta{
 				Name:      workspace.Name,
 				Namespace: workspace.Namespace,
@@ -68,9 +68,9 @@ func (r *reconciler) applyRollout(ctx context.Context, workspace *invv1alpha1.Wo
 					},
 				},
 			},
-			invv1alpha1.RolloutSpec{
+			invv1.RolloutSpec{
 				Repository:            workspace.Spec.Repository,
-				Strategy:              invv1alpha1.RolloutStrategy_NetworkWideTransaction,
+				Strategy:              invv1.RolloutStrategy_NetworkWideTransaction,
 				SkipUnavailableTarget: ptr.To(true),
 			},
 		)
@@ -82,7 +82,7 @@ func (r *reconciler) applyRollout(ctx context.Context, workspace *invv1alpha1.Wo
 	}
 
 	rollout.Spec.Repository = workspace.Spec.Repository
-	rollout.Spec.Strategy = invv1alpha1.RolloutStrategy_NetworkWideTransaction
+	rollout.Spec.Strategy = invv1.RolloutStrategy_NetworkWideTransaction
 
 	if err := r.client.Update(ctx, rollout); err != nil {
 		return err
@@ -94,66 +94,66 @@ type RolloutStatus string
 
 const (
 	// TODO need to indicate success or failure
-	ConditionType_RolloutGetFailed        condv1alpha1.ConditionType = "rolloutGetFailed"
-	ConditionType_RollingOut              condv1alpha1.ConditionType = "rollingOut"
-	ConditionType_RolloutFailed           condv1alpha1.ConditionType = "rolloutFailed"
-	ConditionType_RolloutDone             condv1alpha1.ConditionType = "ready"
-	ConditionType_RolloutDone_NoMatchRef  condv1alpha1.ConditionType = "done_nomatch_ref"
-	ConditionType_RolloutDone_MatchRefNew condv1alpha1.ConditionType = "done_nomatch_ref_new"
+	ConditionType_RolloutGetFailed        condv1.ConditionType = "rolloutGetFailed"
+	ConditionType_RollingOut              condv1.ConditionType = "rollingOut"
+	ConditionType_RolloutFailed           condv1.ConditionType = "rolloutFailed"
+	ConditionType_RolloutDone             condv1.ConditionType = "ready"
+	ConditionType_RolloutDone_NoMatchRef  condv1.ConditionType = "done_nomatch_ref"
+	ConditionType_RolloutDone_MatchRefNew condv1.ConditionType = "done_nomatch_ref_new"
 )
 
-func RolloutGetFailed(msg string) condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RolloutGetFailed(msg string) condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RolloutGetFailed),
 		Status:             metav1.ConditionFalse,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonFailed),
+		Reason:             string(condv1.ConditionReasonFailed),
 		Message:            msg,
 	}}
 }
 
-func RollingOut() condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RollingOut() condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RollingOut),
 		Status:             metav1.ConditionFalse,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonRollout),
+		Reason:             string(condv1.ConditionReasonRollout),
 	}}
 }
 
-func RolloutFailed(msg string) condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RolloutFailed(msg string) condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RolloutFailed),
 		Status:             metav1.ConditionFalse,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonFailed),
+		Reason:             string(condv1.ConditionReasonFailed),
 		Message:            msg,
 	}}
 }
 
-func RolloutDone_NoMatchRef() condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RolloutDone_NoMatchRef() condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RolloutDone_NoMatchRef),
 		Status:             metav1.ConditionFalse,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonRollout),
+		Reason:             string(condv1.ConditionReasonRollout),
 	}}
 }
 
-func RolloutDone_NoMatchRefNew() condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RolloutDone_NoMatchRefNew() condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RolloutDone_MatchRefNew),
 		Status:             metav1.ConditionFalse,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonRollout),
+		Reason:             string(condv1.ConditionReasonRollout),
 	}}
 }
 
-func RolloutDone() condv1alpha1.Condition {
-	return condv1alpha1.Condition{Condition: metav1.Condition{
+func RolloutDone() condv1.Condition {
+	return condv1.Condition{Condition: metav1.Condition{
 		Type:               string(ConditionType_RolloutDone),
 		Status:             metav1.ConditionTrue,
 		LastTransitionTime: metav1.Now(),
-		Reason:             string(condv1alpha1.ConditionReasonReady),
+		Reason:             string(condv1.ConditionReasonReady),
 	}}
 }

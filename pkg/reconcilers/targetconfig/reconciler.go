@@ -25,9 +25,9 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
 	"github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"github.com/sdcio/config-server/pkg/reconcilers/eventhandler"
@@ -84,7 +84,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := configv1alpha1apply.Target(name, namespace)
+			ac := configv1apply.Target(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -104,11 +104,11 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 			RateLimiter: workqueue.NewTypedItemExponentialFailureRateLimiter[ctrl.Request](
 				1*time.Second, 60*time.Second),
 		}).
-		For(&configv1alpha1.Target{}).
+		For(&configv1.Target{}).
 		// Config events are mapped onto the Target named in the Config's labels.
 		// This controller is therefore the only one that sees a Config whose
 		// Target does not exist, and must report it (sdcio/config-server#469).
-		Watches(&configv1alpha1.Config{},
+		Watches(&configv1.Config{},
 			&eventhandler.TargetLabelEventHandler{
 				Client: mgr.GetClient(), 
 				ControllerName: reconcilerName, 
@@ -131,8 +131,8 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	if _, err := r.discoveryClient.ServerResourcesForGroupVersion(configv1alpha1.SchemeGroupVersion.String()); err != nil {
-		log.Info("API group not available, retrying...", "groupversion", configv1alpha1.SchemeGroupVersion.String())
+	if _, err := r.discoveryClient.ServerResourcesForGroupVersion(configv1.SchemeGroupVersion.String()); err != nil {
+		log.Info("API group not available, retrying...", "groupversion", configv1.SchemeGroupVersion.String())
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
@@ -141,14 +141,14 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// The Configs of the target, listed once: every path below decides their
 	// Ready on this list (the transactor writes it), and the transaction runs
 	// on it. A Config that changes afterwards triggers a new reconcile.
-	cfgs, err := targetmanager.ListTargetConfigs(ctx, r.client, &configv1alpha1.Target{
+	cfgs, err := targetmanager.ListTargetConfigs(ctx, r.client, &configv1.Target{
 		ObjectMeta: metav1.ObjectMeta{Namespace: req.Namespace, Name: req.Name},
 	})
 	if err != nil {
 		return ctrl.Result{}, errors.Wrap(err, "cannot list configs")
 	}
 
-	target := &configv1alpha1.Target{}
+	target := &configv1.Target{}
 	if err := r.client.Get(ctx, req.NamespacedName, target); err != nil {
 		if !apierrors.IsNotFound(err) {
 			log.Error(errGetCr, "error", err)
@@ -160,12 +160,12 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		// No requeue: creating the Target triggers this controller through
 		// For(&Target{}), and the normal path takes over.
 		return ctrl.Result{}, r.targetGone(ctx, cfgs,
-			configv1alpha1.ConfigReasonTargetNotFound, fmt.Sprintf("target %s not found", req.NamespacedName))
+			configv1.ConfigReasonTargetNotFound, fmt.Sprintf("target %s not found", req.NamespacedName))
 	}
 
 	if !target.GetDeletionTimestamp().IsZero() {
 		if err := r.targetGone(ctx, cfgs,
-			configv1alpha1.ConfigReasonTargetDeleting, "target is being deleted",
+			configv1.ConfigReasonTargetDeleting, "target is being deleted",
 		); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -187,7 +187,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// No requeue: Target status changes trigger this controller (For(&Target{})).
 	if !target.IsReady() {
 		return ctrl.Result{}, r.transactor.UpdateConfigsReady(ctx, cfgs,
-			targetmanager.NotReady(configv1alpha1.ConfigReasonTargetNotReady, target.NotReadyReason()))
+			targetmanager.NotReady(configv1.ConfigReasonTargetNotReady, target.NotReadyReason()))
 	}
 
 	// 2) runtime: Target Ready can lag the runtime (or the runtime moved on
@@ -203,7 +203,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			}
 		}
 		return ctrl.Result{RequeueAfter: runtimeRequeue}, r.transactor.UpdateConfigsReady(ctx, cfgs,
-			targetmanager.NotReady(configv1alpha1.ConfigReasonTargetRuntimeNotReady, msg))
+			targetmanager.NotReady(configv1.ConfigReasonTargetRuntimeNotReady, msg))
 	}
 
 	// 3) transact: no target stage blocks, so the transaction writes the
@@ -236,7 +236,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 //
 // While the Target is only not ready, deleting Configs wait: the next
 // transaction removes their intent from the device.
-func (r *reconciler) targetGone(ctx context.Context, cfgs *configv1alpha1.ConfigList, reason condv1alpha1.ConditionReason, msg string) error {
+func (r *reconciler) targetGone(ctx context.Context, cfgs *configv1.ConfigList, reason condv1.ConditionReason, msg string) error {
 	if err := r.transactor.ReleaseDeletingConfigs(ctx, cfgs); err != nil {
 		return errors.Wrap(err, "cannot release deleting configs")
 	}

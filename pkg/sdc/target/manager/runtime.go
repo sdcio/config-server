@@ -29,8 +29,8 @@ import (
 
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	dsmanager "github.com/sdcio/config-server/pkg/sdc/dataserver/manager"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
@@ -82,7 +82,7 @@ type TargetRuntime struct {
 	// desired (from reconciler)
 	desiredMu   sync.RWMutex
 	desired     *sdcpb.CreateDataStoreRequest
-	desiredRefs *configv1alpha1.TargetStatusUsedReferences
+	desiredRefs *configv1.TargetStatusUsedReferences
 	desiredHash string
 	// recoveryToken mirrors the recovery retry annotation; part of the recovery key
 	recoveryToken string
@@ -155,7 +155,7 @@ func NewTargetRuntime(key storebackend.Key, ds *dsmanager.DSConnManager, k8s cli
 	}
 }
 
-func (r *TargetRuntime) SetDesired(req *sdcpb.CreateDataStoreRequest, refs *configv1alpha1.TargetStatusUsedReferences, hash string) {
+func (r *TargetRuntime) SetDesired(req *sdcpb.CreateDataStoreRequest, refs *configv1.TargetStatusUsedReferences, hash string) {
 	r.desiredMu.Lock()
 	r.desired = req
 	r.desiredRefs = refs
@@ -165,7 +165,7 @@ func (r *TargetRuntime) SetDesired(req *sdcpb.CreateDataStoreRequest, refs *conf
 }
 
 // SetRecoveryRetryToken records the value of the recovery retry annotation
-// (configv1alpha1.AnnotationRecoveryRetry).
+// (configv1.AnnotationRecoveryRetry).
 // A changed value releases a latched recovery failure and wakes the runtime.
 func (r *TargetRuntime) SetRecoveryRetryToken(token string) {
 	r.desiredMu.Lock()
@@ -217,15 +217,15 @@ func (t *TargetRuntime) Status() RuntimeStatus {
 	return s
 }
 
-func (t *TargetRuntime) GetSchema() *configv1alpha1.ConfigStatusLastKnownGoodSchema {
+func (t *TargetRuntime) GetSchema() *configv1.ConfigStatusLastKnownGoodSchema {
 	t.desiredMu.RLock()
 	defer t.desiredMu.RUnlock()
 
 	if t.desired == nil || t.desired.Schema == nil {
-		return &configv1alpha1.ConfigStatusLastKnownGoodSchema{}
+		return &configv1.ConfigStatusLastKnownGoodSchema{}
 	}
 
-	return &configv1alpha1.ConfigStatusLastKnownGoodSchema{
+	return &configv1.ConfigStatusLastKnownGoodSchema{
 		Type:    t.desired.Schema.Name,
 		Vendor:  t.desired.Schema.Vendor,
 		Version: t.desired.Schema.Version,
@@ -235,7 +235,7 @@ func (t *TargetRuntime) GetSchema() *configv1alpha1.ConfigStatusLastKnownGoodSch
 // UpsertSubscription records the subscription and wakes the run loop, which
 // decides whether the collector should (still) run. It never touches the
 // collector directly: the run loop owns its lifecycle.
-func (t *TargetRuntime) UpsertSubscription(_ context.Context, sub *invv1alpha1.Subscription) error {
+func (t *TargetRuntime) UpsertSubscription(_ context.Context, sub *invv1.Subscription) error {
 	if err := t.subscriptions.AddSubscription(sub); err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func (t *TargetRuntime) UpsertSubscription(_ context.Context, sub *invv1alpha1.S
 }
 
 // DeleteSubscription removes the subscription and wakes the run loop.
-func (t *TargetRuntime) DeleteSubscription(_ context.Context, sub *invv1alpha1.Subscription) error {
+func (t *TargetRuntime) DeleteSubscription(_ context.Context, sub *invv1.Subscription) error {
 	if err := t.subscriptions.DelSubscription(sub); err != nil {
 		return err
 	}
@@ -595,7 +595,7 @@ func (t *TargetRuntime) collectorAddress(desired *sdcpb.CreateDataStoreRequest) 
 	if desired == nil || desired.Target == nil {
 		return "", "no target"
 	}
-	if !strings.EqualFold(desired.Target.Type, string(invv1alpha1.Protocol_GNMI)) {
+	if !strings.EqualFold(desired.Target.Type, string(invv1.Protocol_GNMI)) {
 		return "", fmt.Sprintf("target protocol %q is not gnmi", desired.Target.Type)
 	}
 	if desired.Target.Address == "" {
@@ -624,7 +624,7 @@ func (t *TargetRuntime) recoverConfigs(ctx context.Context, cl dsclient.Client) 
 		return fmt.Errorf("no transactor configured")
 	}
 
-	target := &configv1alpha1.Target{}
+	target := &configv1.Target{}
 	if err := t.client.Get(ctx, t.key.NamespacedName, target); err != nil {
 		return fmt.Errorf("get target: %w", err)
 	}

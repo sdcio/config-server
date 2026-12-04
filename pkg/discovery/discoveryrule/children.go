@@ -21,8 +21,8 @@ import (
 
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -41,10 +41,10 @@ func (r *dr) deleteUnWantedTargets(ctx context.Context) error {
 	// list all targets belonging to this discovery rule
 	opts := []client.ListOption{
 		client.InNamespace(r.cfg.CR.GetNamespace()),
-		client.MatchingLabels{invv1alpha1.LabelKeyDiscoveryRule: r.cfg.CR.GetName()},
+		client.MatchingLabels{invv1.LabelKeyDiscoveryRule: r.cfg.CR.GetName()},
 	}
 
-	targetList := &configv1alpha1.TargetList{}
+	targetList := &configv1.TargetList{}
 	if err := r.client.List(ctx, targetList, opts...); err != nil {
 		return err
 	}
@@ -77,10 +77,10 @@ func (r *dr) deleteUnwantedDeviations(ctx context.Context) error {
 	// list all targets belonging to this discovery rule
 	opts := []client.ListOption{
 		client.InNamespace(r.cfg.CR.GetNamespace()),
-		client.MatchingLabels{invv1alpha1.LabelKeyDiscoveryRule: r.cfg.CR.GetName()},
+		client.MatchingLabels{invv1.LabelKeyDiscoveryRule: r.cfg.CR.GetName()},
 	}
 
-	deviationList := &configv1alpha1.DeviationList{}
+	deviationList := &configv1.DeviationList{}
 	if err := r.client.List(ctx, deviationList, opts...); err != nil {
 		return err
 	}

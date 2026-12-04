@@ -20,11 +20,11 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 )
 
-func (r *dr) discoverWithNone(ctx context.Context, h *hostInfo, connProfile *invv1alpha1.TargetConnectionProfile) error {
+func (r *dr) discoverWithNone(ctx context.Context, h *hostInfo, connProfile *invv1.TargetConnectionProfile) error {
 	log := log.FromContext(ctx)
 	log.Info("discover protocol none", "hostName", h.hostName)
 	provider := r.cfg.DefaultSchema.Provider
@@ -33,7 +33,7 @@ func (r *dr) discoverWithNone(ctx context.Context, h *hostInfo, connProfile *inv
 	//	h.Address,
 	//	r.cfg.TargetConnectionProfiles[0].Connectionprofile.Spec.Port,
 	//)
-	di := &configv1alpha1.DiscoveryInfo{
+	di := &configv1.DiscoveryInfo{
 		Protocol: "static",
 		Provider: provider,
 		Version:  version,

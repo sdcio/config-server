@@ -26,10 +26,10 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/henderiw/logger/log"
 	"github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
-	configv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"github.com/sdcio/config-server/pkg/reconcilers/eventhandler"
@@ -91,7 +91,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := configv1alpha1apply.Target(name, namespace)
+			ac := configv1apply.Target(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -108,11 +108,11 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&configv1alpha1.Target{}).
-		Watches(&invv1alpha1.TargetConnectionProfile{}, &eventhandler.TargetConnProfileForTargetEventHandler{Client: mgr.GetClient()}).
-		Watches(&invv1alpha1.TargetSyncProfile{}, &eventhandler.TargetSyncProfileForTargetEventHandler{Client: mgr.GetClient()}).
+		For(&configv1.Target{}).
+		Watches(&invv1.TargetConnectionProfile{}, &eventhandler.TargetConnProfileForTargetEventHandler{Client: mgr.GetClient()}).
+		Watches(&invv1.TargetSyncProfile{}, &eventhandler.TargetSyncProfileForTargetEventHandler{Client: mgr.GetClient()}).
 		Watches(&corev1.Secret{}, &eventhandler.SecretForTargetEventHandler{Client: mgr.GetClient()}).
-		Watches(&invv1alpha1.Schema{}, &eventhandler.SchemaForTargetEventHandler{Client: mgr.GetClient()}).
+		Watches(&invv1.Schema{}, &eventhandler.SchemaForTargetEventHandler{Client: mgr.GetClient()}).
 		// runtime status changes (datastore, recovery, ...) of each target
 		WatchesRawSource(source.Channel(r.targetMgr.Events(), &handler.EnqueueRequestForObject{})).
 		Complete(r)
@@ -133,7 +133,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	targetKey := storebackend.KeyFromNSN(req.NamespacedName)
 
-	target := &configv1alpha1.Target{}
+	target := &configv1.Target{}
 	if err := r.client.Get(ctx, req.NamespacedName, target); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if resource.IgnoreNotFound(err) != nil {
@@ -161,11 +161,11 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// 1) discovery
 	// We dont act as long the target is not discoveredReady (ready state is handled by the discovery controller)
-	discovery := target.GetCondition(configv1alpha1.ConditionTypeTargetDiscoveryReady)
+	discovery := target.GetCondition(configv1.ConditionTypeTargetDiscoveryReady)
 	if !discovery.IsTrue() {
 		r.targetMgr.ClearDesired(ctx, targetKey)
 		return ctrl.Result{}, r.applyReady(ctx, target,
-			configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDiscoveryNotReady, discovery.Message),
+			configv1.TargetNotReady(configv1.TargetReasonDiscoveryNotReady, discovery.Message),
 			nil)
 	}
 
@@ -174,13 +174,13 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if err != nil {
 		// the apiserver had issues retrieving the schema: report and back off
 		_ = r.applyReady(ctx, target,
-			configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonSchemaNotReady, "cannot get schema ready state: "+err.Error()),
+			configv1.TargetNotReady(configv1.TargetReasonSchemaNotReady, "cannot get schema ready state: "+err.Error()),
 			nil)
 		return ctrl.Result{}, errors.Wrap(err, "cannot get schema ready state")
 	}
 	if !schemaReady {
 		return ctrl.Result{RequeueAfter: schemaRequeue}, r.applyReady(ctx, target,
-			configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonSchemaNotReady, schemaMsg),
+			configv1.TargetNotReady(configv1.TargetReasonSchemaNotReady, schemaMsg),
 			nil)
 	}
 
@@ -188,7 +188,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	dsReq, usedRefs, err := r.getCreateDataStoreRequest(ctx, target)
 	if err != nil {
 		return ctrl.Result{}, r.applyReady(ctx, target,
-			configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonInvalidConfiguration, err.Error()),
+			configv1.TargetNotReady(configv1.TargetReasonInvalidConfiguration, err.Error()),
 			target.Status.UsedReferences)
 	}
 
@@ -196,7 +196,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	hash := targetmanager.ComputeCreateDSHash(dsReq, usedRefs)
 	// token BEFORE desired: the first recovery attempt must already see it
 	r.targetMgr.SetRecoveryRetryToken(ctx, targetKey,
-		target.GetAnnotations()[configv1alpha1.AnnotationRecoveryRetry])
+		target.GetAnnotations()[configv1.AnnotationRecoveryRetry])
 	r.targetMgr.ApplyDesired(ctx, targetKey, dsReq, usedRefs, hash)
 
 	// This is the runtime status *before* it processed the new desired state;
@@ -211,7 +211,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	return ctrl.Result{RequeueAfter: requeue}, r.applyReady(ctx, target, cond, refs)
 }
 
-func (r *reconciler) reconcileDelete(ctx context.Context, target *configv1alpha1.Target, targetKey storebackend.Key) (ctrl.Result, error) {
+func (r *reconciler) reconcileDelete(ctx context.Context, target *configv1.Target, targetKey storebackend.Key) (ctrl.Result, error) {
 	log := log.FromContext(ctx)
 
 	if len(target.GetFinalizers()) > 1 {
@@ -219,7 +219,7 @@ func (r *reconciler) reconcileDelete(ctx context.Context, target *configv1alpha1
 		// outlive the other finalizers (e.g. config cleanup)
 		log.Debug("requeue delete, not all finalizers removed", "finalizers", target.GetFinalizers())
 		return ctrl.Result{RequeueAfter: deleteRequeue}, r.applyReady(ctx, target,
-			configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDeleting, "waiting for other finalizers"),
+			configv1.TargetNotReady(configv1.TargetReasonDeleting, "waiting for other finalizers"),
 			target.Status.UsedReferences)
 	}
 
@@ -253,16 +253,16 @@ func (r *reconciler) reconcileDelete(ctx context.Context, target *configv1alpha1
 // retryDelete keeps the finalizer, surfaces the failure on Ready and retries
 // at a fixed interval (not exponential backoff: the dataserver may be down
 // for a while and deletion should resume promptly when it is back).
-func (r *reconciler) retryDelete(ctx context.Context, target *configv1alpha1.Target, msg string, err error) (ctrl.Result, error) {
+func (r *reconciler) retryDelete(ctx context.Context, target *configv1.Target, msg string, err error) (ctrl.Result, error) {
 	log.FromContext(ctx).Warn("target finalization blocked, retrying", "msg", msg, "err", err, "retryIn", deleteRequeue)
 	return ctrl.Result{RequeueAfter: deleteRequeue}, r.applyReady(ctx, target,
-		configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDeleting, msg+": "+err.Error()),
+		configv1.TargetNotReady(configv1.TargetReasonDeleting, msg+": "+err.Error()),
 		target.Status.UsedReferences)
 }
 
 // readyFromRuntime maps the runtime phase onto the Ready condition.
 // datastoreUp reports whether the datastore exists with the desired refs.
-func readyFromRuntime(st targetmanager.RuntimeStatus) (cond condv1alpha1.Condition, requeue time.Duration, datastoreUp bool) {
+func readyFromRuntime(st targetmanager.RuntimeStatus) (cond condv1.Condition, requeue time.Duration, datastoreUp bool) {
 	withErr := func(msg string) string {
 		if st.LastError == "" {
 			return msg
@@ -272,40 +272,40 @@ func readyFromRuntime(st targetmanager.RuntimeStatus) (cond condv1alpha1.Conditi
 
 	switch st.Phase {
 	case targetmanager.PhaseRunning:
-		return configv1alpha1.TargetReady(st.RecoveryMsg), 0, true
+		return configv1.TargetReady(st.RecoveryMsg), 0, true
 
 	case targetmanager.PhaseRecovering:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonRecovering,
+		return configv1.TargetNotReady(configv1.TargetReasonRecovering,
 			withErr("recovering configs")), fallbackRequeue, true
 
 	case targetmanager.PhaseRecoveryFailed:
 		// terminal: only a human (annotation / target change) moves this on
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonRecoveryFailed,
+		return configv1.TargetNotReady(configv1.TargetReasonRecoveryFailed,
 			fmt.Sprintf("config recovery failed, manual intervention required: %s; fix the configs, then set annotation %s to a new value to retry",
-				st.LastError, configv1alpha1.AnnotationRecoveryRetry)), 0, true
+				st.LastError, configv1.AnnotationRecoveryRetry)), 0, true
 
 	case targetmanager.PhaseDegraded:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDatastoreFailed,
+		return configv1.TargetNotReady(configv1.TargetReasonDatastoreFailed,
 			withErr("datastore failed")), fallbackRequeue, false
 
 	case targetmanager.PhaseEnsuringDatastore:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDatastoreNotReady,
+		return configv1.TargetNotReady(configv1.TargetReasonDatastoreNotReady,
 			withErr("ensuring datastore")), fallbackRequeue, false
 
 	case targetmanager.PhaseWaitingForDS:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDataServerNotReady,
+		return configv1.TargetNotReady(configv1.TargetReasonDataServerNotReady,
 			withErr("waiting for dataserver")), fallbackRequeue, false
 
 	case targetmanager.PhasePending:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonInitializing,
+		return configv1.TargetNotReady(configv1.TargetReasonInitializing,
 			"initializing target runtime"), fallbackRequeue, false
 
 	case targetmanager.PhaseDeleting:
-		return configv1alpha1.TargetNotReady(configv1alpha1.TargetReasonDeleting,
+		return configv1.TargetNotReady(configv1.TargetReasonDeleting,
 			"target runtime stopping"), fallbackRequeue, false
 
 	default:
-		return configv1alpha1.TargetNotReady(condv1alpha1.ConditionReasonUnknown,
+		return configv1.TargetNotReady(condv1.ConditionReasonUnknown,
 			fmt.Sprintf("unknown runtime phase %q", st.Phase)), fallbackRequeue, false
 	}
 }
@@ -316,13 +316,13 @@ func readyFromRuntime(st targetmanager.RuntimeStatus) (cond condv1alpha1.Conditi
 // TargetReady/TargetNotReady bound the message deterministically, so a
 // repeated long error is the same status and the apiserver drops the write.
 // An event is recorded when status or reason changes, not on message churn.
-func (r *reconciler) applyReady(ctx context.Context, target *configv1alpha1.Target, newCond condv1alpha1.Condition, usedRefs *configv1alpha1.TargetStatusUsedReferences) error {
+func (r *reconciler) applyReady(ctx context.Context, target *configv1.Target, newCond condv1.Condition, usedRefs *configv1.TargetStatusUsedReferences) error {
 	log.FromContext(ctx).Debug("applyReady", "ready", newCond.IsTrue(), "reason", newCond.Reason, "msg", newCond.Message)
 	return errors.Wrap(r.ready.Write(ctx, target, resource.StatusUpdate{
-		Conditions: []condv1alpha1.Condition{newCond},
-		Build: func(conds []condv1alpha1.Condition, rv string) runtime.ApplyConfiguration {
-			ac := configv1alpha1apply.Target(target.Name, target.Namespace).
-				WithStatus(configv1alpha1apply.TargetStatus().
+		Conditions: []condv1.Condition{newCond},
+		Build: func(conds []condv1.Condition, rv string) runtime.ApplyConfiguration {
+			ac := configv1apply.Target(target.Name, target.Namespace).
+				WithStatus(configv1apply.TargetStatus().
 					WithConditions(conds...).
 					WithUsedReferences(usedRefsToApply(usedRefs)),
 				)
@@ -337,10 +337,10 @@ func (r *reconciler) applyReady(ctx context.Context, target *configv1alpha1.Targ
 // dropLegacyConditions removes condition types that were folded into Ready.
 // SSA cannot remove entries owned by other (retired) field managers, so this
 // uses a plain status patch. Returns true if it patched.
-func (r *reconciler) dropLegacyConditions(ctx context.Context, target *configv1alpha1.Target) (bool, error) {
-	kept := make([]condv1alpha1.Condition, 0, len(target.Status.Conditions))
+func (r *reconciler) dropLegacyConditions(ctx context.Context, target *configv1.Target) (bool, error) {
+	kept := make([]condv1.Condition, 0, len(target.Status.Conditions))
 	for _, c := range target.Status.Conditions {
-		if slices.Contains(configv1alpha1.LegacyTargetConditionTypes, condv1alpha1.ConditionType(c.Type)) {
+		if slices.Contains(configv1.LegacyTargetConditionTypes, condv1.ConditionType(c.Type)) {
 			continue
 		}
 		kept = append(kept, c)
@@ -361,8 +361,8 @@ func (r *reconciler) dropLegacyConditions(ctx context.Context, target *configv1a
 	return true, nil
 }
 
-func (r *reconciler) deleteDeviation(ctx context.Context, target *configv1alpha1.Target) error {
-	deviation := &configv1alpha1.Deviation{}
+func (r *reconciler) deleteDeviation(ctx context.Context, target *configv1.Target) error {
+	deviation := &configv1.Deviation{}
 	deviation.Name = target.Name
 	deviation.Namespace = target.Namespace
 	if err := r.client.Delete(ctx, deviation); err != nil {
@@ -373,24 +373,24 @@ func (r *reconciler) deleteDeviation(ctx context.Context, target *configv1alpha1
 	return nil
 }
 
-func (r *reconciler) getConnProfile(ctx context.Context, key types.NamespacedName) (*invv1alpha1.TargetConnectionProfile, error) {
-	profile := &invv1alpha1.TargetConnectionProfile{}
+func (r *reconciler) getConnProfile(ctx context.Context, key types.NamespacedName) (*invv1.TargetConnectionProfile, error) {
+	profile := &invv1.TargetConnectionProfile{}
 	if err := r.client.Get(ctx, key, profile); err != nil {
 		if resource.IgnoreNotFound(err) != nil {
 			return nil, err
 		}
-		return invv1alpha1.DefaultTargetConnectionProfile(), nil
+		return invv1.DefaultTargetConnectionProfile(), nil
 	}
 	return profile, nil
 }
 
-func (r *reconciler) getSyncProfile(ctx context.Context, key types.NamespacedName) (*invv1alpha1.TargetSyncProfile, error) {
-	profile := &invv1alpha1.TargetSyncProfile{}
+func (r *reconciler) getSyncProfile(ctx context.Context, key types.NamespacedName) (*invv1.TargetSyncProfile, error) {
+	profile := &invv1.TargetSyncProfile{}
 	if err := r.client.Get(ctx, key, profile); err != nil {
 		if resource.IgnoreNotFound(err) != nil {
 			return nil, err
 		}
-		return invv1alpha1.DefaultTargetSyncProfile(), nil
+		return invv1.DefaultTargetSyncProfile(), nil
 	}
 	return profile, nil
 }
@@ -403,12 +403,12 @@ func (r *reconciler) getSecret(ctx context.Context, key types.NamespacedName) (*
 	return secret, nil
 }
 
-func (r *reconciler) isSchemaReady(ctx context.Context, target *configv1alpha1.Target) (bool, string, error) {
+func (r *reconciler) isSchemaReady(ctx context.Context, target *configv1.Target) (bool, string, error) {
 	if target.Status.DiscoveryInfo == nil {
 		return false, "target has no discovery info", nil
 	}
 
-	schemaList := &invv1alpha1.SchemaList{}
+	schemaList := &invv1.SchemaList{}
 	opts := []client.ListOption{
 		client.InNamespace(target.Namespace),
 	}
@@ -419,7 +419,7 @@ func (r *reconciler) isSchemaReady(ctx context.Context, target *configv1alpha1.T
 	for _, schema := range schemaList.Items {
 		if schema.Spec.Provider == target.Status.DiscoveryInfo.Provider &&
 			schema.Spec.Version == target.Status.DiscoveryInfo.Version {
-			schemaCondition := schema.GetCondition(condv1alpha1.ConditionTypeReady)
+			schemaCondition := schema.GetCondition(condv1.ConditionTypeReady)
 			msg := schemaCondition.Message
 			if !schemaCondition.IsTrue() && msg == "" {
 				msg = fmt.Sprintf("schema %s/%s not ready", schema.Spec.Provider, schema.Spec.Version)
@@ -431,8 +431,8 @@ func (r *reconciler) isSchemaReady(ctx context.Context, target *configv1alpha1.T
 		target.Status.DiscoveryInfo.Provider, target.Status.DiscoveryInfo.Version), nil
 }
 
-func (r *reconciler) getCreateDataStoreRequest(ctx context.Context, target *configv1alpha1.Target) (*sdcpb.CreateDataStoreRequest, *configv1alpha1.TargetStatusUsedReferences, error) {
-	usedReferences := &configv1alpha1.TargetStatusUsedReferences{}
+func (r *reconciler) getCreateDataStoreRequest(ctx context.Context, target *configv1.Target) (*sdcpb.CreateDataStoreRequest, *configv1.TargetStatusUsedReferences, error) {
+	usedReferences := &configv1.TargetStatusUsedReferences{}
 
 	if target.Spec.SyncProfile == nil {
 		return nil, nil, fmt.Errorf("target %s has no syncProfile", target.GetName())
@@ -500,7 +500,7 @@ func (r *reconciler) getCreateDataStoreRequest(ctx context.Context, target *conf
 		},
 	}
 
-	if connProfile.Spec.Protocol == invv1alpha1.Protocol_GNMI {
+	if connProfile.Spec.Protocol == invv1.Protocol_GNMI {
 		targetName := ""
 		if connProfile.Spec.TargetName != nil {
 			targetName = *connProfile.Spec.TargetName
@@ -512,9 +512,9 @@ func (r *reconciler) getCreateDataStoreRequest(ctx context.Context, target *conf
 			},
 		}
 	}
-	if connProfile.Spec.Protocol == invv1alpha1.Protocol_NETCONF {
+	if connProfile.Spec.Protocol == invv1.Protocol_NETCONF {
 		commitCandidate := sdcpb.CommitCandidate_COMMIT_CANDIDATE
-		if connProfile.CommitCandidate() == invv1alpha1.CommitCandidate_Running {
+		if connProfile.CommitCandidate() == invv1.CommitCandidate_Running {
 			commitCandidate = sdcpb.CommitCandidate_COMMIT_RUNNING
 		}
 		req.Target.ProtocolOptions = &sdcpb.Target_NetconfOpts{
@@ -527,16 +527,16 @@ func (r *reconciler) getCreateDataStoreRequest(ctx context.Context, target *conf
 		}
 	}
 
-	req.Sync = invv1alpha1.GetSyncProfile(syncProfile, req.Target)
+	req.Sync = invv1.GetSyncProfile(syncProfile, req.Target)
 
 	return req, usedReferences, nil
 }
 
-func usedRefsToApply(refs *configv1alpha1.TargetStatusUsedReferences) *configv1alpha1apply.TargetStatusUsedReferencesApplyConfiguration {
+func usedRefsToApply(refs *configv1.TargetStatusUsedReferences) *configv1apply.TargetStatusUsedReferencesApplyConfiguration {
 	if refs == nil {
 		return nil
 	}
-	a := configv1alpha1apply.TargetStatusUsedReferences()
+	a := configv1apply.TargetStatusUsedReferences()
 	if refs.SecretResourceVersion != "" {
 		a.WithSecretResourceVersion(refs.SecretResourceVersion)
 	}

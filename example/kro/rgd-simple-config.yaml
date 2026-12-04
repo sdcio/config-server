@@ -21,7 +21,7 @@ spec:
   resources:
     - id: config
       template:
-        apiVersion: config.sdcio.dev/v1alpha1
+        apiVersion: config.sdcio.dev/v1
         kind: Config
         metadata:
           name: ${schema.metadata.name}

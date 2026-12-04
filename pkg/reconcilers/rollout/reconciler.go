@@ -28,11 +28,11 @@ import (
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
 	pkgerrors "github.com/pkg/errors"
-	condv1alpha1 "github.com/sdcio/config-server/apis/condition/v1alpha1"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	configapi "github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
-	invv1alpha1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
+	invv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/inv/v1"
 	"github.com/sdcio/config-server/pkg/git/auth/secret"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
@@ -79,7 +79,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		finalizer,
 		fieldmanagerfinalizer,
 		func(name, namespace string, finalizers ...string) runtime.ApplyConfiguration {
-			ac := invv1alpha1apply.Rollout(name, namespace)
+			ac := invv1apply.Rollout(name, namespace)
 			if len(finalizers) > 0 {
 				ac.WithFinalizers(finalizers...)
 			}
@@ -100,7 +100,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		For(&invv1alpha1.Rollout{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&invv1.Rollout{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Complete(r)
 }
 
@@ -116,7 +116,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	log := log.FromContext(ctx)
 	log.Info("reconcile")
 
-	rollout := &invv1alpha1.Rollout{}
+	rollout := &invv1.Rollout{}
 	if err := r.client.Get(ctx, req.NamespacedName, rollout); err != nil {
 		// if the resource no longer exists the reconcile loop is done
 		if !k8serrors.IsNotFound(err) {
@@ -129,16 +129,16 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	if !rollout.GetDeletionTimestamp().IsZero() {
 		// Remove all configs from the system
-		existingConfigList := &configv1alpha1.ConfigList{}
+		existingConfigList := &configv1.ConfigList{}
 		if err := r.client.List(ctx, existingConfigList); err != nil {
-			return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot get existing configs from apiserver"), true, err)
+			return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot get existing configs from apiserver"), true, err)
 		}
 
 		// Calculate the deleted configs with an empty newTargetUpdateConfigStore since we are deleting
 		newTargetUpdateConfigStore := memstore.NewStore[storebackend.Storer[*configapi.Config]]() // empty
 		newTargetDeleteConfigStore, err := getToBeDeletedconfigs(ctx, newTargetUpdateConfigStore, existingConfigList)
 		if err != nil {
-			return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot calculate deleted configs"), true, err)
+			return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot calculate deleted configs"), true, err)
 		}
 
 		tm := NewTransactionManager(
@@ -151,16 +151,16 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		)
 		targetStatus, err := tm.TransactToAllTargets(ctx, rollout.Spec.Ref)
 		if err != nil {
-			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Rollout("delete transaction failed"), false, err)
+			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Rollout("delete transaction failed"), false, err)
 		}
 
 		if err := r.updateConfigFromAPIServer(ctx, newTargetUpdateConfigStore, newTargetDeleteConfigStore); err != nil {
-			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Rollout("cannot remove cr resources from apiserver"), true, err)
+			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Rollout("cannot remove cr resources from apiserver"), true, err)
 		}
 
 		// remove the finalizer
 		if err := r.finalizer.RemoveFinalizer(ctx, rollout); err != nil {
-			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Rollout("cannot remove finalizer"), true, err)
+			return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Rollout("cannot remove finalizer"), true, err)
 		}
 		// done deleting
 		return ctrl.Result{}, nil
@@ -168,25 +168,25 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	if err := r.finalizer.AddFinalizer(ctx, rollout); err != nil {
 		// we always retry when status fails -> optimistic concurrency
-		return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot add finalizer"), true, err)
+		return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot add finalizer"), true, err)
 	}
 
 	newTargetUpdateConfigStore, err := r.workspaceReader.GetConfigs(ctx, rollout)
 	if err != nil {
 		// we always retry when status fails -> optimistic concurrency
-		return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot get configs from git"), true, err)
+		return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot get configs from git"), true, err)
 	}
 
-	configList := &configv1alpha1.ConfigList{}
+	configList := &configv1.ConfigList{}
 	if err := r.client.List(ctx, configList); err != nil {
 		// we always retry when status fails -> optimistic concurrency
-		return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot get existing configs from apiserver"), true, err)
+		return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot get existing configs from apiserver"), true, err)
 	}
 
 	newTargetDeleteConfigStore, err := getToBeDeletedconfigs(ctx, newTargetUpdateConfigStore, configList)
 	if err != nil {
 		// we always retry when status fails -> optimistic concurrency
-		return r.handleStatus(ctx, rolloutOrig, nil, condv1alpha1.Rollout("cannot calculate deleted configs"), true, err)
+		return r.handleStatus(ctx, rolloutOrig, nil, condv1.Rollout("cannot calculate deleted configs"), true, err)
 	}
 
 	tm := NewTransactionManager(
@@ -199,20 +199,20 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	)
 	targetStatus, err := tm.TransactToAllTargets(ctx, rollout.Spec.Ref)
 	if err != nil {
-		return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Failed("transaction failed"), false, err)
+		return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Failed("transaction failed"), false, err)
 	}
 
 	if err := r.updateConfigFromAPIServer(ctx, newTargetUpdateConfigStore, newTargetDeleteConfigStore); err != nil {
-		return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Rollout("cannot update api resources"), true, err)
+		return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Rollout("cannot update api resources"), true, err)
 	}
 	// workspace ready -> rollout done and reference match
-	return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1alpha1.Ready(), false, nil)
+	return r.handleStatus(ctx, rolloutOrig, targetStatus, condv1.Ready(), false, nil)
 }
 
 func getToBeDeletedconfigs(
 	ctx context.Context,
 	newTargetConfigStore storebackend.Storer[storebackend.Storer[*configapi.Config]],
-	existingConfigList *configv1alpha1.ConfigList,
+	existingConfigList *configv1.ConfigList,
 ) (storebackend.Storer[storebackend.Storer[*configapi.Config]], error) {
 
 	log := log.FromContext(ctx)
@@ -225,7 +225,7 @@ func getToBeDeletedconfigs(
 		}
 
 		internalcfg := &configapi.Config{}
-		if err := configv1alpha1.Convert_v1alpha1_Config_To_config_Config(&existingConfig, internalcfg, nil); err != nil {
+		if err := configv1.Convert_v1_Config_To_config_Config(&existingConfig, internalcfg, nil); err != nil {
 			return newTargetDeleteConfigStore, err
 		}
 
@@ -327,9 +327,9 @@ func (r *reconciler) updateConfigFromAPIServer(ctx context.Context, updateStore,
 
 func (r *reconciler) handleStatus(
 	ctx context.Context,
-	rollout *invv1alpha1.Rollout,
-	targetStatus storebackend.Storer[invv1alpha1.RolloutTargetStatus],
-	condition condv1alpha1.Condition,
+	rollout *invv1.Rollout,
+	targetStatus storebackend.Storer[invv1.RolloutTargetStatus],
+	condition condv1.Condition,
 	requeue bool,
 	err error,
 ) (ctrl.Result, error) {
@@ -340,25 +340,25 @@ func (r *reconciler) handleStatus(
 	}
 
 	newTargets := getTargetStatus(ctx, targetStatus)
-	oldCond := rollout.GetCondition(condv1alpha1.ConditionType(condition.Type))
+	oldCond := rollout.GetCondition(condv1.ConditionType(condition.Type))
 
 	if condition.Equal(oldCond) && reflect.DeepEqual(newTargets, rollout.Status.Targets) {
 		log.Info("handleStatus -> no change")
 		return ctrl.Result{Requeue: requeue}, nil
 	}
 
-	if condition.Type == string(condv1alpha1.ConditionTypeReady) {
+	if condition.Type == string(condv1.ConditionTypeReady) {
 		reconcilers.RecordEvent(r.recorder, rollout, corev1.EventTypeNormal, crName, fmt.Sprintf("ready ref %s", rollout.Spec.Ref))
 	} else {
 		log.Error(condition.Message)
 		reconcilers.RecordEvent(r.recorder, rollout, corev1.EventTypeWarning, crName, condition.Message)
 	}
 
-	statusApply := invv1alpha1apply.RolloutStatus().
+	statusApply := invv1apply.RolloutStatus().
 		WithConditions(condition).
 		WithTargets(rolloutTargetStatusToApply(newTargets)...)
 
-	applyConfig := invv1alpha1apply.Rollout(rollout.Name, rollout.Namespace).
+	applyConfig := invv1apply.Rollout(rollout.Name, rollout.Namespace).
 		WithStatus(statusApply)
 
 	result := ctrl.Result{Requeue: requeue}
@@ -370,15 +370,15 @@ func (r *reconciler) handleStatus(
 }
 
 // getTargetStatus is a convenience fn to reflect the target status in the Status field of the CR
-func getTargetStatus(ctx context.Context, storeTargetStatus storebackend.Storer[invv1alpha1.RolloutTargetStatus]) []invv1alpha1.RolloutTargetStatus {
+func getTargetStatus(ctx context.Context, storeTargetStatus storebackend.Storer[invv1.RolloutTargetStatus]) []invv1.RolloutTargetStatus {
 	log := log.FromContext(ctx)
-	targetStatus := []invv1alpha1.RolloutTargetStatus{}
+	targetStatus := []invv1.RolloutTargetStatus{}
 
 	if storeTargetStatus == nil {
 		return targetStatus
 	}
 
-	if err := storeTargetStatus.List(ctx, func(ctx context.Context, k storebackend.Key, rts invv1alpha1.RolloutTargetStatus) {
+	if err := storeTargetStatus.List(ctx, func(ctx context.Context, k storebackend.Key, rts invv1.RolloutTargetStatus) {
 		targetStatus = append(targetStatus, rts)
 	}); err != nil {
 		log.Error("list failed", "err", err)
@@ -390,10 +390,10 @@ func getTargetStatus(ctx context.Context, storeTargetStatus storebackend.Storer[
 	return targetStatus
 }
 
-func rolloutTargetStatusToApply(targets []invv1alpha1.RolloutTargetStatus) []*invv1alpha1apply.RolloutTargetStatusApplyConfiguration {
-	result := make([]*invv1alpha1apply.RolloutTargetStatusApplyConfiguration, 0, len(targets))
+func rolloutTargetStatusToApply(targets []invv1.RolloutTargetStatus) []*invv1apply.RolloutTargetStatusApplyConfiguration {
+	result := make([]*invv1apply.RolloutTargetStatusApplyConfiguration, 0, len(targets))
 	for _, t := range targets {
-		result = append(result, invv1alpha1apply.RolloutTargetStatus().
+		result = append(result, invv1apply.RolloutTargetStatus().
 			WithName(t.Name),
 		)
 	}

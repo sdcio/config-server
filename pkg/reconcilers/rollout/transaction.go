@@ -27,8 +27,8 @@ import (
 	memstore "github.com/henderiw/apiserver-store/pkg/storebackend/memory"
 	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	v1 "k8s.io/api/flowcontrol/v1"
@@ -47,7 +47,7 @@ type transactionManager struct {
 	skipUnavailableTarget bool
 	// derived
 	targets      sets.Set[types.NamespacedName]
-	targetStatus storebackend.Storer[invv1alpha1.RolloutTargetStatus]
+	targetStatus storebackend.Storer[invv1.RolloutTargetStatus]
 }
 
 func NewTransactionManager(
@@ -63,7 +63,7 @@ func NewTransactionManager(
 		client:                     client,
 		globalTimeout:              globalTimeout,
 		targetTimeout:              targetTimeout,
-		targetStatus:               memstore.NewStore[invv1alpha1.RolloutTargetStatus](),
+		targetStatus:               memstore.NewStore[invv1.RolloutTargetStatus](),
 		targets:                    sets.New[types.NamespacedName](),
 		skipUnavailableTarget:      skipUnavailableTarget,
 	}
@@ -86,7 +86,7 @@ func (r *transactionManager) calculateTargets(ctx context.Context) {
 	}
 }
 
-func (r *transactionManager) TransactToAllTargets(ctx context.Context, transactionID string) (storebackend.Storer[invv1alpha1.RolloutTargetStatus], error) {
+func (r *transactionManager) TransactToAllTargets(ctx context.Context, transactionID string) (storebackend.Storer[invv1.RolloutTargetStatus], error) {
 	// initialize the global transaction timeout
 	ctx, globalCancel := context.WithTimeout(ctx, r.globalTimeout)
 	defer globalCancel()
@@ -98,11 +98,11 @@ func (r *transactionManager) TransactToAllTargets(ctx context.Context, transacti
 	done := make(chan struct{})
 
 	for _, targetKey := range r.targets.UnsortedList() {
-		t := &configv1alpha1.Target{}
+		t := &configv1.Target{}
 		if err := r.client.Get(ctx, targetKey, t); err != nil {
 			// target unavailable -> we continue for now
-			targetStatus := invv1alpha1.RolloutTargetStatus{Name: targetKey.String()}
-			targetStatus.SetConditions(invv1alpha1.ConfigApplyUnavailable(fmt.Sprintf("target unavailable %s", err.Error())))
+			targetStatus := invv1.RolloutTargetStatus{Name: targetKey.String()}
+			targetStatus.SetConditions(invv1.ConfigApplyUnavailable(fmt.Sprintf("target unavailable %s", err.Error())))
 			_ = r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus)
 			if r.skipUnavailableTarget {
 				globalCancel()
@@ -112,8 +112,8 @@ func (r *transactionManager) TransactToAllTargets(ctx context.Context, transacti
 		}
 		if !t.IsReady() {
 			// target unavailable -> we continue for now
-			targetStatus := invv1alpha1.RolloutTargetStatus{Name: targetKey.String()}
-			targetStatus.SetConditions(invv1alpha1.ConfigApplyUnavailable("target not ready"))
+			targetStatus := invv1.RolloutTargetStatus{Name: targetKey.String()}
+			targetStatus.SetConditions(invv1.ConfigApplyUnavailable("target not ready"))
 			_ = r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus)
 			if r.skipUnavailableTarget {
 				globalCancel()
@@ -124,27 +124,27 @@ func (r *transactionManager) TransactToAllTargets(ctx context.Context, transacti
 
 		wg.Add(1)
 		go func(targetKey types.NamespacedName) {
-			targetStatus := invv1alpha1.RolloutTargetStatus{Name: targetKey.String()}
+			targetStatus := invv1.RolloutTargetStatus{Name: targetKey.String()}
 			defer wg.Done()
 			select {
 			case <-ctx.Done():
 				log.Error("global timeout reached")
 				// Timeout reached, exit goroutine
-				targetStatus.SetConditions(invv1alpha1.ConfigApplyFailed("transaction timeout"))
+				targetStatus.SetConditions(invv1.ConfigApplyFailed("transaction timeout"))
 				_ = r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus)
 				return
 			default:
 				if err := r.applyConfigToTarget(ctx, targetKey, transactionID); err != nil {
 					// Apply failed
 					log.Error("apply failed", "target", targetKey.String(), "error", err.Error())
-					targetStatus.SetConditions(invv1alpha1.ConfigApplyFailed(err.Error()))
+					targetStatus.SetConditions(invv1.ConfigApplyFailed(err.Error()))
 					_ = r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus)
 					errChan <- fmt.Errorf("target %s failed: %w", targetKey.String(), err)
 					return
 				}
 				// Apply success
 				log.Debug("apply success", "target", targetKey.String())
-				targetStatus.SetConditions(invv1alpha1.ConfigApplyReady())
+				targetStatus.SetConditions(invv1.ConfigApplyReady())
 				_ = r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus)
 				return
 			}
@@ -181,22 +181,22 @@ func (r *transactionManager) RollbackTargets(ctx context.Context, transactionID 
 	for _, targetKey := range r.targets.UnsortedList() {
 		targetStatus, err := r.targetStatus.Get(ctx, storebackend.KeyFromNSN(targetKey))
 		if err != nil {
-			targetStatus := invv1alpha1.RolloutTargetStatus{Name: targetKey.String()}
-			targetStatus.SetConditions(invv1alpha1.ConfigApplyUnknown())
+			targetStatus := invv1.RolloutTargetStatus{Name: targetKey.String()}
+			targetStatus.SetConditions(invv1.ConfigApplyUnknown())
 			if err := r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus); err != nil {
 				log.Error("target status update failed", "err", err)
 			}
 			continue
 		}
-		if targetStatus.GetCondition(invv1alpha1.ConditionTypeConfigApply).Reason != string(invv1alpha1.ConditionReasonUnavailable) &&
-			v1.ConditionStatus(targetStatus.GetCondition(invv1alpha1.ConditionTypeConfigApply).Status) == v1.ConditionTrue {
+		if targetStatus.GetCondition(invv1.ConditionTypeConfigApply).Reason != string(invv1.ConditionReasonUnavailable) &&
+			v1.ConditionStatus(targetStatus.GetCondition(invv1.ConditionTypeConfigApply).Status) == v1.ConditionTrue {
 			wg.Add(1)
 			go func(targetKey types.NamespacedName) {
 				defer wg.Done()
 				if err := r.cancel(ctx, targetKey, transactionID); err != nil {
-					targetStatus.SetConditions(invv1alpha1.ConfigCancelFailed(err.Error()))
+					targetStatus.SetConditions(invv1.ConfigCancelFailed(err.Error()))
 				} else {
-					targetStatus.SetConditions(invv1alpha1.ConfigCancelReady())
+					targetStatus.SetConditions(invv1.ConfigCancelReady())
 				}
 				if err := r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus); err != nil {
 					log.Error("target status update failed", "err", err)
@@ -217,25 +217,25 @@ func (r *transactionManager) ConfirmTargets(ctx context.Context, transactionID s
 		// We dont check the skip flag here since this is covered when we enter the loop
 		targetStatus, err := r.targetStatus.Get(ctx, storebackend.KeyFromNSN(targetKey))
 		if err != nil {
-			targetStatus := invv1alpha1.RolloutTargetStatus{Name: targetKey.String()}
-			targetStatus.SetConditions(invv1alpha1.ConfigApplyUnknown())
+			targetStatus := invv1.RolloutTargetStatus{Name: targetKey.String()}
+			targetStatus.SetConditions(invv1.ConfigApplyUnknown())
 			if err := r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus); err != nil {
 				log.Error("target status update failed", "err", err)
 			}
 			continue
 		}
-		if targetStatus.GetCondition(invv1alpha1.ConditionTypeConfigApply).Reason != string(invv1alpha1.ConditionReasonUnavailable) &&
-			v1.ConditionStatus(targetStatus.GetCondition(invv1alpha1.ConditionTypeConfigApply).Status) == v1.ConditionTrue {
+		if targetStatus.GetCondition(invv1.ConditionTypeConfigApply).Reason != string(invv1.ConditionReasonUnavailable) &&
+			v1.ConditionStatus(targetStatus.GetCondition(invv1.ConditionTypeConfigApply).Status) == v1.ConditionTrue {
 			wg.Add(1)
 			go func(targetKey types.NamespacedName) {
 				defer wg.Done()
 				if err := r.confirm(ctx, targetKey, transactionID); err != nil {
-					targetStatus.SetConditions(invv1alpha1.ConfigConfirmFailed(err.Error()))
+					targetStatus.SetConditions(invv1.ConfigConfirmFailed(err.Error()))
 					mu.Lock()
 					errs = errors.Join(errs, err)
 					mu.Unlock()
 				} else {
-					targetStatus.SetConditions(invv1alpha1.ConfigConfirmReady())
+					targetStatus.SetConditions(invv1.ConfigConfirmReady())
 				}
 				if err := r.targetStatus.Update(ctx, storebackend.KeyFromNSN(targetKey), targetStatus); err != nil {
 					log.Error("target status update failed", "err", err)

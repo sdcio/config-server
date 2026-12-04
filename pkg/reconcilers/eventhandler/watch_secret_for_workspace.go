@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -65,7 +65,7 @@ func (r *SecretForWorkspaceEventHandler) add(ctx context.Context, obj runtime.Ob
 	ctx = ctrlconfig.InitContext(ctx, r.ControllerName, types.NamespacedName{Namespace: "secret-event", Name: secret.GetName()})
 	log := log.FromContext(ctx)
 
-	workspaceList := &invv1alpha1.WorkspaceList{}
+	workspaceList := &invv1.WorkspaceList{}
 	if err := r.Client.List(ctx, workspaceList); err != nil {
 		log.Error("cannot list object", "error", err)
 		return

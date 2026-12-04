@@ -21,7 +21,7 @@ import (
 
 	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/apis/config"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -29,14 +29,14 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-func (r *dr) applyTargetDeviationCR(ctx context.Context, target *configv1alpha1.Target) error {
+func (r *dr) applyTargetDeviationCR(ctx context.Context, target *configv1.Target) error {
 	deviationCR, err := r.newDeviationCR(ctx, target)
 	if err != nil {
 		return err
 	}
 	log := log.FromContext(ctx).With("targetName", deviationCR.Name)
 	// check if the target already exists
-	curDeviationCR := &configv1alpha1.Deviation{}
+	curDeviationCR := &configv1.Deviation{}
 	if err := r.client.Get(ctx, types.NamespacedName{
 		Namespace: deviationCR.Namespace,
 		Name:      deviationCR.Name,
@@ -53,7 +53,7 @@ func (r *dr) applyTargetDeviationCR(ctx context.Context, target *configv1alpha1.
 	return nil
 }
 
-func (r *dr) newDeviationCR(_ context.Context, target *configv1alpha1.Target) (*configv1alpha1.Deviation, error) {
+func (r *dr) newDeviationCR(_ context.Context, target *configv1.Target) (*configv1.Deviation, error) {
 	labels, err := r.cfg.CR.GetDiscoveryParameters().GetTargetLabels(r.cfg.CR.GetName())
 	if err != nil {
 		return nil, err
@@ -64,9 +64,9 @@ func (r *dr) newDeviationCR(_ context.Context, target *configv1alpha1.Target) (*
 		return nil, err
 	}
 
-	return &configv1alpha1.Deviation{
+	return &configv1.Deviation{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        configv1alpha1.DeviationName(configv1alpha1.DeviationType_TARGET, target.Name),
+			Name:        configv1.DeviationName(configv1.DeviationType_TARGET, target.Name),
 			Namespace:   target.Namespace,
 			Labels:      labels,
 			Annotations: anno,
@@ -82,10 +82,10 @@ func (r *dr) newDeviationCR(_ context.Context, target *configv1alpha1.Target) (*
 					Controller: ptr.To[bool](true),
 				}},
 		},
-		Spec: configv1alpha1.DeviationSpec{
-			DeviationType: ptr.To(configv1alpha1.DeviationType_TARGET),
-			Deviations:    []configv1alpha1.ConfigDeviation{},
+		Spec: configv1.DeviationSpec{
+			DeviationType: ptr.To(configv1.DeviationType_TARGET),
+			Deviations:    []configv1.ConfigDeviation{},
 		},
-		Status: configv1alpha1.DeviationStatus{},
+		Status: configv1.DeviationStatus{},
 	}, nil
 }

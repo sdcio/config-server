@@ -21,7 +21,7 @@ import (
 	"path"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/git"
 	"github.com/sdcio/config-server/pkg/git/auth"
 	"k8s.io/apimachinery/pkg/types"
@@ -31,7 +31,7 @@ type gitDownloader struct {
 	providerDownloader
 }
 
-func newGitDownloader(destDir, namespace string, schemaRepo *invv1alpha1.SchemaSpecRepository, credentialResolver auth.CredentialResolver) *gitDownloader {
+func newGitDownloader(destDir, namespace string, schemaRepo *invv1.SchemaSpecRepository, credentialResolver auth.CredentialResolver) *gitDownloader {
 	return &gitDownloader{
 		providerDownloader{
 			destDir:            destDir,
@@ -54,7 +54,7 @@ func (l *gitDownloader) Download(ctx context.Context) (string, error) {
 	repo.SetLocalPath(repoPath)
 
 	// set branch or tag
-	if l.schemaRepo.Kind == invv1alpha1.BranchTagKindBranch {
+	if l.schemaRepo.Kind == invv1.BranchTagKindBranch {
 		repo.SetBranch(l.schemaRepo.Ref)
 	} else {
 		// set the git tag that we're after

@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -65,7 +65,7 @@ func (r *SecretForSchemaEventHandler) add(ctx context.Context, obj runtime.Objec
 	ctx = ctrlconfig.InitContext(ctx, r.ControllerName, types.NamespacedName{Namespace: "secret-event", Name: secret.GetName()})
 	log := log.FromContext(ctx)
 
-	schemaList := &invv1alpha1.SchemaList{}
+	schemaList := &invv1.SchemaList{}
 	if err := r.Client.List(ctx, schemaList); err != nil {
 		log.Error("cannot list object", "error", err)
 		return

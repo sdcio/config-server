@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"github.com/henderiw/logger/log"
-	configv1alpha1 "github.com/sdcio/config-server/apis/config/v1alpha1"
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -57,14 +57,14 @@ func (r *ConfigForConfigSetEventHandler) Generic(ctx context.Context, evt event.
 }
 
 func (r *ConfigForConfigSetEventHandler) add(ctx context.Context, obj runtime.Object, queue adder) {
-	config, ok := obj.(*configv1alpha1.Config)
+	config, ok := obj.(*configv1.Config)
 	if !ok {
 		return
 	}
 	ctx = ctrlconfig.InitContext(ctx, r.ControllerName, types.NamespacedName{Namespace: "config-event", Name: config.GetName()})
 	log := log.FromContext(ctx)
 
-	configSetList := &configv1alpha1.ConfigSetList{}
+	configSetList := &configv1.ConfigSetList{}
 	if err := r.Client.List(ctx, configSetList); err != nil {
 		log.Error("cannot list object", "error", err)
 		return

@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	invv1alpha1 "github.com/sdcio/config-server/apis/inv/v1alpha1"
+	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,50 +38,50 @@ func newTestRuntime() *TargetRuntime {
 func gnmiReq(address string, port uint32) *sdcpb.CreateDataStoreRequest {
 	return &sdcpb.CreateDataStoreRequest{
 		Target: &sdcpb.Target{
-			Type:    string(invv1alpha1.Protocol_GNMI),
+			Type:    string(invv1.Protocol_GNMI),
 			Address: address,
 			Port:    port,
 		},
 	}
 }
 
-func withPort(sub *invv1alpha1.Subscription, port uint32) *invv1alpha1.Subscription {
+func withPort(sub *invv1.Subscription, port uint32) *invv1.Subscription {
 	sub.Spec.Port = port
 	return sub
 }
 
-func activeSub(crName string) *invv1alpha1.Subscription {
-	return newTestSub(crName, invv1alpha1.Encoding_ASCII,
-		onChange(crName, invv1alpha1.AdminState_ENABLED, testPath))
+func activeSub(crName string) *invv1.Subscription {
+	return newTestSub(crName, invv1.Encoding_ASCII,
+		onChange(crName, invv1.AdminState_ENABLED, testPath))
 }
 
 func TestCollectorAddress(t *testing.T) {
 	cases := map[string]struct {
 		desired     *sdcpb.CreateDataStoreRequest
-		subs        []*invv1alpha1.Subscription
+		subs        []*invv1.Subscription
 		wantAddress string
 		wantReason  string // substring; "" means eligible
 	}{
 		"nil desired": {
 			desired:    nil,
-			subs:       []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:       []*invv1.Subscription{activeSub("sub1")},
 			wantReason: "no target",
 		},
 		"nil target": {
 			desired:    &sdcpb.CreateDataStoreRequest{},
-			subs:       []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:       []*invv1.Subscription{activeSub("sub1")},
 			wantReason: "no target",
 		},
 		"netconf target": {
 			desired: &sdcpb.CreateDataStoreRequest{
 				Target: &sdcpb.Target{Type: "netconf", Address: "10.0.0.1", Port: 830},
 			},
-			subs:       []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:       []*invv1.Subscription{activeSub("sub1")},
 			wantReason: "not gnmi",
 		},
 		"empty address": {
 			desired:    gnmiReq("", 57400),
-			subs:       []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:       []*invv1.Subscription{activeSub("sub1")},
 			wantReason: "no address",
 		},
 		"no subscriptions": {
@@ -90,42 +90,42 @@ func TestCollectorAddress(t *testing.T) {
 		},
 		"only disabled subscriptions": {
 			desired: gnmiReq("10.0.0.1", 57400),
-			subs: []*invv1alpha1.Subscription{
-				newTestSub("sub1", invv1alpha1.Encoding_ASCII,
-					onChange("sub1", invv1alpha1.AdminState_DISABLED, testPath)),
+			subs: []*invv1.Subscription{
+				newTestSub("sub1", invv1.Encoding_ASCII,
+					onChange("sub1", invv1.AdminState_DISABLED, testPath)),
 			},
 			wantReason: "no active subscription paths",
 		},
 		"no port anywhere": {
 			desired:    gnmiReq("10.0.0.1", 0),
-			subs:       []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:       []*invv1.Subscription{activeSub("sub1")},
 			wantReason: "no port",
 		},
 		"target port only": {
 			desired:     gnmiReq("10.0.0.1", 57400),
-			subs:        []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:        []*invv1.Subscription{activeSub("sub1")},
 			wantAddress: "10.0.0.1:57400",
 		},
 		"subscription port only": {
 			desired:     gnmiReq("10.0.0.1", 0),
-			subs:        []*invv1alpha1.Subscription{withPort(activeSub("sub1"), 50051)},
+			subs:        []*invv1.Subscription{withPort(activeSub("sub1"), 50051)},
 			wantAddress: "10.0.0.1:50051",
 		},
 		"subscription port overrides target port": {
 			desired:     gnmiReq("10.0.0.1", 57400),
-			subs:        []*invv1alpha1.Subscription{withPort(activeSub("sub1"), 50051)},
+			subs:        []*invv1.Subscription{withPort(activeSub("sub1"), 50051)},
 			wantAddress: "10.0.0.1:50051",
 		},
 		"protocol is case-insensitive": {
 			desired: &sdcpb.CreateDataStoreRequest{
 				Target: &sdcpb.Target{Type: "GNMI", Address: "10.0.0.1", Port: 57400},
 			},
-			subs:        []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:        []*invv1.Subscription{activeSub("sub1")},
 			wantAddress: "10.0.0.1:57400",
 		},
 		"ipv6 address": {
 			desired:     gnmiReq("2001:db8::1", 57400),
-			subs:        []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:        []*invv1.Subscription{activeSub("sub1")},
 			wantAddress: "[2001:db8::1]:57400",
 		},
 	}
@@ -203,24 +203,24 @@ func TestReconcileCollectorStopsWhenIneligible(t *testing.T) {
 
 	cases := map[string]struct {
 		desired *sdcpb.CreateDataStoreRequest
-		subs    []*invv1alpha1.Subscription
+		subs    []*invv1.Subscription
 	}{
 		"no target": {
 			desired: nil,
-			subs:    []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:    []*invv1.Subscription{activeSub("sub1")},
 		},
 		"switched to netconf": {
 			desired: &sdcpb.CreateDataStoreRequest{
 				Target: &sdcpb.Target{Type: "netconf", Address: "10.0.0.1", Port: 830},
 			},
-			subs: []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs: []*invv1.Subscription{activeSub("sub1")},
 		},
 		"last subscription removed": {
 			desired: gnmiReq("10.0.0.1", 57400),
 		},
 		"no port": {
 			desired: gnmiReq("10.0.0.1", 0),
-			subs:    []*invv1alpha1.Subscription{activeSub("sub1")},
+			subs:    []*invv1.Subscription{activeSub("sub1")},
 		},
 	}
 
