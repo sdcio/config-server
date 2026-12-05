@@ -358,6 +358,70 @@ func TestRuntimeNotifiesOnStatusChange(t *testing.T) {
 	assert.Equal(t, "1 warning", rt.Status().RecoveryMsg)
 }
 
+// The device connection state reported by the dataserver is recorded;
+// only NOT_CONNECTED blocks, so a dataserver that does not report it (UNKNOWN)
+// changes nothing.
+func TestRecordTargetConnection(t *testing.T) {
+	cases := map[string]struct {
+		target       *sdcpb.Target
+		disconnected bool
+		details      string
+	}{
+		"connected": {
+			target: &sdcpb.Target{Status: sdcpb.TargetStatus_CONNECTED},
+		},
+		"not connected": {
+			target:       &sdcpb.Target{Status: sdcpb.TargetStatus_NOT_CONNECTED, StatusDetails: "connection not initialized"},
+			disconnected: true, details: "connection not initialized",
+		},
+		"unknown does not block": {
+			target: &sdcpb.Target{Status: sdcpb.TargetStatus_UNKNOWN, StatusDetails: "ignored"},
+		},
+		"no target in response does not block": {
+			target: nil,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			rt := newTestRuntime()
+			rt.setTargetDisconnected(context.Background(), true, "stale")
+
+			rt.recordTargetConnection(context.Background(), tc.target)
+
+			st := rt.Status()
+			assert.Equal(t, tc.disconnected, st.TargetDisconnected)
+			assert.Equal(t, tc.details, st.TargetStatusDetails)
+		})
+	}
+}
+
+// A connection change is a status change: the Ready owner must be notified,
+// and the probe speeds up while disconnected.
+func TestRuntimeNotifiesOnConnectionChange(t *testing.T) {
+	ctx := context.Background()
+	calls := 0
+	rt := NewTargetRuntime(testTargetKey(), nil, nil, nil, func() { calls++ })
+	rt.setPhase(ctx, PhaseRunning, nil)
+	rt.notifyIfChanged()
+	require.Equal(t, 1, calls)
+	assert.Equal(t, targetProbeInterval, rt.probeInterval())
+
+	rt.recordTargetConnection(ctx, &sdcpb.Target{Status: sdcpb.TargetStatus_NOT_CONNECTED, StatusDetails: "connection not initialized"})
+	rt.notifyIfChanged()
+	assert.Equal(t, 2, calls, "disconnect must notify")
+	assert.Equal(t, targetProbeIntervalDisconnected, rt.probeInterval())
+	assert.Equal(t, "target not connected: connection not initialized", rt.Status().NotConnectedMsg())
+
+	rt.recordTargetConnection(ctx, &sdcpb.Target{Status: sdcpb.TargetStatus_NOT_CONNECTED, StatusDetails: "connection not initialized"})
+	rt.notifyIfChanged()
+	assert.Equal(t, 2, calls, "unchanged connection state must not notify")
+
+	rt.recordTargetConnection(ctx, &sdcpb.Target{Status: sdcpb.TargetStatus_CONNECTED})
+	rt.notifyIfChanged()
+	assert.Equal(t, 3, calls, "reconnect must notify")
+	assert.Equal(t, targetProbeInterval, rt.probeInterval())
+}
+
 // Stop on a runtime that was never started must not block.
 func TestRuntimeStopNotStarted(t *testing.T) {
 	rt := newTestRuntime()

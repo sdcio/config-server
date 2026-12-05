@@ -272,6 +272,12 @@ func readyFromRuntime(st targetmanager.RuntimeStatus) (cond condv1.Condition, re
 
 	switch st.Phase {
 	case targetmanager.PhaseRunning:
+		if st.TargetDisconnected {
+			// The datastore and its intents stay: the dataserver reconnects
+			// and reapplies. The runtime probes the connection and notifies
+			// on change; the requeue is only a fallback.
+			return configv1.TargetNotReady(configv1.TargetReasonNotConnected, st.NotConnectedMsg()), fallbackRequeue, true
+		}
 		return configv1.TargetReady(st.RecoveryMsg), 0, true
 
 	case targetmanager.PhaseRecovering:
