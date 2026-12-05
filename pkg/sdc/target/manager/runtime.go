@@ -45,15 +45,28 @@ import (
 // the target datastore reconciler is the single writer of the Ready condition.
 
 const (
-	// collectorRetryInterval is how long we wait before re-attempting a
-	// collector start that failed (e.g. device unreachable on the gNMI port).
-	collectorRetryInterval = 10 * time.Second
-	// recoveryRetryInterval is the backoff for transient recovery failures
-	// (device not connected, datastore locked, backpressure, ...).
+	// collector start failures (e.g. device unreachable on the gNMI port)
+	// are retried with capped exponential backoff.
+	collectorRetryBase = 10 * time.Second
+	collectorRetryMax  = 5 * time.Minute
+	// transient recovery failures (device not connected, datastore locked,
+	// backpressure, ...) are retried with capped exponential backoff.
 	// Non-recoverable failures are never retried automatically.
-	recoveryRetryInterval = 5 * time.Second
+	recoveryRetryBase = 2 * time.Second
+	recoveryRetryMax  = 2 * time.Minute
 	// cleanupTimeout bounds stopping the watcher/collector when the run loop exits.
 	cleanupTimeout = 10 * time.Second
+	// targetProbeInterval is how often a Running runtime asks the dataserver
+	// for the device connection state. There is no push for this state, so
+	// it is polled; the probe is the GetDataStore of ensureDatastore.
+	targetProbeInterval = 10 * time.Second
+	// targetProbeIntervalDisconnected is the faster probe used while the
+	// device is (not yet) connected, so it turns Ready promptly after a
+	// (re)connect.
+	targetProbeIntervalDisconnected = 2 * time.Second
+	// targetConnUnknown is the connection detail of a datastore that was just
+	// (re)created and not yet probed.
+	targetConnUnknown = "connection state not yet observed"
 )
 
 type TargetPhase string
@@ -100,6 +113,11 @@ type TargetRuntime struct {
 	recovered      bool
 	recoveryMsg    string // warnings returned by the last successful recovery
 	recoveryErr    error  // error of the last failed recovery attempt
+	// device connection as last reported by the dataserver (GetDataStore).
+	// Orthogonal to the phase: a disconnected device keeps its datastore,
+	// intents and watcher; the dataserver reconnects on its own.
+	targetDisconnected  bool
+	targetStatusDetails string
 	// recovery latch: set on a non-recoverable failure. While failedKey equals
 	// the current recoveryKey() no recovery is attempted. Deliberately NOT
 	// cleared by datastore resets (DS restart, recreate): the configs are
@@ -119,6 +137,12 @@ type TargetRuntime struct {
 
 	// watcher is only touched by the run goroutine (reconcileOnce / stopRuntime).
 	watcher *DeviationWatcher
+
+	// retry backoffs; run goroutine only. Wakes that arrive while a backoff
+	// is pending (reconciler resyncs, Target status writes, subscription
+	// changes) do NOT trigger an early attempt (sdcio/config-server#541).
+	recoveryRetry  retryBackoff
+	collectorRetry retryBackoff
 
 	// collector is created, started and stopped only by the run goroutine,
 	// but it is READ concurrently by the metrics exporter (see Cache in
@@ -149,9 +173,17 @@ func NewTargetRuntime(key storebackend.Key, ds *dsmanager.DSConnManager, k8s cli
 		onChange:      onChange,
 		subscriptions: NewSubscriptions(),
 		phase:         PhasePending,
-		stopCh:        make(chan struct{}),
-		done:          make(chan struct{}),
-		wakeCh:        make(chan struct{}, 1),
+		recoveryRetry: retryBackoff{
+			base: recoveryRetryBase,
+			max:  recoveryRetryMax,
+		},
+		collectorRetry: retryBackoff{
+			base: collectorRetryBase,
+			max:  collectorRetryMax,
+		},
+		stopCh: make(chan struct{}),
+		done:   make(chan struct{}),
+		wakeCh: make(chan struct{}, 1),
 	}
 }
 
@@ -185,6 +217,21 @@ type RuntimeStatus struct {
 	Recovered    bool
 	RecoveryMsg  string // warnings of the last successful recovery
 	LastError    string
+	// TargetDisconnected: the dataserver reports the device as not connected
+	// (or, right after a datastore (re)create, the state is not observed yet).
+	// Only meaningful in PhaseRunning. The zero value (connected/unknown) does
+	// not block, so a dataserver that doesn't report the state changes nothing.
+	TargetDisconnected  bool
+	TargetStatusDetails string
+}
+
+// NotConnectedMsg describes a disconnected device for the Target and Config
+// Ready messages.
+func (s RuntimeStatus) NotConnectedMsg() string {
+	if s.TargetStatusDetails == "" {
+		return "target not connected"
+	}
+	return "target not connected: " + s.TargetStatusDetails
 }
 
 func (t *TargetRuntime) Status() RuntimeStatus {
@@ -196,6 +243,8 @@ func (t *TargetRuntime) Status() RuntimeStatus {
 	recovered := t.recovered
 	recoveryMsg := t.recoveryMsg
 	err := t.lastError
+	disconnected := t.targetDisconnected
+	statusDetails := t.targetStatusDetails
 	t.actualMu.RUnlock()
 
 	// runningHash
@@ -210,6 +259,9 @@ func (t *TargetRuntime) Status() RuntimeStatus {
 		RunningHash:  rh,
 		Recovered:    recovered,
 		RecoveryMsg:  recoveryMsg,
+
+		TargetDisconnected:  disconnected,
+		TargetStatusDetails: statusDetails,
 	}
 	if err != nil {
 		s.LastError = err.Error()
@@ -290,6 +342,11 @@ func (r *TargetRuntime) run(ctx context.Context) {
 	// initial wake to process current desired state
 	r.wake()
 
+	// Connection probe. Reset after every reconcileOnce (each one that reaches
+	// Running has just probed), so it only fires when the loop is otherwise idle.
+	probe := time.NewTimer(targetProbeInterval)
+	defer probe.Stop()
+
 	for {
 		select {
 		case <-r.stopCh:
@@ -307,12 +364,37 @@ func (r *TargetRuntime) run(ctx context.Context) {
 				continue
 			}
 			r.setDSReady(ctx, ev.State == dsmanager.DSUp, ev.Err)
+			if ev.State == dsmanager.DSUp {
+				// the dataserver (re)connected: worth retrying right away
+				r.recoveryRetry.reset()
+			}
 			r.wake()
 
 		case <-r.wakeCh:
 			r.reconcileOnce(ctx)
+			probe.Reset(r.probeInterval())
+
+		case <-probe.C:
+			// Running and Recovering runtimes are probed: Running to report
+			// the connection on Ready, Recovering so that recovery, which
+			// is skipped while the device is not connected, resumes soon
+			// after a reconnect (sdcio/config-server#541). The other phases
+			// are driven by their own events/retries.
+			if ph := r.Status().Phase; ph == PhaseRunning || ph == PhaseRecovering {
+				r.reconcileOnce(ctx)
+			}
+			probe.Reset(r.probeInterval())
 		}
 	}
+}
+
+// probeInterval is faster while the device is not connected, so the target
+// turns Ready soon after the dataserver (re)connects.
+func (r *TargetRuntime) probeInterval() time.Duration {
+	if r.Status().TargetDisconnected {
+		return targetProbeIntervalDisconnected
+	}
+	return targetProbeInterval
 }
 
 // shutdown stops the components on a detached, bounded context (ctx may
@@ -325,6 +407,8 @@ func (r *TargetRuntime) shutdown(ctx context.Context) {
 	defer cancel()
 	r.setPhase(cleanupCtx, PhaseDeleting, nil)
 	r.stopRuntime(cleanupCtx)
+	r.recoveryRetry.reset()
+	r.collectorRetry.reset()
 }
 
 func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
@@ -354,8 +438,12 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 
 	// Don't regress a Running target to EnsuringDatastore on every wake
 	// (subscription changes, retries, ...): GetDatastore/GetClient would
-	// briefly report not-ready to the config reconcilers.
-	if t.Status().Phase != PhaseRunning {
+	// briefly report not-ready to the config reconcilers. Same for
+	// Recovering: flipping Recovering -> EnsuringDatastore -> Recovering on
+	// every retry is visible to the reconciler and churns the Target status,
+	// which in turn wakes us again. ensureDatastore sets EnsuringDatastore
+	// itself when it actually (re)creates the datastore.
+	if ph := t.Status().Phase; ph != PhaseRunning && ph != PhaseRecovering {
 		t.setPhase(ctx, PhaseEnsuringDatastore, nil)
 	}
 
@@ -384,21 +472,50 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 			return
 		}
 
-		t.setPhase(ctx, PhaseRecovering, nil)
+		// A new target definition or retry token starts a fresh backoff.
+		t.recoveryRetry.syncKey(t.recoveryKey())
+
+		// The dataserver reports the device as not connected (observed by
+		// ensureDatastore above): replaying can only fail with Unavailable.
+		// Don't try; the probe re-checks every targetProbeIntervalDisconnected
+		// and the reset makes the first probe that sees the device connected
+		// retry immediately instead of waiting out a long backoff.
+		if st := t.Status(); st.TargetDisconnected && st.TargetStatusDetails != targetConnUnknown {
+			t.recoveryRetry.reset()
+			t.setPhase(ctx, PhaseRecovering, errors.New(st.NotConnectedMsg()))
+			return
+		}
+
+		if !t.recoveryRetry.ready(time.Now()) {
+			// woken early (resync, status write, subscription change):
+			// keep the current phase/error, the pending timer wakes us
+			return
+		}
+
+		// keep the last transient error visible while retrying, so the
+		// Ready condition does not flap between attempts
+		if t.Status().Phase != PhaseRecovering {
+			t.setPhase(ctx, PhaseRecovering, nil)
+		}
 		if err := t.recoverConfigs(ctx, cl); err != nil {
 			var txErr *TransactionError
 			if errors.As(err, &txErr) && !txErr.Recoverable {
 				// The configs we accepted before cannot be replayed:
 				// latch and stop. No retry is scheduled.
+				t.recoveryRetry.reset()
 				t.latchRecoveryFailure(err)
 				t.setPhase(ctx, PhaseRecoveryFailed, err)
 				return
 			}
 			// transient (device not connected, locked, apiserver hiccup, ...)
 			t.setPhase(ctx, PhaseRecovering, err)
-			t.wakeAfter(recoveryRetryInterval)
+			d := t.recoveryRetry.failed(time.Now(), t.wake)
+			log.FromContext(ctx).Warn("config recovery failed, retrying",
+				"target", t.key.String(), "attempt", t.recoveryRetry.attempt,
+				"retryIn", d, "err", err)
 			return
 		}
+		t.recoveryRetry.reset()
 	}
 
 	// Ensure runtime components are running (after recovery, so the
@@ -423,7 +540,7 @@ func (t *TargetRuntime) ensureDatastore(ctx context.Context, cl dsclient.Client,
 	haveHash := t.getRunningHash()
 
 	// 1) Probe datastore
-	_, err := cl.GetDataStore(ctx, &sdcpb.GetDataStoreRequest{DatastoreName: name})
+	rsp, err := cl.GetDataStore(ctx, &sdcpb.GetDataStoreRequest{DatastoreName: name})
 	if err != nil {
 		// Treat "not found" as create.
 		if isUnknownDatastoreErr(err) {
@@ -436,6 +553,7 @@ func (t *TargetRuntime) ensureDatastore(ctx context.Context, cl dsclient.Client,
 			t.setRunningHash(wantHash)
 			t.setDatastoreReady(true)
 			t.setRecovered(false) // fresh datastore holds no intents
+			t.setTargetDisconnected(ctx, true, targetConnUnknown)
 			return nil
 		}
 
@@ -466,6 +584,7 @@ func (t *TargetRuntime) ensureDatastore(ctx context.Context, cl dsclient.Client,
 		t.setRunningHash(wantHash)
 		t.setDatastoreReady(true)
 		t.setRecovered(false) // recreated datastore holds no intents
+		t.setTargetDisconnected(ctx, true, targetConnUnknown)
 		return nil
 	}
 
@@ -474,7 +593,20 @@ func (t *TargetRuntime) ensureDatastore(ctx context.Context, cl dsclient.Client,
 		t.setRunningHash(wantHash) // first time we observed it exists
 	}
 	t.setDatastoreReady(true)
+	t.recordTargetConnection(ctx, rsp.GetTarget())
 	return nil
+}
+
+// recordTargetConnection stores the device connection state the dataserver
+// reported for the datastore. UNKNOWN (or no target in the response) does not
+// block: that is what a dataserver that doesn't report the state returns.
+func (t *TargetRuntime) recordTargetConnection(ctx context.Context, target *sdcpb.Target) {
+	disconnected := target.GetStatus() == sdcpb.TargetStatus_NOT_CONNECTED
+	details := ""
+	if disconnected {
+		details = target.GetStatusDetails()
+	}
+	t.setTargetDisconnected(ctx, disconnected, details)
 }
 
 func isUnknownDatastoreErr(err error) bool {
@@ -545,6 +677,8 @@ func (t *TargetRuntime) reconcileCollector(ctx context.Context, desired *sdcpb.C
 	log := log.FromContext(ctx).With("target", t.key.String())
 
 	address, reason := t.collectorAddress(desired)
+	// a different endpoint (or none) starts a fresh backoff
+	t.collectorRetry.syncKey(address)
 	if reason != "" {
 		if t.stopCollector(ctx) {
 			log.Info("stopped collector", "reason", reason)
@@ -568,11 +702,18 @@ func (t *TargetRuntime) reconcileCollector(ctx context.Context, desired *sdcpb.C
 		// until the subscription fills it
 		t.collector.Store(c)
 	}
+	if !t.collectorRetry.ready(time.Now()) {
+		return // backing off; the pending timer wakes us
+	}
+
 	// Start stops any previous instance (e.g. the port changed).
 	if err := c.Start(ctx, desired, address); err != nil {
-		log.Error("collector start failed", "err", err, "retryIn", collectorRetryInterval)
-		t.wakeAfter(collectorRetryInterval)
+		d := t.collectorRetry.failed(time.Now(), t.wake)
+		log.Warn("collector start failed", "err", err,
+			"attempt", t.collectorRetry.attempt, "retryIn", d)
+		return
 	}
+	t.collectorRetry.reset()
 }
 
 // stopCollector unpublishes the collector and then stops it, so concurrent
@@ -638,21 +779,16 @@ func (t *TargetRuntime) recoverConfigs(ctx context.Context, cl dsclient.Client) 
 		MarkRecovered: t.setRecovered,
 	}
 
-	log.Info("config recovery start")
+	log.Debug("config recovery start")
 	msg, err := t.transactor.RecoverConfigs(ctx, target, handle)
 	if err != nil {
-		log.Error("config recovery failed", "err", err)
+		// logged by the caller, which knows whether/when it retries
 		t.setRecoveryResult("", err)
 		return err
 	}
 	t.setRecoveryResult(ptr.Deref(msg, ""), nil)
 	log.Info("config recovery done")
 	return nil
-}
-
-// wakeAfter schedules a coalesced wake of the run loop.
-func (t *TargetRuntime) wakeAfter(d time.Duration) {
-	time.AfterFunc(d, t.wake)
 }
 
 func (t *TargetRuntime) stopRuntime(ctx context.Context) {
@@ -731,6 +867,19 @@ func (t *TargetRuntime) setPhase(_ context.Context, p TargetPhase, err error) {
 	defer t.actualMu.Unlock()
 	t.phase = p
 	t.lastError = err
+}
+
+func (t *TargetRuntime) setTargetDisconnected(ctx context.Context, disconnected bool, details string) {
+	t.actualMu.Lock()
+	changed := t.targetDisconnected != disconnected
+	t.targetDisconnected = disconnected
+	t.targetStatusDetails = details
+	t.actualMu.Unlock()
+
+	if changed && details != targetConnUnknown {
+		log.FromContext(ctx).Info("target connection changed",
+			"target", t.key.String(), "connected", !disconnected, "details", details)
+	}
 }
 
 func (t *TargetRuntime) setRecovered(b bool) {

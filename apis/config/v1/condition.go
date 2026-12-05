@@ -48,7 +48,12 @@ const (
 //     instantiation of the target; when False, the Reason names the first
 //     stage of the pipeline that blocks:
 //
-//     discovery -> schema -> configuration -> dataserver -> datastore -> recovery -> ready
+//     discovery -> schema -> configuration -> dataserver -> datastore -> recovery -> connection -> ready
+//
+//     connection: the datastore is up and recovered, but the dataserver
+//     reports the device as not connected (TargetReasonNotConnected). The
+//     datastore and its intents are kept; the dataserver reconnects and
+//     reapplies them, after which the target becomes Ready again.
 const (
 	TargetReasonDiscoveryNotReady    condv1.ConditionReason = "DiscoveryNotReady"
 	TargetReasonSchemaNotReady       condv1.ConditionReason = "SchemaNotReady"
@@ -59,6 +64,7 @@ const (
 	TargetReasonDatastoreFailed      condv1.ConditionReason = "DatastoreFailed"
 	TargetReasonRecovering           condv1.ConditionReason = "Recovering"
 	TargetReasonRecoveryFailed       condv1.ConditionReason = "RecoveryFailed"
+	TargetReasonNotConnected         condv1.ConditionReason = "NotConnected"
 	TargetReasonDeleting             condv1.ConditionReason = "Deleting"
 )
 
