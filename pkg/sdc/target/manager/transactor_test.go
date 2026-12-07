@@ -1114,6 +1114,8 @@ func TestRecoverConfigs_MovesLastAppliedTime(t *testing.T) {
 	assert.True(t, recovered, "datastore marked recovered")
 	require.Len(t, ds.calls, 2)
 	assert.Equal(t, sets.New("default.base", "default.secondary"), ds.calls[1], "recovery replays the applied configs")
+	require.Len(t, ds.confirms, 2)
+	assert.Equal(t, "recovery", ds.confirms[1], "a committed recovery is confirmed")
 
 	for _, name := range []string{"base", "secondary"} {
 		cfg := getTargetConfig(t, c, name)
@@ -1253,6 +1255,128 @@ func TestIsTargetNotConnectedError(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, isTargetNotConnectedError(tc.err))
+		})
+	}
+}
+
+// newRecoveryTarget applies base and secondary, so both are replayed by a
+// recovery, and returns the client, target and datastore for it, plus
+// whether the datastore was marked recovered.
+func newRecoveryTarget(t *testing.T, ds *fakeDataServer) (client.Client, *configv1.Target, *DatastoreHandle, *bool) {
+	t.Helper()
+	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newTargetConfig("secondary", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	dsctx := newTestDatastore(ds)
+	recovered := false
+	dsctx.MarkRecovered = func(b bool) { recovered = b }
+	_, err := transact(t, NewTransactor(c), c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.confirms, 1)
+	return c, target, dsctx, &recovered
+}
+
+func assertConfigReadyReason(t *testing.T, c client.Client, name string, reason condv1.ConditionReason, msg string) {
+	t.Helper()
+	configReady := getTargetConfig(t, c, name).GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, configReady.Status, name)
+	assert.Equal(t, string(reason), configReady.Reason, name)
+	assert.Contains(t, configReady.Message, msg, name)
+}
+
+// A replayed intent that is FAILED marks its Config unrecoverable with the
+// intent's errors; the one aborted with it is retryable with the abort
+// reason. Nothing is confirmed, the target is not recovered, and the
+// recovery is not retried: the same applied configs fail again.
+func TestRecoverConfigs_FailedAndAborted(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.fail = sets.New("default.base")
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.False(t, txErr.Recoverable, "a FAILED replay waits for a human")
+	assert.Len(t, ds.confirms, 1, "a failed recovery is not confirmed")
+	assert.False(t, *recovered)
+
+	assertConfigReadyReason(t, c, "base", condv1.ConditionReasonUnrecoverable, "rejected")
+	assertConfigReadyReason(t, c, "secondary", condv1.ConditionReasonFailed, "aborted, the transaction failed on default.base")
+}
+
+// A recovery where every replayed intent is ABORTED is retried: every
+// Config is retryable with the reason, nothing is confirmed.
+func TestRecoverConfigs_AllAborted(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.abort = "intended store write failed"
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.True(t, txErr.Recoverable, "an aborted recovery is retried")
+	assert.Len(t, ds.confirms, 1)
+	assert.False(t, *recovered)
+
+	for _, name := range []string{"base", "secondary"} {
+		assertConfigReadyReason(t, c, name, condv1.ConditionReasonFailed, "intended store write failed")
+	}
+}
+
+// A recovery answer that breaks the transaction contract is a dataserver
+// error for the whole recovery: every replayed Config is unrecoverable,
+// nothing is confirmed and the recovery is not retried.
+func TestRecoverConfigs_DataServerContractError(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.rsp = func(intents sets.Set[string]) *sdcpb.TransactionSetResponse {
+		rsp := outcomeResponse(intents, nil, "")
+		rsp.Intents["default.other"] = rsp.Intents["default.base"]
+		return rsp
+	}
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.False(t, txErr.Recoverable)
+	assert.Contains(t, err.Error(), "intent default.other that was not sent")
+	assert.Len(t, ds.confirms, 1)
+	assert.False(t, *recovered)
+
+	for _, name := range []string{"base", "secondary"} {
+		assertConfigReadyReason(t, c, name, condv1.ConditionReasonUnrecoverable, "intent default.other that was not sent")
+	}
+}
+
+// A request-level error has no outcome per intent: every replayed Config
+// is retryable with it, and the recovery's retry follows the gRPC code.
+func TestRecoverConfigs_RequestLevelError(t *testing.T) {
+	cases := map[string]struct {
+		err         error
+		recoverable bool
+	}{
+		"transient": {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
+		"permanent": {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ds := &fakeDataServer{}
+			c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+			ds.err = tc.err
+
+			_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+			require.Error(t, err)
+			var txErr *TransactionError
+			require.ErrorAs(t, err, &txErr)
+			assert.Equal(t, tc.recoverable, txErr.Recoverable)
+			assert.Len(t, ds.confirms, 1)
+			assert.False(t, *recovered)
+
+			for _, name := range []string{"base", "secondary"} {
+				assertConfigReadyReason(t, c, name, condv1.ConditionReasonFailed, tc.err.Error())
+			}
 		})
 	}
 }

@@ -18,6 +18,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -466,7 +467,9 @@ func retryClearDeviationTx(
 }
 
 // executeClearDeviationTxOnce is a single, non-retried attempt at the
-// Set-then-Confirm sequence.
+// Set-then-Confirm sequence. Only a transaction the dataserver reports
+// SUCCESS is confirmed; a FAILED one returns its response with an error, an
+// answer that breaks the transaction contract returns only the error.
 func executeClearDeviationTxOnce(
 	ctx context.Context,
 	txReq *sdcpb.TransactionSetRequest,
@@ -489,8 +492,13 @@ func executeClearDeviationTxOnce(
 	if err != nil {
 		return rsp, err
 	}
+	if err := dsclient.CheckTransactionOutcomes(rsp, dsclient.IntentNames(txReq)); err != nil {
+		return nil, err
+	}
+	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+		return rsp, errors.New("transaction failed, no deviation cleared")
+	}
 
-	// Confirm the transaction
 	if _, err := dsClient.TransactionConfirm(ctx, &sdcpb.TransactionConfirmRequest{
 		DatastoreName: txReq.DatastoreName,
 		TransactionId: txReq.TransactionId,
@@ -561,9 +569,10 @@ func buildClearDeviationStatus(
 		}
 		responded[name] = true
 		status.Results = append(status.Results, TargetClearDeviationConfigResult{
-			Name:    name,
-			Success: len(intent.Errors) == 0,
-			Errors:  intent.Errors,
+			Name:     name,
+			Success:  intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS && err == nil,
+			Errors:   intent.Errors,
+			Warnings: intent.Warnings,
 		})
 	}
 
