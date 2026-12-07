@@ -17,5 +17,5 @@ limitations under the License.
 package config
 
 const (
-	TargetNameKey      = GroupName + "/" + "targetName"
+	TargetNameKey = GroupName + "/" + "targetName"
 )

@@ -166,24 +166,18 @@ type TargetRuntime struct {
 // run loop whenever Status() changes; it must not block.
 func NewTargetRuntime(key storebackend.Key, ds *dsmanager.DSConnManager, k8s client.Client, transactor *Transactor, onChange func()) *TargetRuntime {
 	return &TargetRuntime{
-		key:           key,
-		ds:            ds,
-		client:        k8s,
-		transactor:    transactor,
-		onChange:      onChange,
-		subscriptions: NewSubscriptions(),
-		phase:         PhasePending,
-		recoveryRetry: retryBackoff{
-			base: recoveryRetryBase,
-			max:  recoveryRetryMax,
-		},
-		collectorRetry: retryBackoff{
-			base: collectorRetryBase,
-			max:  collectorRetryMax,
-		},
-		stopCh: make(chan struct{}),
-		done:   make(chan struct{}),
-		wakeCh: make(chan struct{}, 1),
+		key:            key,
+		ds:             ds,
+		client:         k8s,
+		transactor:     transactor,
+		onChange:       onChange,
+		subscriptions:  NewSubscriptions(),
+		phase:          PhasePending,
+		recoveryRetry:  newRetryBackoff(recoveryRetryBase, recoveryRetryMax),
+		collectorRetry: newRetryBackoff(collectorRetryBase, collectorRetryMax),
+		stopCh:         make(chan struct{}),
+		done:           make(chan struct{}),
+		wakeCh:         make(chan struct{}, 1),
 	}
 }
 

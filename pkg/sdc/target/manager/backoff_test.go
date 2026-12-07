@@ -22,26 +22,41 @@ import (
 	"time"
 )
 
+// failN runs n failures and returns the delays; the timers are cancelled.
+func failN(b *retryBackoff, n int) []time.Duration {
+	ds := make([]time.Duration, n)
+	for i := range ds {
+		ds[i] = b.failed(time.Now(), func() {})
+	}
+	b.reset()
+	return ds
+}
+
 func TestRetryBackoffDelayGrowsAndCaps(t *testing.T) {
-	b := retryBackoff{base: time.Second, max: 30 * time.Second}
 	want := []time.Duration{1, 2, 4, 8, 16, 30, 30, 30}
-	for i, w := range want {
-		w *= time.Second
-		for range 50 { // jitter: stay within +/-20%
-			d := b.delay(i)
-			if d < w-w/5 || d > w+w/5 {
-				t.Fatalf("attempt %d: delay %s outside %s +/-20%%", i, d, w)
+	for range 50 { // jitter is random: repeat
+		b := newRetryBackoff(time.Second, 30*time.Second)
+		for i, d := range failN(&b, len(want)) {
+			w := want[i] * time.Second
+			// wait.Jitter only adds: [w, w*1.2]
+			if d < w || d > w+w/5 {
+				t.Fatalf("attempt %d: delay %s outside [%s, %s]", i, d, w, w+w/5)
 			}
 		}
 	}
-	// very large attempt counts must not overflow
-	if d := b.delay(1 << 20); d > 36*time.Second || d <= 0 {
-		t.Fatalf("huge attempt: delay %s", d)
+}
+
+func TestRetryBackoffResetRestartsAtBase(t *testing.T) {
+	b := newRetryBackoff(time.Second, time.Minute)
+	failN(&b, 5) // ends with reset
+	if d := b.failed(time.Now(), func() {}); d < time.Second || d > 1200*time.Millisecond {
+		t.Fatalf("after reset: delay %s, want ~1s", d)
 	}
+	b.reset()
 }
 
 func TestRetryBackoffGatesEarlyWakes(t *testing.T) {
-	b := retryBackoff{base: time.Hour, max: time.Hour}
+	b := newRetryBackoff(time.Hour, time.Hour)
 	now := time.Now()
 	if !b.ready(now) {
 		t.Fatal("fresh backoff must be ready")
@@ -58,7 +73,7 @@ func TestRetryBackoffGatesEarlyWakes(t *testing.T) {
 
 func TestRetryBackoffSinglePendingTimer(t *testing.T) {
 	var fired atomic.Int32
-	b := retryBackoff{base: 20 * time.Millisecond, max: 20 * time.Millisecond}
+	b := newRetryBackoff(20*time.Millisecond, 20*time.Millisecond)
 	// many failures in a row (e.g. extra wakes) replace the timer instead
 	// of stacking timers
 	for range 10 {
@@ -71,7 +86,7 @@ func TestRetryBackoffSinglePendingTimer(t *testing.T) {
 }
 
 func TestRetryBackoffSyncKeyResets(t *testing.T) {
-	b := retryBackoff{base: time.Hour, max: time.Hour}
+	b := newRetryBackoff(time.Hour, time.Hour)
 	b.syncKey("hash1|")
 	b.failed(time.Now(), func() {})
 	b.syncKey("hash1|") // same key: still backing off
@@ -79,7 +94,14 @@ func TestRetryBackoffSyncKeyResets(t *testing.T) {
 		t.Fatal("same key must keep the backoff")
 	}
 	b.syncKey("hash1|retry-2") // new retry token
-	if !b.ready(time.Now()) || b.attempt != 0 || b.timer != nil {
+	if !b.ready(time.Now()) || b.attempt != 0 || b.timer != nil || b.next != nil {
 		t.Fatal("new key must reset the backoff")
 	}
+}
+
+// The zero value must not panic (e.g. a runtime built without the constructor).
+func TestRetryBackoffZeroValue(t *testing.T) {
+	var b retryBackoff
+	b.failed(time.Now(), func() {})
+	b.reset()
 }
