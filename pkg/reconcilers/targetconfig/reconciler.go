@@ -194,14 +194,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// since), and runtime transitions do not trigger this controller -> requeue.
 	dsctx, ok := r.targetMgr.GetDatastore(ctx, targetKey)
 	if !ok || dsctx == nil {
-		msg := "target runtime not ready"
-		if dsctx != nil {
-			msg = fmt.Sprintf("target runtime not ready: phase=%s dsReady=%t dsStoreReady=%t recovered=%t",
-				dsctx.Status.Phase, dsctx.Status.DSReady, dsctx.Status.DSStoreReady, dsctx.Status.Recovered)
-			if dsctx.Status.LastError != "" {
-				msg += ": " + dsctx.Status.LastError
-			}
-		}
+		msg := runtimeNotReadyMsg(dsctx)
 		return ctrl.Result{RequeueAfter: runtimeRequeue}, r.transactor.UpdateConfigsReady(ctx, cfgs,
 			targetmanager.NotReady(configv1.ConfigReasonTargetRuntimeNotReady, msg))
 	}
@@ -241,4 +234,21 @@ func (r *reconciler) targetGone(ctx context.Context, cfgs *configv1.ConfigList, 
 		return errors.Wrap(err, "cannot release deleting configs")
 	}
 	return r.transactor.UpdateConfigsReady(ctx, cfgs, targetmanager.NotReady(reason, msg))
+}
+
+// runtimeNotReadyMsg explains why GetDatastore refused the handle.
+func runtimeNotReadyMsg(dsctx *targetmanager.DatastoreHandle) string {
+	if dsctx == nil {
+		return "target runtime not ready"
+	}
+	st := dsctx.Status
+	if st.Phase == targetmanager.PhaseRunning && st.DSReady && st.DSStoreReady && st.TargetDisconnected {
+		return st.NotConnectedMsg()
+	}
+	msg := fmt.Sprintf("target runtime not ready: phase=%s dsReady=%t dsStoreReady=%t recovered=%t",
+		st.Phase, st.DSReady, st.DSStoreReady, st.Recovered)
+	if st.LastError != "" {
+		msg += ": " + st.LastError
+	}
+	return msg
 }
