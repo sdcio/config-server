@@ -368,12 +368,16 @@ func (r *transactionManager) applyConfigToTarget(ctx context.Context, targetKey 
 
 		// ToBeUpdated
 		done <- dsclient.OneShot(ctx, cfg, func(ctx context.Context, c sdcpb.DataServerClient) error {
-			_, err := c.TransactionSet(ctx, &sdcpb.TransactionSetRequest{
+			rsp, err := c.TransactionSet(ctx, &sdcpb.TransactionSetRequest{
 				TransactionId: transactionID,
 				DatastoreName: storebackend.KeyFromNSN(targetKey).String(),
 			})
 			if err != nil {
 				return err
+			}
+			// only a committed transaction is confirmed, the rollout cancels the others
+			if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+				return fmt.Errorf("transaction %s", rsp.GetStatus())
 			}
 			return nil
 		})
