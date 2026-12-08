@@ -29,7 +29,7 @@ func ListConfigsByTarget(ctx context.Context, c client.Client, targetNamespace, 
 	if err := c.List(ctx, v1configList,
 		client.InNamespace(targetNamespace),
 		client.MatchingLabels{
-			config.TargetNameKey:      targetName,
+			config.TargetNameKey: targetName,
 		},
 	); err != nil {
 		return nil, err

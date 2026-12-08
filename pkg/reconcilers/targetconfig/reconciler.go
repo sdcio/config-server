@@ -110,9 +110,9 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		// Target does not exist, and must report it (sdcio/config-server#469).
 		Watches(&configv1.Config{},
 			&eventhandler.TargetLabelEventHandler{
-				Client: mgr.GetClient(), 
-				ControllerName: reconcilerName, 
-				EventSource: "config-event",
+				Client:         mgr.GetClient(),
+				ControllerName: reconcilerName,
+				EventSource:    "config-event",
 			}).
 		Complete(r)
 }

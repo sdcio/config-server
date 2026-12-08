@@ -117,7 +117,7 @@ func getExistingConfigs(existingConfigs map[string][]string) *configv1.ConfigLis
 			config := configv1.BuildConfig(metav1.ObjectMeta{
 				Name: configName, Namespace: namespace,
 				Labels: map[string]string{
-					configapi.TargetNameKey:      target,
+					configapi.TargetNameKey: target,
 				},
 			}, configv1.ConfigSpec{}, configv1.ConfigStatus{})
 			existingConfigList.Items = append(existingConfigList.Items, *config)
@@ -143,7 +143,7 @@ func getnewConfigStore(newConfigs map[string][]string) storebackend.Storer[store
 			config := configapi.BuildConfig(metav1.ObjectMeta{
 				Name: configName, Namespace: namespace,
 				Labels: map[string]string{
-					configapi.TargetNameKey:      target,
+					configapi.TargetNameKey: target,
 				},
 			}, configapi.ConfigSpec{})
 			configKey := storebackend.KeyFromNSN(types.NamespacedName{Name: configName, Namespace: namespace})
