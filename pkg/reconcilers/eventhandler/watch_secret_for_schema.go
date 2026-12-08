@@ -71,17 +71,23 @@ func (r *SecretForSchemaEventHandler) add(ctx context.Context, obj runtime.Objec
 		return
 	}
 
-	// when config changes and is part of a configset we need to reconcile the configset
+	// A secret can be shared by many schemas (e.g. one git credential for all
+	// versions of a vendor), so every schema that references it is requeued.
+	// The credential is resolved in the schema's namespace, so only schemas in
+	// the secret's namespace can be affected.
 	for _, schema := range schemaList.Items {
+		if schema.GetNamespace() != secret.GetNamespace() {
+			continue
+		}
 		for _, repo := range schema.Spec.Repositories {
-			if repo.Credentials == secret.Name {
+			if repo.Credentials == secret.GetName() {
 				key := types.NamespacedName{
 					Name:      schema.GetName(),
 					Namespace: schema.GetNamespace(),
 				}
 				log.Debug("event requeue", "key", key.String())
 				queue.Add(reconcile.Request{NamespacedName: key})
-				return // these should be 1 configset for a config
+				break // schema is queued once; continue with the next schema
 			}
 		}
 	}

@@ -71,16 +71,19 @@ func (r *SecretForWorkspaceEventHandler) add(ctx context.Context, obj runtime.Ob
 		return
 	}
 
-	// when config changes and is part of a configset we need to reconcile the configset
+	// A secret can be shared by many workspaces, so every workspace in the
+	// secret's namespace that references it is requeued.
 	for _, workspace := range workspaceList.Items {
-		if workspace.Spec.Credentials == secret.Name {
+		if workspace.GetNamespace() != secret.GetNamespace() {
+			continue
+		}
+		if workspace.Spec.Credentials == secret.GetName() {
 			key := types.NamespacedName{
 				Name:      workspace.GetName(),
 				Namespace: workspace.GetNamespace(),
 			}
 			log.Debug("event requeue", "key", key.String())
 			queue.Add(reconcile.Request{NamespacedName: key})
-			return // these should be 1 configset for a config
 		}
 	}
 }
