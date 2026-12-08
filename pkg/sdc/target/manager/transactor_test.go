@@ -34,6 +34,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -134,6 +136,7 @@ type fakeDataServer struct {
 	calls []sets.Set[string]
 	onSet func()
 	fail  sets.Set[string] // intents that fail with an intent error
+	err   error            // returned by every TransactionSet, when set
 }
 
 func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.TransactionSetRequest, _ ...grpc.CallOption) (*sdcpb.TransactionSetResponse, error) {
@@ -145,6 +148,9 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 		intents.Insert(i.GetIntent())
 	}
 	f.calls = append(f.calls, intents)
+	if f.err != nil {
+		return nil, f.err
+	}
 	if failed := intents.Intersection(f.fail); failed.Len() > 0 {
 		rsp := &sdcpb.TransactionSetResponse{Intents: map[string]*sdcpb.TransactionSetResponseIntent{}}
 		for _, name := range failed.UnsortedList() {
@@ -802,4 +808,85 @@ func TestRecoverConfigs_MovesLastAppliedTime(t *testing.T) {
 	}
 	assert.Equal(t, appliedBefore, getTargetConfig(t, c, "base").Status.AppliedConfig, "appliedConfig carried")
 	assert.Nil(t, getTargetConfig(t, c, "fresh").Status.LastAppliedTime, "fresh: not recovered, no time")
+}
+
+// errDeviceNotConnected is what the dataserver returns when a transaction
+// needs a device that is not connected (ErrNotConnected -> Unavailable).
+var errDeviceNotConnected = status.Error(codes.Unavailable, "default.dev1: not connected: dial tcp 10.0.0.1:57400: i/o timeout")
+
+// A transaction is sent while the device is disconnected. When the dataserver
+// rejects it as not connected, the configs are not ready with
+// TargetNotConnected, their outcome is kept, and nothing is retried with
+// backoff: the reconnect triggers the next transaction.
+func TestTransact_TargetNotConnected(t *testing.T) {
+	// applied before, then its spec changed: an update to transact
+	prior := newTargetConfig("applied", 10)
+	prior.Status.AppliedConfig = prior.Spec.DeepCopy()
+	prior.SetConditions(configv1.ConfigReady(prior.GetGeneration(), ""))
+	prior.Spec.Config[0].Value = runtime.RawExtension{Raw: []byte(`{"admin-state":"disable"}`)}
+	prior.Generation = 2
+	c := newFakeConfigClient(t, nil, prior, newDeletingConfig("deleting"))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{err: errDeviceNotConnected}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "deleting")
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	require.ErrorIs(t, err, ErrTargetNotConnected)
+	assert.Contains(t, err.Error(), "i/o timeout", "the dataserver details are kept")
+	assert.False(t, retry, "no backoff retry, the reconnect triggers")
+	require.Len(t, ds.calls, 1, "the transaction went to the dataserver")
+	assert.Equal(t, sets.New("default.applied", "default.deleting"), ds.calls[0], "assembled as when connected")
+
+	for _, name := range []string{"applied", "deleting"} {
+		cfg := getTargetConfig(t, c, name)
+		ready := cfg.GetCondition(condv1.ConditionTypeReady)
+		assert.False(t, ready.IsTrue(), "%s: Ready", name)
+		assert.Equal(t, string(configv1.ConfigReasonTargetNotConnected), ready.Reason, "%s: Ready reason", name)
+		assert.NotEqual(t, string(condv1.ConditionReasonFailed),
+			cfg.GetCondition(configv1.ConditionTypeConfigReady).Reason, "%s: no failed outcome", name)
+		assert.NotEqual(t, string(condv1.ConditionReasonUnrecoverable),
+			cfg.GetCondition(configv1.ConditionTypeConfigReady).Reason, "%s: no unrecoverable outcome", name)
+	}
+	assert.True(t, getTargetConfig(t, c, "applied").IsRecoverable(), "applied: still recoverable")
+	assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, "deleting").Finalizers, "deleting: held until connected")
+	assert.NotNil(t, getTargetConfig(t, c, "applied").Status.AppliedConfig, "applied: appliedConfig kept")
+}
+
+// The dataserver commits an orphan delete that needs no device change while
+// the device is disconnected: for config-server it is a regular success, the
+// Config is released.
+func TestTransact_OrphanDeleteWhileDisconnected(t *testing.T) {
+	orphan := newDeletingConfig("orphan")
+	orphan.Spec.Lifecycle = &configv1.Lifecycle{DeletionPolicy: configv1.DeletionOrphan}
+	c := newFakeConfigClient(t, nil, orphan)
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{} // commits: no device change needed
+	dsctx := newTestDatastore(ds)
+	dsctx.Status = RuntimeStatus{Phase: PhaseRunning, DSReady: true, DSStoreReady: true, TargetDisconnected: true}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "orphan")
+	_, err := transact(t, tr, c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.calls, 1)
+	assertConfigGone(t, c, "orphan")
+}
+
+func TestIsTargetNotConnectedError(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want bool
+	}{
+		"device not connected":   {err: errDeviceNotConnected, want: true},
+		"dataserver unreachable": {err: status.Error(codes.Unavailable, "connection error: desc = \"transport: Error while dialing: connection refused\""), want: false},
+		"datastore locked":       {err: status.Error(codes.Aborted, "datastore locked"), want: false},
+		"plain error":            {err: errors.New("not connected"), want: false},
+		"nil":                    {err: nil, want: false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, isTargetNotConnectedError(tc.err))
+		})
+	}
 }

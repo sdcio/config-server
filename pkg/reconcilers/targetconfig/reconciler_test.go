@@ -27,10 +27,6 @@ func TestRuntimeNotReadyMsg(t *testing.T) {
 	running := targetmanager.RuntimeStatus{
 		Phase: targetmanager.PhaseRunning, DSReady: true, DSStoreReady: true, Recovered: true,
 	}
-	disconnected := running
-	disconnected.TargetDisconnected = true
-	disconnected.TargetStatusDetails = "connection not initialized"
-
 	cases := map[string]struct {
 		handle *targetmanager.DatastoreHandle
 		want   string
@@ -39,9 +35,11 @@ func TestRuntimeNotReadyMsg(t *testing.T) {
 			handle: nil,
 			want:   "target runtime not ready",
 		},
-		"device not connected": {
-			handle: &targetmanager.DatastoreHandle{Status: disconnected},
-			want:   "target not connected: connection not initialized",
+		// a disconnected device no longer gates GetDatastore: a Running
+		// runtime is only refused without a dataserver client
+		"no dataserver client": {
+			handle: &targetmanager.DatastoreHandle{Status: running},
+			want:   "target runtime not ready: dataserver client unavailable",
 		},
 		"runtime not running": {
 			handle: &targetmanager.DatastoreHandle{Status: targetmanager.RuntimeStatus{

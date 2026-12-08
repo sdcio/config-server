@@ -200,7 +200,13 @@ func (r *Transactor) TransactionSet(
 
 // Transact applies the changed configs of the target and writes their
 // status: the outcome (ConfigReady, applied config) of the configs it
-// transacted, then Ready of every config. The caller only transacts once no
+// transacted, then Ready of every config.
+//
+// It also runs while the device is disconnected. When the dataserver rejects
+// the transaction as not connected, it returns ErrTargetNotConnected: no
+// outcome is written, every config is not ready with
+// ConfigReasonTargetNotConnected, and retry is false (the reconnect
+// triggers the next transaction). The caller only transacts once no
 // target stage blocks, so Ready follows the outcome: the one just written,
 // or the last one as listed. cfgs are the Configs of the target as the
 // caller listed them.
@@ -211,6 +217,15 @@ func (r *Transactor) Transact(
 	cfgs *configv1.ConfigList,
 ) (bool, error) {
 	results, retry, err := r.transact(ctx, target, dsctx, cfgs)
+	if errors.Is(err, ErrTargetNotConnected) {
+		// nothing was committed and no outcome is written: the ConfigReady
+		// of every config is kept, Ready says why nothing moves
+		if serr := r.UpdateConfigsReady(ctx, cfgs,
+			NotReady(configv1.ConfigReasonTargetNotConnected, err.Error())); serr != nil {
+			return true, errors.Join(err, serr)
+		}
+		return false, err
+	}
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
 	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, readyFromOutcomes(outcomes)))
 	if serr != nil {
@@ -277,6 +292,14 @@ func (r *Transactor) transact(
 		configsToUpdate,
 		configsToDelete,
 		false)
+	// The device is needed and not connected: the dataserver committed
+	// nothing. Not an outcome of the configs, so it bypasses
+	// handleTransactionErrors (which would fail them, deletes unrecoverably).
+	if isTargetNotConnectedError(err) {
+		log.Info("transaction needs the device, target not connected", "err", err)
+		return nil, false, targetNotConnectedError(err)
+	}
+
 	// we first collect the warnings and errors -> to determine error or not
 	result := analyzeIntentResponse(err, rsp)
 

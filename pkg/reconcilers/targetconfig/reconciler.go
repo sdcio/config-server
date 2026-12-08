@@ -185,7 +185,9 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// 1) Target Ready, owned by the target datastore controller. Its reason
 	// (the blocking target pipeline stage) goes into the message.
 	// No requeue: Target status changes trigger this controller (For(&Target{})).
-	if !target.IsReady() {
+	// A device that is not connected does not block: the transaction still
+	// goes to the dataserver, which decides whether it needs the device (3).
+	if !target.IsReady() && !target.IsNotConnected() {
 		return ctrl.Result{}, r.transactor.UpdateConfigsReady(ctx, cfgs,
 			targetmanager.NotReady(configv1.ConfigReasonTargetNotReady, target.NotReadyReason()))
 	}
@@ -201,7 +203,16 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// 3) transact: no target stage blocks, so the transaction writes the
 	// status of the configs: their outcome, and Ready following it.
+	// This also runs while the device is disconnected.
 	retry, err := r.transactor.Transact(ctx, target, dsctx, cfgs)
+	if errors.Is(err, targetmanager.ErrTargetNotConnected) {
+		// The transaction needs the device: nothing was committed and the
+		// configs say so (TargetNotConnected). The reconnect changes Target
+		// Ready, which triggers this controller; the requeue covers a
+		// reconnect the Target status never showed.
+		log.Info("config transaction waits for the target connection", "err", err)
+		return ctrl.Result{RequeueAfter: runtimeRequeue}, nil
+	}
 	if err != nil {
 		log.Warn("config transaction failed", "retry", retry, "err", err)
 		if !retry {
@@ -242,8 +253,9 @@ func runtimeNotReadyMsg(dsctx *targetmanager.DatastoreHandle) string {
 		return "target runtime not ready"
 	}
 	st := dsctx.Status
-	if st.Phase == targetmanager.PhaseRunning && st.DSReady && st.DSStoreReady && st.TargetDisconnected {
-		return st.NotConnectedMsg()
+	if st.Phase == targetmanager.PhaseRunning && st.DSReady && st.DSStoreReady {
+		// all the runtime gates pass: GetDatastore had no dataserver client
+		return "target runtime not ready: dataserver client unavailable"
 	}
 	msg := fmt.Sprintf("target runtime not ready: phase=%s dsReady=%t dsStoreReady=%t recovered=%t",
 		st.Phase, st.DSReady, st.DSStoreReady, st.Recovered)

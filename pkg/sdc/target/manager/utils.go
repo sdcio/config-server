@@ -65,6 +65,31 @@ func processTransactionResponse(ctx context.Context, rsp *sdcpb.TransactionSetRe
 	return msg, err
 }
 
+// ErrTargetNotConnected: the dataserver rejected the transaction because it
+// needs the device and the device is not connected. Not a failure of the
+// configs: the transaction is sent again once the device is connected.
+var ErrTargetNotConnected = errors.New("target not connected")
+
+// isTargetNotConnectedError reports whether a data-server transaction error
+// is the dataserver's ErrNotConnected, which it sends as codes.Unavailable
+// with "not connected" in the message. The message is checked as well: a
+// dataserver that is itself unreachable is also Unavailable, and that one
+// stays a regular recoverable error.
+func isTargetNotConnectedError(err error) bool {
+	st, ok := status.FromError(err)
+	if !ok || st.Code() != codes.Unavailable {
+		return false
+	}
+	return strings.Contains(strings.ToLower(st.Message()), "not connected")
+}
+
+// targetNotConnectedError wraps the dataserver's not connected error as
+// ErrTargetNotConnected, keeping its message (which carries the connection
+// details) without the gRPC status prefix.
+func targetNotConnectedError(err error) error {
+	return fmt.Errorf("%w: %s", ErrTargetNotConnected, status.Convert(err).Message())
+}
+
 // isRecoverableTransactionError reports whether a data-server transaction error
 // is transient and worth retrying, based on its gRPC status code.
 func isRecoverableTransactionError(err error) bool {

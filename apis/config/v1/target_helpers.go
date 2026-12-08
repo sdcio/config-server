@@ -49,6 +49,15 @@ func (r *Target) IsReady() bool {
 	return r.IsConditionReady()
 }
 
+// IsNotConnected reports whether the target is not ready only because the
+// dataserver reports the device as not connected: every other stage of the
+// Ready pipeline passed (TargetReasonNotConnected is its last stage).
+func (r *Target) IsNotConnected() bool {
+	cond := r.GetCondition(condv1.ConditionTypeReady)
+	return cond.Status != metav1.ConditionTrue &&
+		condv1.ConditionReason(cond.Reason) == TargetReasonNotConnected
+}
+
 // NotReadyReason returns a human readable explanation of why the target is
 // not ready, taken from the Ready condition.
 func (r *Target) NotReadyReason() string {

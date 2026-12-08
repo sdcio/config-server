@@ -79,6 +79,13 @@ const (
 //     The target stages are written by the target config controller, the
 //     outcome stages (Pending, Ready, Failed, Unrecoverable) follow ConfigReady.
 //
+//     TargetNotConnected: a disconnected device does not block the target
+//     stages, the transaction is still sent to the dataserver. The
+//     dataserver commits what does not need the device (e.g. an orphan
+//     delete no other intent overlaps) and rejects the rest as not connected;
+//     only then are the Configs not ready with this reason. Their ConfigReady
+//     outcome is kept: being disconnected is not a failure of the config.
+//
 //   - ConfigReady, for the controllers: the outcome of the last transaction
 //     of this config. It is kept while the target is not ready, and drives the
 //     next transaction: Failed configs are retried, Unrecoverable configs are
@@ -88,6 +95,7 @@ const (
 	ConfigReasonTargetDeleting        condv1.ConditionReason = "TargetDeleting"
 	ConfigReasonTargetNotReady        condv1.ConditionReason = "TargetNotReady"
 	ConfigReasonTargetRuntimeNotReady condv1.ConditionReason = "TargetRuntimeNotReady"
+	ConfigReasonTargetNotConnected    condv1.ConditionReason = "TargetNotConnected"
 	ConfigReasonPending               condv1.ConditionReason = "Pending"
 )
 
