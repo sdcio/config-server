@@ -118,6 +118,17 @@ func NotReady(reason condv1.ConditionReason, msg string) ReadyFn {
 	}
 }
 
+// notConnected: the transaction just ran and the dataserver rejected it as
+// not connected. That answer is fresh, not derived from the listed Config,
+// so the write is unconditional: the transaction may have added the
+// finalizer, which moved the resourceVersion of the listed Config, and a
+// conditional write would be dropped as a conflict.
+func notConnected(msg string) ReadyFn {
+	return func(cfg *configv1.Config) (condv1.Condition, bool) {
+		return configv1.ConfigNotReady(cfg.GetGeneration(), configv1.ConfigReasonTargetNotConnected, msg), false
+	}
+}
+
 // readyFromOutcomes: no target stage blocks. A Config the transaction just
 // wrote follows that outcome, which is fresh, so the write is unconditional;
 // the others follow their last outcome as listed.

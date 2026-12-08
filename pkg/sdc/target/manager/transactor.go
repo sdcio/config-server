@@ -220,8 +220,7 @@ func (r *Transactor) Transact(
 	if errors.Is(err, ErrTargetNotConnected) {
 		// nothing was committed and no outcome is written: the ConfigReady
 		// of every config is kept, Ready says why nothing moves
-		if serr := r.UpdateConfigsReady(ctx, cfgs,
-			NotReady(configv1.ConfigReasonTargetNotConnected, err.Error())); serr != nil {
+		if serr := r.UpdateConfigsReady(ctx, cfgs, notConnected(err.Error())); serr != nil {
 			return true, errors.Join(err, serr)
 		}
 		return false, err
