@@ -29,8 +29,10 @@ package targetmanager
 //	                        lastAppliedTime
 //
 // The reconciler decides Ready while a target stage blocks; once it
-// transacts, Ready follows the outcome and Transact writes it. Every write is
-// executed here.
+// transacts, Ready follows the outcome and Transact writes it. A disconnected
+// device does not block the transaction, but while the device is
+// disconnected Ready is TargetNotConnected, whatever the outcome
+// (notConnected). Every write is executed here.
 //
 // A failed transaction writes ConfigReady only: appliedConfig is not part of
 // that apply, so a stale cache can neither remove nor regress it.
@@ -118,11 +120,12 @@ func NotReady(reason condv1.ConditionReason, msg string) ReadyFn {
 	}
 }
 
-// notConnected: the transaction just ran and the dataserver rejected it as
-// not connected. That answer is fresh, not derived from the listed Config,
-// so the write is unconditional: the transaction may have added the
-// finalizer, which moved the resourceVersion of the listed Config, and a
-// conditional write would be dropped as a conflict.
+// notConnected: the device is not connected, as the dataserver answered the
+// transaction just now or as the runtime reports it. That is fresh input,
+// not derived from the listed Config, so the write is unconditional: the
+// transaction may have added the finalizer, which moved the resourceVersion
+// of the listed Config, and a conditional write would be dropped as a
+// conflict.
 func notConnected(msg string) ReadyFn {
 	return func(cfg *configv1.Config) (condv1.Condition, bool) {
 		return configv1.ConfigNotReady(cfg.GetGeneration(), configv1.ConfigReasonTargetNotConnected, msg), false

@@ -873,6 +873,55 @@ func TestTransact_OrphanDeleteWhileDisconnected(t *testing.T) {
 	assertConfigGone(t, c, "orphan")
 }
 
+// While the device is disconnected, Ready shows it on every Config, also
+// when the transaction succeeds or has nothing to do; the outcome is still
+// written (the regression of #567: configs stayed Ready=True).
+func TestTransact_DisconnectedKeepsReadyNotConnected(t *testing.T) {
+	disconnected := RuntimeStatus{Phase: PhaseRunning, DSReady: true, DSStoreReady: true,
+		TargetDisconnected: true, TargetStatusDetails: "connection not initialized"}
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+
+	assertNotConnected := func(t *testing.T, c client.Client, name string) {
+		t.Helper()
+		ready := getTargetConfig(t, c, name).GetCondition(condv1.ConditionTypeReady)
+		assert.False(t, ready.IsTrue(), "%s: Ready", name)
+		assert.Equal(t, string(configv1.ConfigReasonTargetNotConnected), ready.Reason, "%s: Ready reason", name)
+		assert.Contains(t, ready.Message, "connection not initialized", "%s: Ready message", name)
+	}
+
+	t.Run("nothing to transact", func(t *testing.T) {
+		// applied and unchanged: the device drops, the reconcile has nothing to do
+		applied := newTargetConfig("applied", 10)
+		applied.Status.AppliedConfig = applied.Spec.DeepCopy()
+		applied.SetConditions(configv1.ConfigReady(applied.GetGeneration(), ""))
+		applied.SetConditions(applied.ReadyFromApplied())
+		c := newFakeConfigClient(t, nil, applied)
+		ds := &fakeDataServer{}
+		dsctx := newTestDatastore(ds)
+		dsctx.Status = disconnected
+
+		_, err := transact(t, NewTransactor(c), c, target, dsctx)
+		require.NoError(t, err)
+		assert.Empty(t, ds.calls, "nothing to transact")
+		assertNotConnected(t, c, "applied")
+		assert.True(t, getTargetConfig(t, c, "applied").GetCondition(configv1.ConditionTypeConfigReady).IsTrue(),
+			"applied: outcome kept")
+	})
+
+	t.Run("committed without the device", func(t *testing.T) {
+		c := newFakeConfigClient(t, nil, newTargetConfig("new", 10))
+		ds := &fakeDataServer{} // commits
+		dsctx := newTestDatastore(ds)
+		dsctx.Status = disconnected
+
+		_, err := transact(t, NewTransactor(c), c, target, dsctx)
+		require.NoError(t, err)
+		require.Len(t, ds.calls, 1)
+		assertConfigApplied(t, c, "new") // the outcome is written as usual
+		assertNotConnected(t, c, "new")
+	})
+}
+
 func TestIsTargetNotConnectedError(t *testing.T) {
 	cases := map[string]struct {
 		err  error

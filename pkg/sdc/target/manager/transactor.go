@@ -206,10 +206,12 @@ func (r *Transactor) TransactionSet(
 // the transaction as not connected, it returns ErrTargetNotConnected: no
 // outcome is written, every config is not ready with
 // ConfigReasonTargetNotConnected, and retry is false (the reconnect
-// triggers the next transaction). The caller only transacts once no
-// target stage blocks, so Ready follows the outcome: the one just written,
-// or the last one as listed. cfgs are the Configs of the target as the
-// caller listed them.
+// triggers the next transaction). When the transaction succeeds (or has
+// nothing to do) while the device is disconnected, the outcome is written
+// as usual but Ready stays ConfigReasonTargetNotConnected for every config.
+// Otherwise no target stage blocks, so Ready follows the outcome: the one
+// just written, or the last one as listed. cfgs are the Configs of the
+// target as the caller listed them.
 func (r *Transactor) Transact(
 	ctx context.Context,
 	target *configv1.Target,
@@ -226,7 +228,15 @@ func (r *Transactor) Transact(
 		return false, err
 	}
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
-	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, readyFromOutcomes(outcomes)))
+	ready := readyFromOutcomes(outcomes)
+	if dsctx.Status.TargetDisconnected {
+		// The dataserver committed what did not need the device (or there was
+		// nothing to transact); the outcome above is written as usual. Ready
+		// still shows the target stage: a disconnected device comes before
+		// the outcome, as when the Target gated the transaction (#567).
+		ready = notConnected(dsctx.Status.NotConnectedMsg())
+	}
+	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, ready))
 	if serr != nil {
 		return true, errors.Join(err, serr)
 	}
