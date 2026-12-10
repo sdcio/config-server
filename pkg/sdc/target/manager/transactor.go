@@ -200,10 +200,23 @@ func (r *Transactor) TransactionSet(
 
 // Transact applies the changed configs of the target and writes their
 // status: the outcome (ConfigReady, applied config) of the configs it
-// transacted, then Ready of every config. The caller only transacts once no
-// target stage blocks, so Ready follows the outcome: the one just written,
-// or the last one as listed. cfgs are the Configs of the target as the
-// caller listed them.
+// transacted, then Ready of every config. cfgs are the Configs of the
+// target as the caller listed them.
+//
+// The device connection does not gate the transaction. The dataserver
+// decides per transaction, not per config: it commits a transaction that
+// needs no device change (e.g. orphan deletes no other intent overlaps, or
+// configs sent unchanged) and rejects the whole transaction as not
+// connected as soon as one of its intents needs the device. So an orphan
+// delete sent together with a changed config waits for the device, like
+// that config. A rejection returns ErrTargetNotConnected with retry false:
+// nothing was committed, so no outcome is written.
+//
+// Ready: while the device is not connected (the dataserver rejected the
+// transaction, or the runtime reports it), every config is not ready with
+// ConfigReasonTargetNotConnected, whatever the outcome; the caller requeues
+// so a reconnect is noticed. Otherwise Ready follows the outcome: the one
+// just written, or the last one as listed.
 func (r *Transactor) Transact(
 	ctx context.Context,
 	target *configv1.Target,
@@ -211,8 +224,21 @@ func (r *Transactor) Transact(
 	cfgs *configv1.ConfigList,
 ) (bool, error) {
 	results, retry, err := r.transact(ctx, target, dsctx, cfgs)
+	if errors.Is(err, ErrTargetNotConnected) {
+		// nothing was committed: no outcome, ConfigReady is kept
+		if serr := r.UpdateConfigsReady(ctx, cfgs, notConnected(err.Error())); serr != nil {
+			return true, errors.Join(err, serr)
+		}
+		return false, err
+	}
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
-	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, readyFromOutcomes(outcomes)))
+	ready := readyFromOutcomes(outcomes)
+	if dsctx.Status.TargetDisconnected {
+		// committed without the device, or nothing to transact: the outcome
+		// is written, Ready shows that the device is not connected
+		ready = notConnected(dsctx.Status.NotConnectedMsg())
+	}
+	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, ready))
 	if serr != nil {
 		return true, errors.Join(err, serr)
 	}
@@ -277,6 +303,14 @@ func (r *Transactor) transact(
 		configsToUpdate,
 		configsToDelete,
 		false)
+	// rejected as not connected (see Transact): not an outcome of the
+	// configs, so it bypasses handleTransactionErrors, which would fail
+	// them (deletes unrecoverably)
+	if isTargetNotConnectedError(err) {
+		log.Info("transaction needs the device, target not connected", "err", err)
+		return nil, false, targetNotConnectedError(err)
+	}
+
 	// we first collect the warnings and errors -> to determine error or not
 	result := analyzeIntentResponse(err, rsp)
 

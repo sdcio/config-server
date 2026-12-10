@@ -79,6 +79,13 @@ const (
 //     The target stages are written by the target config controller, the
 //     outcome stages (Pending, Ready, Failed, Unrecoverable) follow ConfigReady.
 //
+//     TargetNotConnected: the device is not connected. That does not block
+//     the transaction (see Transactor.Transact in pkg/sdc/target/manager),
+//     but while the device is not connected every Config of the target is
+//     not ready with this reason, whatever the outcome of the transaction.
+//     ConfigReady keeps the outcome: a device that is not connected is not a
+//     failure of the config.
+//
 //   - ConfigReady, for the controllers: the outcome of the last transaction
 //     of this config. It is kept while the target is not ready, and drives the
 //     next transaction: Failed configs are retried, Unrecoverable configs are
@@ -88,6 +95,7 @@ const (
 	ConfigReasonTargetDeleting        condv1.ConditionReason = "TargetDeleting"
 	ConfigReasonTargetNotReady        condv1.ConditionReason = "TargetNotReady"
 	ConfigReasonTargetRuntimeNotReady condv1.ConditionReason = "TargetRuntimeNotReady"
+	ConfigReasonTargetNotConnected    condv1.ConditionReason = "TargetNotConnected"
 	ConfigReasonPending               condv1.ConditionReason = "Pending"
 )
 

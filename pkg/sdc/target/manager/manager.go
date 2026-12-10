@@ -234,9 +234,11 @@ type DatastoreHandle struct {
 }
 
 // GetDatastore returns a handle for config reconcilers. It is only usable
-// once the runtime is Running, which implies the configs have been recovered,
-// and the device is connected: a transaction towards a disconnected device
-// can only fail, and the Target Ready condition may lag the runtime.
+// once the runtime is Running, which implies the configs have been recovered.
+// The device connection does not gate it: config reconcilers transact while
+// the device is not connected too (see Transactor.Transact). They read the
+// connection from Status.TargetDisconnected: Transact sets Ready of every
+// config from it, and the reconciler requeues on it.
 func (m *TargetManager) GetDatastore(_ context.Context, key storebackend.Key) (*DatastoreHandle, bool) {
 	m.mu.Lock()
 	rt := m.targets[key]
@@ -246,7 +248,7 @@ func (m *TargetManager) GetDatastore(_ context.Context, key storebackend.Key) (*
 	}
 
 	st := rt.Status()
-	if !st.DSReady || !st.DSStoreReady || st.Phase != PhaseRunning || st.TargetDisconnected {
+	if !st.DSReady || !st.DSStoreReady || st.Phase != PhaseRunning {
 		return &DatastoreHandle{Key: key, DatastoreName: key.String(), Status: st}, false
 	}
 
