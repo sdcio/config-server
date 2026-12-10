@@ -21,6 +21,7 @@ import (
 
 	targetmanager "github.com/sdcio/config-server/pkg/sdc/target/manager"
 	"github.com/stretchr/testify/assert"
+	ctrl "sigs.k8s.io/controller-runtime"
 )
 
 func TestRuntimeNotReadyMsg(t *testing.T) {
@@ -50,6 +51,31 @@ func TestRuntimeNotReadyMsg(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, runtimeNotReadyMsg(tc.handle))
+		})
+	}
+}
+
+// While the runtime reports the device disconnected, a reconcile that leaves
+// Ready at TargetNotConnected requeues: a short disconnect may never show on
+// the Target, so no Target event would follow the reconnect.
+func TestDisconnectedRequeue(t *testing.T) {
+	running := targetmanager.RuntimeStatus{
+		Phase: targetmanager.PhaseRunning, DSReady: true, DSStoreReady: true,
+	}
+	disconnected := running
+	disconnected.TargetDisconnected = true
+
+	cases := map[string]struct {
+		handle *targetmanager.DatastoreHandle
+		want   ctrl.Result
+	}{
+		"connected":    {handle: &targetmanager.DatastoreHandle{Status: running}, want: ctrl.Result{}},
+		"disconnected": {handle: &targetmanager.DatastoreHandle{Status: disconnected}, want: ctrl.Result{RequeueAfter: runtimeRequeue}},
+		"no handle":    {handle: nil, want: ctrl.Result{}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, disconnectedRequeue(tc.handle))
 		})
 	}
 }

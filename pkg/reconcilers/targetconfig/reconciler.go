@@ -218,7 +218,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		if !retry {
 			// non recoverable: the failure is reported on the Configs by the
 			// transaction; retrying does not help.
-			return ctrl.Result{}, nil
+			return disconnectedRequeue(dsctx), nil
 		}
 		// recoverable: back off and retry
 		return ctrl.Result{}, err
@@ -228,7 +228,22 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if retry {
 		return ctrl.Result{RequeueAfter: 500 * time.Millisecond}, nil
 	}
-	return ctrl.Result{}, nil
+	return disconnectedRequeue(dsctx), nil
+}
+
+// disconnectedRequeue is the fallback requeue while the runtime reports the
+// device as not connected, so Transact left Ready at TargetNotConnected.
+// A reconnect normally changes Target Ready, which triggers this controller,
+// but the runtime can be ahead of the Target: a device that drops and
+// reconnects before the Target ever shows NotConnected changes nothing on the
+// Target, and the Config writes stop once Ready no longer changes. Without
+// the requeue the configs would stay TargetNotConnected. Same fallback as the
+// runtime stage (2).
+func disconnectedRequeue(dsctx *targetmanager.DatastoreHandle) ctrl.Result {
+	if dsctx != nil && dsctx.Status.TargetDisconnected {
+		return ctrl.Result{RequeueAfter: runtimeRequeue}
+	}
+	return ctrl.Result{}
 }
 
 // targetGone handles the Configs of a Target that is not found or being
