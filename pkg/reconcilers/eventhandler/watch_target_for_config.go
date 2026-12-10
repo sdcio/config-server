@@ -71,7 +71,7 @@ func (r *TargetForConfigEventHandler) add(ctx context.Context, obj runtime.Objec
 	opts := []client.ListOption{
 		client.InNamespace(target.Namespace),
 		client.MatchingLabels{
-			config.TargetNameKey:      target.GetName(),
+			config.TargetNameKey: target.GetName(),
 		},
 	}
 	configs := &configv1.ConfigList{}

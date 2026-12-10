@@ -262,7 +262,7 @@ func (r *DeviationWatcher) processDSDeviations(
 
 	applyDeviation := configv1apply.Deviation(nsn.Name, nsn.Namespace).
 		WithLabels(map[string]string{
-			config.TargetNameKey:      r.key.Name,
+			config.TargetNameKey: r.key.Name,
 		}).
 		WithSpec(configv1apply.DeviationSpec().
 			WithDeviationType(typ).
