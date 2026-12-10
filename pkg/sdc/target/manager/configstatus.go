@@ -29,10 +29,9 @@ package targetmanager
 //	                        lastAppliedTime
 //
 // The reconciler decides Ready while a target stage blocks; once it
-// transacts, Ready follows the outcome and Transact writes it. A disconnected
-// device does not block the transaction, but while the device is
-// disconnected Ready is TargetNotConnected, whatever the outcome
-// (notConnected). Every write is executed here.
+// transacts, Ready follows the outcome and Transact writes it, except while
+// the device is not connected: then Ready is TargetNotConnected, whatever the
+// outcome (notConnected, see Transact). Every write is executed here.
 //
 // A failed transaction writes ConfigReady only: appliedConfig is not part of
 // that apply, so a stale cache can neither remove nor regress it.

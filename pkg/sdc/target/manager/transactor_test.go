@@ -873,10 +873,10 @@ func TestTransact_OrphanDeleteWhileDisconnected(t *testing.T) {
 	assertConfigGone(t, c, "orphan")
 }
 
-// While the device is disconnected, Ready shows it on every Config, also
+// While the device is not connected, Ready shows it on every Config, also
 // when the transaction succeeds or has nothing to do; the outcome is still
-// written (the regression of #567: configs stayed Ready=True).
-func TestTransact_DisconnectedKeepsReadyNotConnected(t *testing.T) {
+// written (configs must not show Ready=True while the device is down).
+func TestTransact_NotConnectedKeepsReadyNotConnected(t *testing.T) {
 	disconnected := RuntimeStatus{Phase: PhaseRunning, DSReady: true, DSStoreReady: true,
 		TargetDisconnected: true, TargetStatusDetails: "connection not initialized"}
 	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}

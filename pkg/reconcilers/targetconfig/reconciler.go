@@ -180,13 +180,27 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, errors.Wrap(err, "cannot add finalizer")
 	}
 
-	// --- the first target stage that blocks sets the Config Ready reason ---
+	dsctx, ok := r.targetMgr.GetDatastore(ctx, targetKey)
+	return r.reconcileConfigs(ctx, target, cfgs, dsctx, ok)
+}
+
+// reconcileConfigs decides the status of the Configs of a target that exists
+// and is not being deleted: the first target stage that blocks sets the
+// Config Ready reason, otherwise the transaction does. dsctx and ok are what
+// GetDatastore returned.
+func (r *reconciler) reconcileConfigs(
+	ctx context.Context,
+	target *configv1.Target,
+	cfgs *configv1.ConfigList,
+	dsctx *targetmanager.DatastoreHandle,
+	ok bool,
+) (ctrl.Result, error) {
+	log := log.FromContext(ctx)
 
 	// 1) Target Ready, owned by the target datastore controller. Its reason
 	// (the blocking target pipeline stage) goes into the message.
 	// No requeue: Target status changes trigger this controller (For(&Target{})).
-	// A device that is not connected does not block: the transaction still
-	// goes to the dataserver, which decides whether it needs the device (3).
+	// A device that is not connected does not block (see Transactor.Transact).
 	if !target.IsReady() && !target.IsNotConnected() {
 		return ctrl.Result{}, r.transactor.UpdateConfigsReady(ctx, cfgs,
 			targetmanager.NotReady(configv1.ConfigReasonTargetNotReady, target.NotReadyReason()))
@@ -194,22 +208,17 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// 2) runtime: Target Ready can lag the runtime (or the runtime moved on
 	// since), and runtime transitions do not trigger this controller -> requeue.
-	dsctx, ok := r.targetMgr.GetDatastore(ctx, targetKey)
 	if !ok || dsctx == nil {
 		msg := runtimeNotReadyMsg(dsctx)
 		return ctrl.Result{RequeueAfter: runtimeRequeue}, r.transactor.UpdateConfigsReady(ctx, cfgs,
 			targetmanager.NotReady(configv1.ConfigReasonTargetRuntimeNotReady, msg))
 	}
 
-	// 3) transact: no target stage blocks, so the transaction writes the
-	// status of the configs: their outcome, and Ready following it.
-	// This also runs while the device is disconnected.
+	// 3) transact, also while the device is not connected: the transaction
+	// writes the status of the configs, see Transactor.Transact.
 	retry, err := r.transactor.Transact(ctx, target, dsctx, cfgs)
 	if errors.Is(err, targetmanager.ErrTargetNotConnected) {
-		// The transaction needs the device: nothing was committed and the
-		// configs say so (TargetNotConnected). The reconnect changes Target
-		// Ready, which triggers this controller; the requeue covers a
-		// reconnect the Target status never showed.
+		// rejected, nothing committed: wait for the device
 		log.Info("config transaction waits for the target connection", "err", err)
 		return ctrl.Result{RequeueAfter: runtimeRequeue}, nil
 	}
@@ -218,7 +227,7 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		if !retry {
 			// non recoverable: the failure is reported on the Configs by the
 			// transaction; retrying does not help.
-			return disconnectedRequeue(dsctx), nil
+			return notConnectedRequeue(dsctx), nil
 		}
 		// recoverable: back off and retry
 		return ctrl.Result{}, err
@@ -228,18 +237,16 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if retry {
 		return ctrl.Result{RequeueAfter: 500 * time.Millisecond}, nil
 	}
-	return disconnectedRequeue(dsctx), nil
+	return notConnectedRequeue(dsctx), nil
 }
 
-// disconnectedRequeue is the fallback requeue while the runtime reports the
-// device as not connected, so Transact left Ready at TargetNotConnected.
-// A reconnect normally changes Target Ready, which triggers this controller,
-// but the runtime can be ahead of the Target: a device that drops and
-// reconnects before the Target ever shows NotConnected changes nothing on the
-// Target, and the Config writes stop once Ready no longer changes. Without
-// the requeue the configs would stay TargetNotConnected. Same fallback as the
-// runtime stage (2).
-func disconnectedRequeue(dsctx *targetmanager.DatastoreHandle) ctrl.Result {
+// notConnectedRequeue requeues while the runtime reports the device as not
+// connected, so Ready is TargetNotConnected (see Transactor.Transact). The
+// reconnect usually changes Target Ready, which triggers this controller,
+// but the runtime can be ahead of the Target: a short disconnect may never
+// show on the Target, and the Config writes stop once Ready no longer
+// changes. Same fallback as the runtime stage (2).
+func notConnectedRequeue(dsctx *targetmanager.DatastoreHandle) ctrl.Result {
 	if dsctx != nil && dsctx.Status.TargetDisconnected {
 		return ctrl.Result{RequeueAfter: runtimeRequeue}
 	}

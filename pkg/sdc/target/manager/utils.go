@@ -66,8 +66,9 @@ func processTransactionResponse(ctx context.Context, rsp *sdcpb.TransactionSetRe
 }
 
 // ErrTargetNotConnected: the dataserver rejected the transaction because it
-// needs the device and the device is not connected. Not a failure of the
-// configs: the transaction is sent again once the device is connected.
+// needs the device, which is not connected. The transaction is all or
+// nothing, so none of it was committed. Not a failure of the configs: the
+// transaction is sent again once the device is connected.
 var ErrTargetNotConnected = errors.New("target not connected")
 
 // isTargetNotConnectedError reports whether a data-server transaction error
@@ -75,6 +76,10 @@ var ErrTargetNotConnected = errors.New("target not connected")
 // with "not connected" in the message. The message is checked as well: a
 // dataserver that is itself unreachable is also Unavailable, and that one
 // stays a regular recoverable error.
+//
+// TODO: matching the message couples this to the wording of the
+// dataserver's ErrNotConnected; switch to a structured error detail once the
+// dataserver sends one.
 func isTargetNotConnectedError(err error) bool {
 	st, ok := status.FromError(err)
 	if !ok || st.Code() != codes.Unavailable {

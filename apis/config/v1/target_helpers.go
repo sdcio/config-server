@@ -51,7 +51,8 @@ func (r *Target) IsReady() bool {
 
 // IsNotConnected reports whether the target is not ready only because the
 // dataserver reports the device as not connected: every other stage of the
-// Ready pipeline passed (TargetReasonNotConnected is its last stage).
+// Ready pipeline passed (TargetReasonNotConnected is its last stage), so
+// config transactions can still go to the dataserver.
 func (r *Target) IsNotConnected() bool {
 	cond := r.GetCondition(condv1.ConditionTypeReady)
 	return cond.Status != metav1.ConditionTrue &&

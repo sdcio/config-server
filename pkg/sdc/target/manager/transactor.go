@@ -200,18 +200,23 @@ func (r *Transactor) TransactionSet(
 
 // Transact applies the changed configs of the target and writes their
 // status: the outcome (ConfigReady, applied config) of the configs it
-// transacted, then Ready of every config.
-//
-// It also runs while the device is disconnected. When the dataserver rejects
-// the transaction as not connected, it returns ErrTargetNotConnected: no
-// outcome is written, every config is not ready with
-// ConfigReasonTargetNotConnected, and retry is false (the reconnect
-// triggers the next transaction). When the transaction succeeds (or has
-// nothing to do) while the device is disconnected, the outcome is written
-// as usual but Ready stays ConfigReasonTargetNotConnected for every config.
-// Otherwise no target stage blocks, so Ready follows the outcome: the one
-// just written, or the last one as listed. cfgs are the Configs of the
+// transacted, then Ready of every config. cfgs are the Configs of the
 // target as the caller listed them.
+//
+// The device connection does not gate the transaction. The dataserver
+// decides per transaction, not per config: it commits a transaction that
+// needs no device change (e.g. orphan deletes no other intent overlaps, or
+// configs sent unchanged) and rejects the whole transaction as not
+// connected as soon as one of its intents needs the device. So an orphan
+// delete sent together with a changed config waits for the device, like
+// that config. A rejection returns ErrTargetNotConnected with retry false:
+// nothing was committed, so no outcome is written.
+//
+// Ready: while the device is not connected (the dataserver rejected the
+// transaction, or the runtime reports it), every config is not ready with
+// ConfigReasonTargetNotConnected, whatever the outcome; the caller requeues
+// so a reconnect is noticed. Otherwise Ready follows the outcome: the one
+// just written, or the last one as listed.
 func (r *Transactor) Transact(
 	ctx context.Context,
 	target *configv1.Target,
@@ -220,8 +225,7 @@ func (r *Transactor) Transact(
 ) (bool, error) {
 	results, retry, err := r.transact(ctx, target, dsctx, cfgs)
 	if errors.Is(err, ErrTargetNotConnected) {
-		// nothing was committed and no outcome is written: the ConfigReady
-		// of every config is kept, Ready says why nothing moves
+		// nothing was committed: no outcome, ConfigReady is kept
 		if serr := r.UpdateConfigsReady(ctx, cfgs, notConnected(err.Error())); serr != nil {
 			return true, errors.Join(err, serr)
 		}
@@ -230,10 +234,8 @@ func (r *Transactor) Transact(
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
 	ready := readyFromOutcomes(outcomes)
 	if dsctx.Status.TargetDisconnected {
-		// The dataserver committed what did not need the device (or there was
-		// nothing to transact); the outcome above is written as usual. Ready
-		// still shows the target stage: a disconnected device comes before
-		// the outcome, as when the Target gated the transaction (#567).
+		// committed without the device, or nothing to transact: the outcome
+		// is written, Ready shows that the device is not connected
 		ready = notConnected(dsctx.Status.NotConnectedMsg())
 	}
 	serr = errors.Join(serr, r.UpdateConfigsReady(ctx, cfgs, ready))
@@ -301,9 +303,9 @@ func (r *Transactor) transact(
 		configsToUpdate,
 		configsToDelete,
 		false)
-	// The device is needed and not connected: the dataserver committed
-	// nothing. Not an outcome of the configs, so it bypasses
-	// handleTransactionErrors (which would fail them, deletes unrecoverably).
+	// rejected as not connected (see Transact): not an outcome of the
+	// configs, so it bypasses handleTransactionErrors, which would fail
+	// them (deletes unrecoverably)
 	if isTargetNotConnectedError(err) {
 		log.Info("transaction needs the device, target not connected", "err", err)
 		return nil, false, targetNotConnectedError(err)

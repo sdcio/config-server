@@ -79,12 +79,12 @@ const (
 //     The target stages are written by the target config controller, the
 //     outcome stages (Pending, Ready, Failed, Unrecoverable) follow ConfigReady.
 //
-//     TargetNotConnected: a disconnected device does not block the target
-//     stages, the transaction is still sent to the dataserver. The
-//     dataserver commits what does not need the device (e.g. an orphan
-//     delete no other intent overlaps) and rejects the rest as not connected;
-//     only then are the Configs not ready with this reason. Their ConfigReady
-//     outcome is kept: being disconnected is not a failure of the config.
+//     TargetNotConnected: the device is not connected. That does not block
+//     the transaction (see Transactor.Transact in pkg/sdc/target/manager),
+//     but while the device is not connected every Config of the target is
+//     not ready with this reason, whatever the outcome of the transaction.
+//     ConfigReady keeps the outcome: a device that is not connected is not a
+//     failure of the config.
 //
 //   - ConfigReady, for the controllers: the outcome of the last transaction
 //     of this config. It is kept while the target is not ready, and drives the
