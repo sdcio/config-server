@@ -355,8 +355,15 @@ func isAuthError(err error) bool {
 // classifyGitError marks git failures that cannot heal by retrying as
 // unrecoverable and returns every other error unchanged, so the caller's
 // reconciler retries it (e.g. git server unreachable while it is redeployed).
-// Note: some servers (e.g. GitHub) answer "repository not found" for a private
-// repo when the credentials are wrong; that also heals through the secret watch.
+//
+// What clears each unrecoverable case:
+//   - ErrRepositoryNotFound: some servers (e.g. GitHub) answer this for a
+//     private repo when the credentials are wrong, so a secret change heals it
+//     through the secret watch.
+//   - ErrEmptyRemoteRepository, ErrReferenceNotFound: nothing on our side. The
+//     Schema spec (repo URL and ref) is immutable, so the Schema must be deleted
+//     and recreated with a valid ref. Pushing the missing tag/branch later is
+//     only picked up after a pod restart or an unrelated secret change.
 func classifyGitError(err error) error {
 	switch {
 	case err == nil:

@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"sync"
 
@@ -153,7 +154,10 @@ func (r *Loader) Load(ctx context.Context, key string) ([]invv1.SchemaRepository
 		// repos were copied before another failed, a leftover directory would make
 		// every later reconcile skip the load and never fetch the failed repos.
 		// Remove it so the next attempt (requeue or secret change) starts clean.
-		if rmErr := utils.RemoveDirectory(schema.Spec.GetBasePath(r.schemaDir)); rmErr != nil {
+		// os.RemoveAll rather than utils.RemoveDirectory: the latter returns an
+		// UnrecoverableError, which would stop the retry even when the load
+		// error itself is retryable.
+		if rmErr := os.RemoveAll(schema.Spec.GetBasePath(r.schemaDir)); rmErr != nil {
 			return nil, errors.Join(err, fmt.Errorf("cannot clean up partially loaded schema: %w", rmErr))
 		}
 		return nil, err
