@@ -36,6 +36,7 @@ import (
 	"github.com/henderiw/logger/log"
 	sdcerrors "github.com/sdcio/config-server/pkg/errors"
 	"github.com/sdcio/config-server/pkg/git/auth"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -100,7 +101,7 @@ func (g *GoGit) getDefaultBranch(ctx context.Context) (string, error) {
 		})
 		return err
 	}); err != nil {
-		return "", &sdcerrors.UnrecoverableError{Message: "cannot get default branch", WrappedError: err}
+		return "", gitOpError("cannot get default branch", err)
 	}
 
 	for _, ref := range refs {
@@ -204,7 +205,7 @@ func (g *GoGit) cloneExistingRepo(ctx context.Context) error {
 		err = nil
 	}
 	if err != nil {
-		return &sdcerrors.UnrecoverableError{Message: "cannot perform fetch", WrappedError: err}
+		return gitOpError("cannot perform fetch", err)
 	}
 
 	// get the worktree reference
@@ -256,17 +257,18 @@ func (g *GoGit) FetchNonExistingBranch(ctx context.Context, branch string) error
 	switch {
 	case err == nil, errors.Is(err, gogit.NoErrAlreadyUpToDate):
 	default:
-		return &sdcerrors.UnrecoverableError{Message: "cannot fetch repo for branch that does not exist", WrappedError: err}
+		return gitOpError("cannot fetch repo for branch that does not exist", err)
 	}
 
 	// make sure the branch is also showing up in .git/config
-	err = g.r.CreateBranch(&config.Branch{
+	if err := g.r.CreateBranch(&config.Branch{
 		Name:   branch,
 		Remote: "origin",
 		Merge:  localRef,
-	})
-
-	return &sdcerrors.UnrecoverableError{Message: "cannot create branch", WrappedError: err}
+	}); err != nil {
+		return &sdcerrors.UnrecoverableError{Message: "cannot create branch", WrappedError: err}
+	}
+	return nil
 }
 
 func (g *GoGit) cloneNonExisting(ctx context.Context) error {
@@ -324,22 +326,67 @@ func (g *GoGit) doGitWithAuth(ctx context.Context, op func(transport.AuthMethod)
 		return err
 	}
 	err = op(auth)
-	if err != nil {
-		if !errors.Is(err, transport.ErrAuthenticationRequired) || !errors.Is(err, transport.ErrAuthorizationFailed) {
-			return &sdcerrors.UnrecoverableError{Message: "authentication failed", WrappedError: err}
-		}
-		log.Info("Authentication failed. Trying to refresh credentials")
-		// TODO: Consider having some kind of backoff here.
-		auth, err := g.getAuthMethod(ctx, true)
-		if err != nil {
-			return err
-		}
-		err = op(auth)
-		if err != nil {
-			return &sdcerrors.UnrecoverableError{Message: "authentication failed", WrappedError: err}
-		}
+	if err == nil || !isAuthError(err) {
+		// success, or a non-auth failure (network, server unavailable, ...)
+		// that classifyGitError keeps retryable unless it is permanent.
+		return classifyGitError(err)
 	}
-	return nil
+
+	log.Info("authentication failed, refreshing credentials and retrying")
+	auth, err = g.getAuthMethod(ctx, true)
+	if err != nil {
+		return err
+	}
+	err = op(auth)
+	if err != nil && isAuthError(err) {
+		// The credentials in the secret are wrong. Retrying won't help until
+		// the secret changes, and the secret watch requeues the owner then.
+		return &sdcerrors.UnrecoverableError{Message: "authentication failed", WrappedError: err}
+	}
+	return classifyGitError(err)
+}
+
+// isAuthError reports whether err means the git server rejected the credentials.
+func isAuthError(err error) bool {
+	return errors.Is(err, transport.ErrAuthenticationRequired) ||
+		errors.Is(err, transport.ErrAuthorizationFailed)
+}
+
+// classifyGitError marks git failures that cannot heal by retrying as
+// unrecoverable and returns every other error unchanged, so the caller's
+// reconciler retries it (e.g. git server unreachable while it is redeployed).
+//
+// What clears each unrecoverable case:
+//   - ErrRepositoryNotFound: some servers (e.g. GitHub) answer this for a
+//     private repo when the credentials are wrong, so a secret change heals it
+//     through the secret watch.
+//   - ErrEmptyRemoteRepository, ErrReferenceNotFound: nothing on our side. The
+//     Schema spec (repo URL and ref) is immutable, so the Schema must be deleted
+//     and recreated with a valid ref. Pushing the missing tag/branch later is
+//     only picked up after a pod restart or an unrelated secret change.
+func classifyGitError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, transport.ErrRepositoryNotFound),
+		errors.Is(err, transport.ErrEmptyRemoteRepository),
+		errors.Is(err, plumbing.ErrReferenceNotFound):
+		return &sdcerrors.UnrecoverableError{Message: "git operation failed", WrappedError: err}
+	default:
+		return err
+	}
+}
+
+// gitOpError adds context to an error returned by doGitWithAuth without
+// changing its classification: unrecoverable stays unrecoverable and anything
+// else stays retryable. Callers must not wrap these in UnrecoverableError
+// themselves, otherwise transient failures park the owning resource.
+func gitOpError(msg string, err error) error {
+	var unrecoverable *sdcerrors.UnrecoverableError
+	if errors.As(err, &unrecoverable) {
+		return &sdcerrors.UnrecoverableError{Message: msg, WrappedError: err}
+	}
+	return fmt.Errorf("%s: %w", msg, err)
 }
 
 // getAuthMethod fetches the credentials for authenticating to git. It caches the
@@ -347,17 +394,24 @@ func (g *GoGit) doGitWithAuth(ctx context.Context, op func(transport.AuthMethod)
 func (g *GoGit) getAuthMethod(ctx context.Context, forceRefresh bool) (transport.AuthMethod, error) {
 	// If no secret is provided, we try without any auth.
 	log := log.FromContext(ctx)
-	log.Info("getAuthMethod", "secret", g.secret, "credential", g.credential)
+	// never log g.credential: it holds the username/password from the secret
+	log.Debug("getAuthMethod", "secret", g.secret.String())
 	if g.secret.Name == "" {
 		return nil, nil
 	}
 
 	if g.credential == nil || !g.credential.Valid() || forceRefresh {
-		if cred, err := g.credentialResolver.ResolveCredential(ctx, g.secret); err != nil {
+		cred, err := g.credentialResolver.ResolveCredential(ctx, g.secret)
+		if err != nil {
+			if k8serrors.IsNotFound(err) {
+				// The secret is not there (yet), e.g. it is synced by another
+				// operator after the Schema was applied. Keep this retryable so
+				// the owner recovers even if the secret watch event is missed.
+				return nil, fmt.Errorf("credential secret %s not found: %w", g.secret.String(), err)
+			}
 			return nil, &sdcerrors.UnrecoverableError{Message: "cannot obtain credentials", WrappedError: err}
-		} else {
-			g.credential = cred
 		}
+		g.credential = cred
 	}
 
 	return g.credential.ToAuthMethod(), nil
@@ -407,7 +461,7 @@ func (g *GoGit) fetchCommit(ctx context.Context, commitHash string) error {
 		})
 	})
 	if err != nil && !errors.Is(err, gogit.NoErrAlreadyUpToDate) {
-		return &sdcerrors.UnrecoverableError{Message: "Failed to fetch commit", WrappedError: err}
+		return gitOpError("failed to fetch commit", err)
 	}
 
 	if err := resetToRemoteHead(ctx, g.r, MainBranch.BranchInRemote()); err != nil {
