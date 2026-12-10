@@ -60,6 +60,14 @@ const (
 
 	// runtimeRequeue polls the target runtime, its transitions are not watched
 	runtimeRequeue = 5 * time.Second
+
+	// While the device is not connected the reconcile requeues with a
+	// per-target exponential backoff (5s, 10s, ... capped), reset once the
+	// device is connected. A reconnect normally triggers through the Target
+	// Ready change; the requeue is the fallback for one the Target never
+	// showed, so the cap bounds how late such a reconnect is noticed.
+	notConnectedRequeueBase = 5 * time.Second
+	notConnectedRequeueMax  = 60 * time.Second
 )
 
 // SetupWithManager sets up the controller with the Manager.
@@ -94,6 +102,7 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 	r.targetMgr = cfg.TargetManager
 	r.recorder = mgr.GetEventRecorder(reconcilerName)
 	r.transactor = targetmanager.NewTransactor(r.client)
+	r.notConnectedBackoff = newNotConnectedBackoff()
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
@@ -124,6 +133,14 @@ type reconciler struct {
 	targetMgr       *targetmanager.TargetManager
 	recorder        events.EventRecorder
 	transactor      *targetmanager.Transactor // also writes the Config status this reconciler decides
+	// notConnectedBackoff spaces the requeues per target while the device is
+	// not connected, see notConnectedRequeue
+	notConnectedBackoff workqueue.TypedRateLimiter[ctrl.Request]
+}
+
+func newNotConnectedBackoff() workqueue.TypedRateLimiter[ctrl.Request] {
+	return workqueue.NewTypedItemExponentialFailureRateLimiter[ctrl.Request](
+		notConnectedRequeueBase, notConnectedRequeueMax)
 }
 
 func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -159,11 +176,13 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		// so they would otherwise keep an empty (or stale) status.
 		// No requeue: creating the Target triggers this controller through
 		// For(&Target{}), and the normal path takes over.
+		r.notConnectedBackoff.Forget(req)
 		return ctrl.Result{}, r.targetGone(ctx, cfgs,
 			configv1.ConfigReasonTargetNotFound, fmt.Sprintf("target %s not found", req.NamespacedName))
 	}
 
 	if !target.GetDeletionTimestamp().IsZero() {
+		r.resetNotConnectedBackoff(target)
 		if err := r.targetGone(ctx, cfgs,
 			configv1.ConfigReasonTargetDeleting, "target is being deleted",
 		); err != nil {
@@ -218,16 +237,19 @@ func (r *reconciler) reconcileConfigs(
 	// writes the status of the configs, see Transactor.Transact.
 	retry, err := r.transactor.Transact(ctx, target, dsctx, cfgs)
 	if errors.Is(err, targetmanager.ErrTargetNotConnected) {
-		// rejected, nothing committed: wait for the device
-		log.Info("config transaction waits for the target connection", "err", err)
-		return ctrl.Result{RequeueAfter: runtimeRequeue}, nil
+		// rejected, nothing committed: wait for the device. Backoff whatever
+		// the runtime status says: it can lag the dataserver.
+		res := r.waitForConnection(target)
+		log.Info("config transaction waits for the target connection",
+			"err", err, "requeueAfter", res.RequeueAfter)
+		return res, nil
 	}
 	if err != nil {
 		log.Warn("config transaction failed", "retry", retry, "err", err)
 		if !retry {
 			// non recoverable: the failure is reported on the Configs by the
 			// transaction; retrying does not help.
-			return notConnectedRequeue(dsctx), nil
+			return r.notConnectedRequeue(target, dsctx), nil
 		}
 		// recoverable: back off and retry
 		return ctrl.Result{}, err
@@ -237,7 +259,7 @@ func (r *reconciler) reconcileConfigs(
 	if retry {
 		return ctrl.Result{RequeueAfter: 500 * time.Millisecond}, nil
 	}
-	return notConnectedRequeue(dsctx), nil
+	return r.notConnectedRequeue(target, dsctx), nil
 }
 
 // notConnectedRequeue requeues while the runtime reports the device as not
@@ -245,12 +267,28 @@ func (r *reconciler) reconcileConfigs(
 // reconnect usually changes Target Ready, which triggers this controller,
 // but the runtime can be ahead of the Target: a short disconnect may never
 // show on the Target, and the Config writes stop once Ready no longer
-// changes. Same fallback as the runtime stage (2).
-func notConnectedRequeue(dsctx *targetmanager.DatastoreHandle) ctrl.Result {
+// changes. Once the device is connected the backoff is reset.
+func (r *reconciler) notConnectedRequeue(target *configv1.Target, dsctx *targetmanager.DatastoreHandle) ctrl.Result {
 	if dsctx != nil && dsctx.Status.TargetDisconnected {
-		return ctrl.Result{RequeueAfter: runtimeRequeue}
+		return r.waitForConnection(target)
 	}
+	r.resetNotConnectedBackoff(target)
 	return ctrl.Result{}
+}
+
+// waitForConnection requeues the target after the next not connected backoff.
+func (r *reconciler) waitForConnection(target *configv1.Target) ctrl.Result {
+	return ctrl.Result{RequeueAfter: r.notConnectedBackoff.When(notConnectedKey(target))}
+}
+
+// resetNotConnectedBackoff forgets the backoff of the target: its device is
+// connected, or the target is gone.
+func (r *reconciler) resetNotConnectedBackoff(target *configv1.Target) {
+	r.notConnectedBackoff.Forget(notConnectedKey(target))
+}
+
+func notConnectedKey(target *configv1.Target) ctrl.Request {
+	return ctrl.Request{NamespacedName: target.GetNamespacedName()}
 }
 
 // targetGone handles the Configs of a Target that is not found or being

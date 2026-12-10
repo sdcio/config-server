@@ -20,6 +20,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	internalconfig "github.com/sdcio/config-server/apis/config"
@@ -76,28 +77,39 @@ func TestRuntimeNotReadyMsg(t *testing.T) {
 }
 
 // While the runtime reports the device as not connected, a reconcile that
-// leaves Ready at TargetNotConnected requeues: a short disconnect may never
-// show on the Target, so no Target event would follow the reconnect.
+// leaves Ready at TargetNotConnected requeues, with a per-target backoff: a
+// short disconnect may never show on the Target, so no Target event would
+// follow the reconnect. A connected device resets the backoff.
 func TestNotConnectedRequeue(t *testing.T) {
 	running := targetmanager.RuntimeStatus{
 		Phase: targetmanager.PhaseRunning, DSReady: true, DSStoreReady: true,
 	}
 	disconnected := running
 	disconnected.TargetDisconnected = true
+	connectedH := &targetmanager.DatastoreHandle{Status: running}
+	disconnectedH := &targetmanager.DatastoreHandle{Status: disconnected}
 
-	cases := map[string]struct {
-		handle *targetmanager.DatastoreHandle
-		want   ctrl.Result
-	}{
-		"connected":    {handle: &targetmanager.DatastoreHandle{Status: running}, want: ctrl.Result{}},
-		"disconnected": {handle: &targetmanager.DatastoreHandle{Status: disconnected}, want: ctrl.Result{RequeueAfter: runtimeRequeue}},
-		"no handle":    {handle: nil, want: ctrl.Result{}},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, notConnectedRequeue(tc.handle))
-		})
-	}
+	dev1 := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	dev2 := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev2"}}
+	after := func(d time.Duration) ctrl.Result { return ctrl.Result{RequeueAfter: d} }
+
+	r := &reconciler{notConnectedBackoff: newNotConnectedBackoff()}
+
+	// backs off per target, capped
+	assert.Equal(t, after(5*time.Second), r.notConnectedRequeue(dev1, disconnectedH))
+	assert.Equal(t, after(10*time.Second), r.notConnectedRequeue(dev1, disconnectedH))
+	assert.Equal(t, after(20*time.Second), r.notConnectedRequeue(dev1, disconnectedH))
+	assert.Equal(t, after(5*time.Second), r.notConnectedRequeue(dev2, disconnectedH), "dev2: own backoff")
+	assert.Equal(t, after(40*time.Second), r.notConnectedRequeue(dev1, disconnectedH))
+	assert.Equal(t, after(notConnectedRequeueMax), r.notConnectedRequeue(dev1, disconnectedH), "capped")
+	assert.Equal(t, after(notConnectedRequeueMax), r.notConnectedRequeue(dev1, disconnectedH), "stays capped")
+
+	// connected: no requeue, and the next disconnect starts over
+	assert.Equal(t, ctrl.Result{}, r.notConnectedRequeue(dev1, connectedH))
+	assert.Equal(t, after(notConnectedRequeueBase), r.notConnectedRequeue(dev1, disconnectedH), "reset")
+
+	// no handle: nothing known about the connection, no requeue
+	assert.Equal(t, ctrl.Result{}, r.notConnectedRequeue(dev1, nil))
 }
 
 // --- reconcileConfigs: a target whose device is not connected ---
@@ -233,7 +245,8 @@ func newTargetWithReady(reason condv1.ConditionReason) *configv1.Target {
 // and the reconcile requeues so a reconnect is noticed.
 func TestReconcileConfigs_TargetNotConnected(t *testing.T) {
 	errNotConnected := status.Error(codes.Unavailable, "default.dev1: not connected: connection refused")
-	requeue := ctrl.Result{RequeueAfter: runtimeRequeue}
+	// first not connected requeue of the target: the backoff base
+	requeue := ctrl.Result{RequeueAfter: notConnectedRequeueBase}
 
 	type check func(t *testing.T, c client.Client)
 	gone := func(name string) check {
@@ -337,7 +350,10 @@ func TestReconcileConfigs_TargetNotConnected(t *testing.T) {
 					TargetDisconnected: true, TargetStatusDetails: "connection refused",
 				},
 			}
-			r := &reconciler{transactor: targetmanager.NewTransactor(c)}
+			r := &reconciler{
+				transactor:          targetmanager.NewTransactor(c),
+				notConnectedBackoff: newNotConnectedBackoff(),
+			}
 
 			res, err := r.reconcileConfigs(ctx, target, cfgs, dsctx, true)
 			require.NoError(t, err)
