@@ -1338,8 +1338,9 @@ func TestRecoverConfigs_RequestLevelError(t *testing.T) {
 		err         error
 		recoverable bool
 	}{
-		"transient": {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
-		"permanent": {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+		"transient":        {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
+		"datastore locked": {err: status.Error(codes.Aborted, "datastore locked"), recoverable: true},
+		"permanent":        {err: status.Error(codes.Unknown, "boom"), recoverable: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

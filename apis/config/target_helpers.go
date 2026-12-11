@@ -509,8 +509,9 @@ func executeClearDeviationTxOnce(
 	return rsp, nil
 }
 
-// isRecoverableClearDeviationTxError mirrors the request-error retry
-// decision of dsclient.ClassifyTransactionResult.
+// isRecoverableClearDeviationTxError reports a transient TransactionSet
+// request error by its gRPC code; a device that is not connected
+// (Unavailable) is transient too.
 func isRecoverableClearDeviationTxError(err error) bool {
 	if err == nil {
 		return false
