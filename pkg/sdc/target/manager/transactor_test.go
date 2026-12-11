@@ -866,8 +866,9 @@ func TestTransact_FailedIntentWarnings(t *testing.T) {
 }
 
 // A FAILED intent marks its Config unrecoverable with the intent's errors;
-// the Config aborted with it is retryable, shows the abort reason and is
-// retried with backoff. Nothing is confirmed.
+// the Config aborted with it is retryable and shows the abort reason, but
+// the transaction does not retry until the FAILED intent's spec changes.
+// Nothing is confirmed.
 func TestTransact_FailedUnrecoverableAbortedRetryable(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newTargetConfig("bad", 10), newTargetConfig("good", 20))
 	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
@@ -875,8 +876,8 @@ func TestTransact_FailedUnrecoverableAbortedRetryable(t *testing.T) {
 	tr := NewTransactor(c)
 
 	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
-	assert.True(t, retry, "the aborted config is retried")
-	assert.Error(t, err, "an error backs the retry off")
+	assert.False(t, retry, "a FAILED intent is re-sent with the aborted one, so retry waits for its spec change")
+	assert.Error(t, err)
 	require.Len(t, ds.calls, 1)
 	assert.Empty(t, ds.confirms, "a failed transaction is not confirmed")
 

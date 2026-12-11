@@ -618,8 +618,9 @@ func mapKeys[T any](m map[string]T) []string {
 // transaction has no outcome per intent: every config gets err and
 // recoverable, and retry is recoverable. With rsp every config gets its
 // intent's outcome: FAILED is unrecoverable, ABORTED is recoverable, and
-// retry is true when an intent was aborted (a FAILED one waits for a spec
-// change). err and recoverable are ignored when rsp is set.
+// retry is true only when every intent was aborted (a FAILED intent is
+// re-sent with the retried ones and fails them again, so the retry waits
+// for its spec change). err and recoverable are ignored when rsp is set.
 func failConfigs(ctx context.Context, rsp *sdcpb.TransactionSetResponse, configsToUpdate, configsToDelete map[string]*config.Config, err error, recoverable bool) (map[string]txResult, bool, error) {
 	results := make(map[string]txResult, len(configsToUpdate)+len(configsToDelete))
 	if rsp == nil {
@@ -649,7 +650,11 @@ func failConfigs(ctx context.Context, rsp *sdcpb.TransactionSetResponse, configs
 	}
 	slices.Sort(failed)
 	slices.Sort(aborted)
-	return results, len(aborted) > 0, fmt.Errorf("transaction failed: failed %v, aborted %v", failed, aborted)
+	// retry only when every intent was aborted: a FAILED intent is re-sent with
+	// the retried ones (getConfigsToTransact bundles non-recoverables with any
+	// change) and fails them again, so the retry waits for its spec change
+	retry := len(aborted) > 0 && len(failed) == 0
+	return results, retry, fmt.Errorf("transaction failed: failed %v, aborted %v", failed, aborted)
 }
 
 // deleteRetry keeps a failed transaction that carries deletes retrying with
