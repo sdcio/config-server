@@ -37,7 +37,8 @@ import (
 // short-lived data-server client and sets the Ready condition of c from the
 // outcome of its intent: FAILED is unrecoverable, ABORTED is retryable, both
 // with the intent's errors and the warnings and an error naming the outcome.
-// A dry run is not confirmed.
+// A dry run rejected as not connected validated nothing: it fails retryably
+// with an error that wraps ErrTargetNotConnected. A dry run is not confirmed.
 func RunDryRunTransaction(
 	ctx context.Context,
 	c *config.Config,
@@ -78,7 +79,7 @@ func RunDryRunTransaction(
 	res := dsclient.ClassifyTransactionResult(rsp, err, dsclient.IntentNames(req))
 	switch res.Kind {
 	case dsclient.TransactionNotConnected:
-		err := requestError(res.Err, true)
+		err := NewTransactionError(targetNotConnectedError(res.Details), true)
 		c.SetConditions(condition.Failed(err.Error()))
 		return c, err
 	case dsclient.TransactionRequestError:

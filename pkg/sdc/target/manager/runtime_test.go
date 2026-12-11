@@ -332,6 +332,70 @@ func TestRecoveryLatch(t *testing.T) {
 	})
 }
 
+// A failed recovery is handled by its error: a device that is not connected
+// waits for the device like the pre-check, an unrecoverable failure latches,
+// anything else is retried with backoff.
+func TestHandleRecoveryError(t *testing.T) {
+	ctx := context.Background()
+	newRuntime := func(t *testing.T) *TargetRuntime {
+		rt := newTestRuntime()
+		rt.SetDesired(gnmiReq("10.0.0.1", 57400), nil, "h1")
+		<-rt.wakeCh // drain
+		// a previous transient failure is backing off
+		rt.recoveryRetry.failed(time.Now(), func() {})
+		t.Cleanup(rt.recoveryRetry.reset)
+		return rt
+	}
+
+	t.Run("target not connected resets backoff and waits for the device", func(t *testing.T) {
+		rt := newRuntime(t)
+
+		rt.handleRecoveryError(ctx, targetNotConnectedError("default.dev1: not connected"))
+
+		st := rt.Status()
+		assert.Equal(t, PhaseRecovering, st.Phase)
+		assert.Equal(t, "target not connected: default.dev1: not connected", st.LastError)
+		assert.Equal(t, 0, rt.recoveryRetry.attempt)
+		assert.True(t, rt.recoveryRetry.ready(time.Now()), "the next probe retries")
+		_, latched := rt.recoveryLatched()
+		assert.False(t, latched)
+	})
+
+	t.Run("unrecoverable transaction error latches", func(t *testing.T) {
+		rt := newRuntime(t)
+		err := NewTransactionError(errors.New("transaction failed: failed [default.cfg1], aborted []"), false)
+
+		rt.handleRecoveryError(ctx, err)
+
+		st := rt.Status()
+		assert.Equal(t, PhaseRecoveryFailed, st.Phase)
+		assert.Equal(t, err.Error(), st.LastError)
+		assert.Equal(t, 0, rt.recoveryRetry.attempt, "no retry is scheduled")
+		latchedErr, latched := rt.recoveryLatched()
+		assert.True(t, latched)
+		assert.Equal(t, err, latchedErr)
+	})
+
+	for name, err := range map[string]error{
+		"recoverable transaction error": NewTransactionError(errors.New("transaction error: datastore locked"), true),
+		"plain error":                   errors.New("get target: apiserver hiccup"),
+	} {
+		t.Run(name+" is retried with backoff", func(t *testing.T) {
+			rt := newRuntime(t)
+
+			rt.handleRecoveryError(ctx, err)
+
+			st := rt.Status()
+			assert.Equal(t, PhaseRecovering, st.Phase)
+			assert.Equal(t, err.Error(), st.LastError)
+			assert.Equal(t, 2, rt.recoveryRetry.attempt)
+			assert.False(t, rt.recoveryRetry.ready(time.Now()), "the retry waits out the backoff")
+			_, latched := rt.recoveryLatched()
+			assert.False(t, latched)
+		})
+	}
+}
+
 // The runtime notifies the Ready-condition owner only when its status changes.
 func TestRuntimeNotifiesOnStatusChange(t *testing.T) {
 	ctx := context.Background()
