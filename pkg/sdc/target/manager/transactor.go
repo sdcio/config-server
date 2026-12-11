@@ -31,6 +31,7 @@ import (
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
+	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/protobuf/encoding/prototext"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -102,13 +103,14 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 
 	log.Info("recovering target config", "count", len(configs))
 	targetKey := storebackend.KeyFromNSN(target.GetNamespacedName())
-	msg, err := r.recoverIntents(ctx, dsctx, targetKey, configs)
+	msg, results, err := r.recoverIntents(ctx, dsctx, targetKey, configs)
 	if err != nil {
-		// This is bad since this means we cannot recover the applied config
-		// on a target. We set the target config status to Failed.
-		// Most likely a human intervention is needed
-
+		// a config shows its intent's outcome, or the error when there is none
+		msg = err.Error()
 		if serr := r.setRecoveredConfigs(ctx, cfgs, func(cfg *configv1.Config) condv1.Condition {
+			if result, ok := results[config.GetGVKNSN(cfg)]; ok {
+				return result.configReady
+			}
 			return configv1.ConfigFailed(cfg.GetGeneration(), msg)
 		}); serr != nil {
 			return ptr.To("recovery failed, and failed to update config status"), serr
@@ -133,23 +135,32 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 	return nil, nil
 }
 
+// recoverIntents replays the applied config of configs into the datastore
+// and confirms the replay only when the dataserver commits it. It returns
+// the warnings, or a TransactionError that is recoverable for a transient
+// request-level error and for a replay in which every intent is ABORTED: a
+// FAILED intent fails again on every replay of the same applied config.
+// When the dataserver reported outcomes, the result per config is its own:
+// FAILED is unrecoverable, ABORTED is retryable.
 func (r *Transactor) recoverIntents(
 	ctx context.Context,
 	dsctx *DatastoreHandle,
 	key storebackend.Key,
 	configs []*config.Config,
-) (string, error) {
+) (string, map[string]txResult, error) {
 	log := log.FromContext(ctx).With("target", key.String())
 
 	if len(configs) == 0 {
-		return "", nil
+		return "", nil, nil
 	}
 
+	byName := make(map[string]*config.Config, len(configs))
 	intents := make([]*sdcpb.TransactionIntent, 0, len(configs))
 	for _, cfg := range configs {
+		byName[config.GetGVKNSN(cfg)] = cfg
 		update, err := config.GetIntentUpdate(cfg, false)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		intents = append(intents, &sdcpb.TransactionIntent{
 			Intent:            config.GetGVKNSN(cfg),
@@ -162,40 +173,40 @@ func (r *Transactor) recoverIntents(
 
 	log.Debug("device intent recovery")
 
-	return r.TransactionSet(ctx, dsctx, &sdcpb.TransactionSetRequest{
+	req := &sdcpb.TransactionSetRequest{
 		TransactionId: "recovery",
 		DatastoreName: key.String(),
 		DryRun:        false,
 		Timeout:       ptr.To(int32(120)),
 		Intents:       intents,
-	})
-}
-
-func (r *Transactor) TransactionSet(
-	ctx context.Context,
-	dsctx *DatastoreHandle,
-	req *sdcpb.TransactionSetRequest,
-) (string, error) {
+	}
 	rsp, err := dsctx.Client.TransactionSet(ctx, req)
-	msg, err := processTransactionResponse(ctx, rsp, err)
 	if err != nil {
-		return msg, err
+		return "", nil, requestError(err)
 	}
-	// Assumption: if no error this succeeded, if error this is providing the error code and the info can be
-	// retrieved from the individual intents
-
-	// For dryRun we don't have to confirm the transaction as the dataserver does not lock things.
-	if req.DryRun {
-		return msg, nil
+	log.Debug("recovery response", "rsp", prototext.Format(rsp))
+	if err := dsclient.CheckTransactionOutcomes(rsp, sets.KeySet(byName)); err != nil {
+		log.Error("recovery dataserver error", "err", err)
+		return "", failAll(ctx, byName, nil, err, false), NewTransactionError(err, false)
 	}
-
+	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+		results, _, err := failedOutcomes(ctx, rsp, byName, nil)
+		recoverable := true
+		for _, intent := range rsp.GetIntents() {
+			if intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_FAILED {
+				recoverable = false
+			}
+		}
+		log.Warn("recovery failed", "recoverable", recoverable, "err", err)
+		return "", results, NewTransactionError(err, recoverable)
+	}
 	if _, err := dsctx.Client.TransactionConfirm(ctx, &sdcpb.TransactionConfirmRequest{
 		DatastoreName: req.DatastoreName,
 		TransactionId: req.TransactionId,
 	}); err != nil {
-		return msg, err
+		return "", nil, err
 	}
-	return msg, nil
+	return transactionWarnings(rsp), nil, nil
 }
 
 // Transact applies the changed configs of the target and writes their
@@ -304,39 +315,38 @@ func (r *Transactor) transact(
 		configsToDelete,
 		false)
 	// rejected as not connected (see Transact): not an outcome of the
-	// configs, so it bypasses handleTransactionErrors, which would fail
-	// them (deletes unrecoverably)
+	// configs, so it bypasses failAll, which would fail them (deletes
+	// unrecoverably)
 	if isTargetNotConnectedError(err) {
 		log.Info("transaction needs the device, target not connected", "err", err)
 		return nil, false, targetNotConnectedError(err)
 	}
-
-	// we first collect the warnings and errors -> to determine error or not
-	result := analyzeIntentResponse(err, rsp)
-
-	for _, w := range result.GlobalWarnings {
+	if err != nil {
+		// nothing attempted: a request-level error, or an unbuildable intent
+		recoverable := isRecoverableTransactionError(err)
+		err = fmt.Errorf("transaction error: %w", err)
+		log.Warn("transaction failed", "recoverable", recoverable, "err", err)
+		results := failAll(ctx, configsToUpdate, configsToDelete, err, recoverable)
+		retry, err := deleteRetry(configsToDelete, recoverable, err)
+		return results, retry, err
+	}
+	for _, w := range rsp.GetWarnings() {
 		log.Warn("transaction warning", "warning", w)
 	}
-	if result.GlobalError != nil || result.IntentErrors != nil {
-		log.Warn("transaction failed",
-			"recoverable", result.Recoverable,
-			"globalError", result.GlobalError,
-			"intentErrors", result.IntentErrors,
-		)
-
-		results, retry, err := handleTransactionErrors(
-			ctx,
-			rsp,
-			configsToUpdate,
-			configsToDelete,
-			result.GlobalError,
-			result.Recoverable,
-		)
+	if err := dsclient.CheckTransactionOutcomes(rsp, sets.KeySet(configsToUpdate).Union(sets.KeySet(configsToDelete))); err != nil {
+		log.Error("transact dataserver error", "err", err)
+		results := failAll(ctx, configsToUpdate, configsToDelete, err, false)
+		retry, err := deleteRetry(configsToDelete, false, err)
+		return results, retry, err
+	}
+	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+		results, retry, err := failedOutcomes(ctx, rsp, configsToUpdate, configsToDelete)
+		log.Warn("transaction failed", "retry", retry, "err", err)
 		retry, err = deleteRetry(configsToDelete, retry, err)
 		return results, retry, err
 	}
 	log.Debug("transaction response", "rsp", prototext.Format(rsp))
-	// ok case
+	// committed: nothing is ready or released before the confirm
 	if _, err := dsctx.Client.TransactionConfirm(ctx, &sdcpb.TransactionConfirmRequest{
 		DatastoreName: dsctx.DatastoreName,
 		TransactionId: uuid.String(),
@@ -603,112 +613,43 @@ func mapKeys[T any](m map[string]T) []string {
 	return out
 }
 
-func handleTransactionErrors(
-	ctx context.Context,
-	rsp *sdcpb.TransactionSetResponse,
-	configsToTransact, deletedConfigsToTransact map[string]*config.Config,
-	globalErr error,
-	recoverable bool,
-) (map[string]txResult, bool, error) {
-	log := log.FromContext(ctx)
-	log.Warn("handling transaction errors", "recoverable", recoverable)
-	results := make(map[string]txResult, len(configsToTransact)+len(deletedConfigsToTransact))
-
-	// If no response at all → apply same error to all configs.
-	if rsp == nil {
-		for key, cfg := range configsToTransact {
-			results[key] = failedResult(ctx, cfg, "", globalErr, recoverable)
+// failAll gives every transacted config the same failure: the transaction
+// has no outcome per intent.
+func failAll(ctx context.Context, configsToUpdate, configsToDelete map[string]*config.Config, err error, recoverable bool) map[string]txResult {
+	results := make(map[string]txResult, len(configsToUpdate)+len(configsToDelete))
+	for _, cfgs := range []map[string]*config.Config{configsToUpdate, configsToDelete} {
+		for key, cfg := range cfgs {
+			results[key] = failedResult(ctx, cfg, "", err, recoverable)
 		}
-		for key, cfg := range deletedConfigsToTransact {
-			results[key] = failedResult(ctx, cfg, "", globalErr, false)
-		}
-		return results, recoverable, globalErr
 	}
-
-	// Response present: handle per-intent
-	dataServerError := false
-
-	for intentName, intent := range rsp.Intents {
-		log.Warn("intent failed", "name", intentName, "errors", intent.Errors)
-
-		var errs = errors.Join(globalErr)
-		for _, intentError := range intent.Errors {
-			errs = errors.Join(errs, fmt.Errorf("%s", intentError))
-		}
-		warnings := collectWarnings(intent.Errors)
-
-		msg := ""
-		if len(warnings) > 0 {
-			msg = strings.Join(warnings, "; ")
-		}
-
-		if cfg, ok := configsToTransact[intentName]; ok {
-			results[intentName] = failedResult(ctx, cfg, msg, errs, false)
-			continue
-		}
-		if cfg, ok := deletedConfigsToTransact[intentName]; ok {
-			results[intentName] = failedResult(ctx, cfg, msg, errs, false)
-			continue
-		}
-
-		// Dataserver reported an intent we don't know → treat as global error
-		dataServerError = true
-		recoverable = false
-		globalErr = errors.Join(
-			errs,
-			fmt.Errorf("dataserver reported an error in an intent %s that does not exist", intentName),
-		)
-		break
-	}
-
-	if dataServerError {
-		log.Error("transact dataserver error", "err", globalErr)
-		for key, cfg := range configsToTransact {
-			results[key] = failedResult(ctx, cfg, "", globalErr, recoverable)
-		}
-		for key, cfg := range deletedConfigsToTransact {
-			results[key] = failedResult(ctx, cfg, "", globalErr, false)
-		}
-		return results, recoverable, globalErr
-	}
-
-	heldBackDeletes(ctx, rsp, deletedConfigsToTransact, results)
-
-	return results, recoverable, globalErr
+	return results
 }
 
-// heldBackDeletes gives a result to the deleting configs the dataserver did
-// not report on. The dataserver reports a validation error on the intent
-// that owns the failing data, so a delete that another config still depends
-// on fails on that config (e.g. a leafref to what is deleted), not on the
-// deleting one. Without a result the deleting Config, held by its finalizer,
-// keeps Ready=True and shows no reason (sdcio/config-server#548).
-// The failure is not the deleting config's own, so it is recoverable: the
-// delete is retried (deleteRetry) and goes through once the dependency is
-// gone.
-func heldBackDeletes(ctx context.Context, rsp *sdcpb.TransactionSetResponse, deletedConfigsToTransact map[string]*config.Config, results map[string]txResult) {
-	var failed []string
-	var errs error
-	for intentName, intent := range rsp.Intents {
-		if len(intent.Errors) == 0 {
-			continue
+// failedOutcomes gives every config of a failed transaction its intent's
+// outcome: FAILED is unrecoverable, ABORTED is recoverable. It retries when
+// an intent was aborted: a FAILED one waits for a spec change.
+func failedOutcomes(ctx context.Context, rsp *sdcpb.TransactionSetResponse, configsToUpdate, configsToDelete map[string]*config.Config) (map[string]txResult, bool, error) {
+	results := make(map[string]txResult, len(configsToUpdate)+len(configsToDelete))
+	var failed, aborted []string
+	for _, cfgs := range []map[string]*config.Config{configsToUpdate, configsToDelete} {
+		for key, cfg := range cfgs {
+			intent := rsp.GetIntents()[key]
+			var errs error
+			for _, intentError := range intent.GetErrors() {
+				errs = errors.Join(errs, errors.New(intentError))
+			}
+			isAborted := intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED
+			results[key] = failedResult(ctx, cfg, strings.Join(collectWarnings(intent.GetWarnings()), "; "), errs, isAborted)
+			if isAborted {
+				aborted = append(aborted, key)
+			} else {
+				failed = append(failed, key)
+			}
 		}
-		failed = append(failed, intentName)
-		for _, intentError := range intent.Errors {
-			errs = errors.Join(errs, fmt.Errorf("%s: %s", intentName, intentError))
-		}
-	}
-	if len(failed) == 0 {
-		return
 	}
 	slices.Sort(failed)
-	for key, cfg := range deletedConfigsToTransact {
-		if _, ok := results[key]; ok {
-			continue
-		}
-		results[key] = failedResult(ctx, cfg, "",
-			fmt.Errorf("delete not applied, the transaction failed on %v: %w", failed, errs), true)
-	}
+	slices.Sort(aborted)
+	return results, len(aborted) > 0, fmt.Errorf("transaction failed: failed %v, aborted %v", failed, aborted)
 }
 
 // deleteRetry keeps a failed transaction that carries deletes retrying with
@@ -759,34 +700,4 @@ func collectWarnings(errorsOrMsgs []string) []string {
 		warnings = append(warnings, fmt.Sprintf("warning: %q", err))
 	}
 	return warnings
-}
-
-type TransactionResult struct {
-	GlobalError    error
-	IntentErrors   error
-	GlobalWarnings []string
-	Recoverable    bool
-}
-
-func analyzeIntentResponse(err error, rsp *sdcpb.TransactionSetResponse) TransactionResult {
-	result := TransactionResult{}
-
-	if err != nil {
-		result.GlobalError = fmt.Errorf("transaction error: %w", err)
-		result.Recoverable = isRecoverableTransactionError(err)
-	}
-
-	if rsp != nil {
-		// Collect global warnings
-		result.GlobalWarnings = append(result.GlobalWarnings, rsp.Warnings...)
-		// Collect intent errors
-		for _, intent := range rsp.Intents {
-			for _, intentError := range intent.Errors {
-				result.IntentErrors = errors.Join(result.IntentErrors, fmt.Errorf("%s", intentError))
-				result.Recoverable = false // any intent error is non-recoverable
-			}
-		}
-	}
-
-	return result
 }

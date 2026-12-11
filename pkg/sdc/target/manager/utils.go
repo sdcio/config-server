@@ -17,52 +17,37 @@ limitations under the License.
 package targetmanager
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
-	"github.com/henderiw/logger/log"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/prototext"
 )
 
-// processTransactionResponse returns the warnings as a string and aggregates the errors in a single error and classifies them
-// as recoverable or non recoverable.
-func processTransactionResponse(ctx context.Context, rsp *sdcpb.TransactionSetResponse, rsperr error) (string, error) {
-	log := log.FromContext(ctx)
-	var errs error
-	var collectedWarnings []string
-	var recoverable bool
-	if rsperr != nil {
-		errs = errors.Join(errs, fmt.Errorf("error: %s", rsperr.Error()))
-		recoverable = isRecoverableTransactionError(rsperr)
+// transactionWarnings joins the global warnings and the warnings of every
+// intent of rsp, named after their intent, into one message.
+func transactionWarnings(rsp *sdcpb.TransactionSetResponse) string {
+	var warnings []string
+	for _, warning := range rsp.GetWarnings() {
+		warnings = append(warnings, fmt.Sprintf("global warning: %q", warning))
 	}
-	if rsp != nil {
-		for _, warning := range rsp.Warnings {
-			collectedWarnings = append(collectedWarnings, fmt.Sprintf("global warning: %q", warning))
-		}
-		for key, intent := range rsp.Intents {
-			for _, intentError := range intent.Errors {
-				errs = errors.Join(errs, fmt.Errorf("intent %q error: %q", key, intentError))
-			}
-			for _, intentWarning := range intent.Warnings {
-				collectedWarnings = append(collectedWarnings, fmt.Sprintf("intent %q warning: %q", key, intentWarning))
-			}
+	for _, name := range slices.Sorted(maps.Keys(rsp.GetIntents())) {
+		for _, warning := range rsp.GetIntents()[name].GetWarnings() {
+			warnings = append(warnings, fmt.Sprintf("intent %q warning: %q", name, warning))
 		}
 	}
-	var err error
-	var msg string
-	if errs != nil {
-		err = NewTransactionError(errs, recoverable)
-	}
-	if len(collectedWarnings) > 0 {
-		msg = strings.Join(collectedWarnings, "; ")
-	}
-	log.Debug("transaction response", "rsp", prototext.Format(rsp), "msg", msg, "error", err)
-	return msg, err
+	return strings.Join(warnings, "; ")
+}
+
+// requestError is the TransactionError of a TransactionSet that answered
+// with an error instead of a response: nothing was attempted, and it is
+// recoverable when its gRPC code is transient.
+func requestError(err error) error {
+	return NewTransactionError(fmt.Errorf("transaction error: %w", err), isRecoverableTransactionError(err))
 }
 
 // ErrTargetNotConnected: the dataserver rejected the transaction because it

@@ -130,13 +130,24 @@ func toInternalConfig(t *testing.T, in *configv1.Config) *internalconfig.Config 
 	return out
 }
 
-// fakeDataServer models a target where secondary needs a leaf that base sets.
+// fakeDataServer models a target where secondary needs a leaf that base
+// sets. It answers like the data-server: an outcome for every intent of the
+// request and one for the transaction. An intent that fails makes the others
+// ABORTED; a failure that is no intent's own (abort) makes every intent
+// ABORTED. The first script set wins: err, rsp, abort, fail.
 type fakeDataServer struct {
 	dsclient.Client
 	calls []sets.Set[string]
 	onSet func()
-	fail  sets.Set[string] // intents that fail with an intent error
-	err   error            // returned by every TransactionSet, when set
+	fail  sets.Set[string] // intents that are FAILED with "rejected"
+	abort string           // every intent is ABORTED with this reason
+	err   error            // request-level error, no response
+	// rsp, if set, replaces the scripted response
+	rsp func(intents sets.Set[string]) *sdcpb.TransactionSetResponse
+
+	confirms   []string // transaction IDs confirmed
+	onConfirm  func()
+	confirmErr error
 }
 
 func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.TransactionSetRequest, _ ...grpc.CallOption) (*sdcpb.TransactionSetResponse, error) {
@@ -151,23 +162,72 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 	if f.err != nil {
 		return nil, f.err
 	}
+	if f.rsp != nil {
+		return f.rsp(intents), nil
+	}
+	if f.abort != "" {
+		return outcomeResponse(intents, nil, f.abort), nil
+	}
 	if failed := intents.Intersection(f.fail); failed.Len() > 0 {
-		rsp := &sdcpb.TransactionSetResponse{Intents: map[string]*sdcpb.TransactionSetResponseIntent{}}
-		for _, name := range failed.UnsortedList() {
-			rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{Errors: []string{"rejected"}}
-		}
-		return rsp, nil
+		return outcomeResponse(intents, failedWith(failed, "rejected"), ""), nil
 	}
 	if intents.Has("default.secondary") && !intents.Has("default.base") {
-		return &sdcpb.TransactionSetResponse{Intents: map[string]*sdcpb.TransactionSetResponseIntent{
-			"default.secondary": {Errors: []string{"mandatory leaf missing"}},
-		}}, nil
+		return outcomeResponse(intents, failedWith(sets.New("default.secondary"), "mandatory leaf missing"), ""), nil
 	}
-	return &sdcpb.TransactionSetResponse{}, nil
+	return outcomeResponse(intents, nil, ""), nil
 }
 
-func (f *fakeDataServer) TransactionConfirm(context.Context, *sdcpb.TransactionConfirmRequest, ...grpc.CallOption) (*sdcpb.TransactionConfirmResponse, error) {
+func (f *fakeDataServer) TransactionConfirm(_ context.Context, req *sdcpb.TransactionConfirmRequest, _ ...grpc.CallOption) (*sdcpb.TransactionConfirmResponse, error) {
+	if f.onConfirm != nil {
+		f.onConfirm()
+	}
+	if f.confirmErr != nil {
+		return nil, f.confirmErr
+	}
+	f.confirms = append(f.confirms, req.GetTransactionId())
 	return &sdcpb.TransactionConfirmResponse{}, nil
+}
+
+func failedWith(names sets.Set[string], reason string) map[string]string {
+	out := make(map[string]string, names.Len())
+	for name := range names {
+		out[name] = reason
+	}
+	return out
+}
+
+// outcomeResponse reports every intent: FAILED with its reason in failed,
+// otherwise ABORTED when an intent failed or abort is set, otherwise SUCCESS.
+func outcomeResponse(intents sets.Set[string], failed map[string]string, abort string) *sdcpb.TransactionSetResponse {
+	if abort == "" && len(failed) > 0 {
+		abort = "aborted, the transaction failed on " + strings.Join(sets.List(sets.KeySet(failed)), ", ")
+	}
+	rsp := &sdcpb.TransactionSetResponse{
+		Status:  sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS,
+		Intents: make(map[string]*sdcpb.TransactionSetResponseIntent, intents.Len()),
+	}
+	for name := range intents {
+		switch reason, ok := failed[name]; {
+		case ok:
+			rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{
+				Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_FAILED,
+				Errors: []string{reason},
+			}
+		case abort != "":
+			rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{
+				Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED,
+				Errors: []string{abort},
+			}
+		default:
+			rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{
+				Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS,
+			}
+		}
+	}
+	if abort != "" {
+		rsp.Status = sdcpb.TransactionStatus_TRANSACTION_STATUS_FAILED
+	}
+	return rsp
 }
 
 func newTargetConfig(name string, priority int32) *configv1.Config {
@@ -592,9 +652,265 @@ func TestTransact_OrphanDeletedInTransaction(t *testing.T) {
 	assertConfigGone(t, c, "orphan")
 }
 
-// A failed delete is reported on the deleting Config, prefixed "deleting:",
-// on ConfigReady and Ready: the finalizer holds it until the delete succeeds
-// (sdcio/config-server#548).
+// A committed transaction is confirmed before anything is released: deleting
+// and orphan-deleted Configs keep their finalizer while the confirm fails,
+// and the updated Config is not marked ready.
+func TestTransact_ReleasedOnlyAfterConfirm(t *testing.T) {
+	orphan := newDeletingConfig("orphan")
+	orphan.Spec.Lifecycle = &configv1.Lifecycle{DeletionPolicy: configv1.DeletionOrphan}
+	c := newFakeConfigClient(t, nil, orphan, newDeletingConfig("plain"), newTargetConfig("base", 10))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{confirmErr: errors.New("confirm failed")}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "orphan")
+	deleteConfig(t, c, "plain")
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	assert.True(t, retry, "a failed confirm is retried")
+	assert.Error(t, err)
+	require.Len(t, ds.calls, 1)
+	assert.Equal(t, sets.New("default.orphan", "default.plain", "default.base"), ds.calls[0])
+	for _, name := range []string{"orphan", "plain"} {
+		assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, name).Finalizers, "%s: held until confirmed", name)
+	}
+	assert.Nil(t, getTargetConfig(t, c, "base").Status.AppliedConfig, "base: not applied before the confirm")
+
+	ds.confirmErr = nil
+	ds.onConfirm = func() {
+		for _, name := range []string{"orphan", "plain"} {
+			assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, name).Finalizers, "%s: held until confirmed", name)
+		}
+	}
+	retry, err = transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	assert.False(t, retry)
+	require.Len(t, ds.calls, 2)
+	require.Len(t, ds.confirms, 1, "the committed transaction is confirmed")
+	assertConfigGone(t, c, "orphan")
+	assertConfigGone(t, c, "plain")
+	assertConfigApplied(t, c, "base")
+}
+
+// A failure that is no intent's own (e.g. the intended store cannot be
+// written) aborts every intent: every Config is retryable with the reason,
+// a deleting one keeps its finalizer, and nothing is confirmed.
+func TestTransact_AllAbortedRetryable(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newDeletingConfig("gone"))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{abort: "intended store write failed"}
+	tr := NewTransactor(c)
+
+	deleteConfig(t, c, "gone")
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	assert.True(t, retry)
+	assert.Error(t, err)
+	assert.Empty(t, ds.confirms)
+
+	for _, name := range []string{"base", "gone"} {
+		cfg := getTargetConfig(t, c, name)
+		configReady := cfg.GetCondition(configv1.ConditionTypeConfigReady)
+		assert.Equal(t, metav1.ConditionFalse, configReady.Status, name)
+		assert.Equal(t, string(condv1.ConditionReasonFailed), configReady.Reason, "%s: retryable", name)
+		assert.Contains(t, configReady.Message, "intended store write failed", name)
+	}
+	assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, "gone").Finalizers)
+
+	ds.abort = ""
+	_, err = transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	require.Len(t, ds.calls, 2, "retried")
+	assertConfigApplied(t, c, "base")
+	assertConfigGone(t, c, "gone")
+}
+
+// A response that breaks the transaction contract is a dataserver error for
+// the whole transaction: every Config fails unrecoverably with it, a deleting
+// one keeps its finalizer and is retried, nothing is confirmed.
+func TestTransact_DataServerContractError(t *testing.T) {
+	success := sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS
+	failed := sdcpb.TransactionStatus_TRANSACTION_STATUS_FAILED
+	intentSuccess := &sdcpb.TransactionSetResponseIntent{Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS}
+	intentFailed := &sdcpb.TransactionSetResponseIntent{Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_FAILED, Errors: []string{"rejected"}}
+
+	cases := map[string]struct {
+		rsp  *sdcpb.TransactionSetResponse
+		want string
+	}{
+		"outcome for an intent not sent": {
+			rsp: &sdcpb.TransactionSetResponse{Status: success, Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentSuccess, "default.gone": intentSuccess, "default.other": intentSuccess,
+			}},
+			want: "intent default.other that was not sent",
+		},
+		"no outcome for an intent sent": {
+			rsp: &sdcpb.TransactionSetResponse{Status: success, Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentSuccess,
+			}},
+			want: "no outcome for intent default.gone",
+		},
+		"unspecified intent status": {
+			rsp: &sdcpb.TransactionSetResponse{Status: success, Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentSuccess, "default.gone": {},
+			}},
+			want: "no outcome for intent default.gone",
+		},
+		"unspecified transaction status": {
+			rsp: &sdcpb.TransactionSetResponse{Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentSuccess, "default.gone": intentSuccess,
+			}},
+			want: "transaction status TRANSACTION_STATUS_UNSPECIFIED",
+		},
+		"failed intent in a committed transaction": {
+			rsp: &sdcpb.TransactionSetResponse{Status: success, Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentFailed, "default.gone": intentSuccess,
+			}},
+			want: "intent default.base TRANSACTION_INTENT_STATUS_FAILED in a TRANSACTION_STATUS_SUCCESS transaction",
+		},
+		"successful intent in a failed transaction": {
+			rsp: &sdcpb.TransactionSetResponse{Status: failed, Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+				"default.base": intentFailed, "default.gone": intentSuccess,
+			}},
+			want: "intent default.gone TRANSACTION_INTENT_STATUS_SUCCESS in a TRANSACTION_STATUS_FAILED transaction",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newDeletingConfig("gone"))
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			ds := &fakeDataServer{rsp: func(sets.Set[string]) *sdcpb.TransactionSetResponse { return tc.rsp }}
+			tr := NewTransactor(c)
+
+			deleteConfig(t, c, "gone")
+			retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+			assert.True(t, retry, "the delete is retried")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, ds.confirms)
+
+			for _, name := range []string{"base", "gone"} {
+				configReady := getTargetConfig(t, c, name).GetCondition(configv1.ConditionTypeConfigReady)
+				assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), configReady.Reason, name)
+				assert.Contains(t, configReady.Message, tc.want, name)
+			}
+			assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, "gone").Finalizers)
+		})
+	}
+}
+
+// A request-level error (nothing attempted) has no outcome per intent: every
+// Config gets the error, classified by its gRPC code. A transient one is
+// retried; any other only when deletes are waiting.
+func TestTransact_RequestLevelError(t *testing.T) {
+	cases := map[string]struct {
+		err       error
+		deleting  bool
+		retry     bool
+		wantReady condv1.ConditionReason
+	}{
+		"transient":               {err: status.Error(codes.Aborted, "transaction ongoing"), retry: true, wantReady: condv1.ConditionReasonFailed},
+		"transient with a delete": {err: status.Error(codes.Unavailable, "dataserver unreachable"), deleting: true, retry: true, wantReady: condv1.ConditionReasonFailed},
+		"permanent":               {err: status.Error(codes.Unknown, "boom"), retry: false, wantReady: condv1.ConditionReasonUnrecoverable},
+		"permanent with a delete": {err: status.Error(codes.Unknown, "boom"), deleting: true, retry: true, wantReady: condv1.ConditionReasonUnrecoverable},
+		"no gRPC status":          {err: errors.New("plain"), retry: false, wantReady: condv1.ConditionReasonUnrecoverable},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			objs := []client.Object{newTargetConfig("base", 10)}
+			if tc.deleting {
+				objs = append(objs, newDeletingConfig("gone"))
+			}
+			c := newFakeConfigClient(t, nil, objs...)
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			ds := &fakeDataServer{err: tc.err}
+			tr := NewTransactor(c)
+
+			if tc.deleting {
+				deleteConfig(t, c, "gone")
+			}
+			retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+			assert.Equal(t, tc.retry, retry)
+			require.Error(t, err)
+			assert.Empty(t, ds.confirms)
+
+			names := []string{"base"}
+			if tc.deleting {
+				names = append(names, "gone")
+				assert.Equal(t, []string{finalizer}, getTargetConfig(t, c, "gone").Finalizers)
+			}
+			for _, name := range names {
+				configReady := getTargetConfig(t, c, name).GetCondition(configv1.ConditionTypeConfigReady)
+				assert.Equal(t, string(tc.wantReady), configReady.Reason, name)
+				assert.Contains(t, configReady.Message, tc.err.Error(), name)
+			}
+		})
+	}
+}
+
+// The warnings of a failed intent stay on its own Config.
+func TestTransact_FailedIntentWarnings(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newTargetConfig("bad", 10), newTargetConfig("good", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{rsp: func(intents sets.Set[string]) *sdcpb.TransactionSetResponse {
+		rsp := outcomeResponse(intents, failedWith(sets.New("default.bad"), "rejected"), "")
+		rsp.Intents["default.bad"].Warnings = []string{"deprecated leaf"}
+		return rsp
+	}}
+	tr := NewTransactor(c)
+
+	_, _ = transact(t, tr, c, target, newTestDatastore(ds))
+
+	bad := getTargetConfig(t, c, "bad").GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, `warning: "deprecated leaf" err rejected`, bad.Message)
+	good := getTargetConfig(t, c, "good").GetCondition(configv1.ConditionTypeConfigReady)
+	assert.NotContains(t, good.Message, "deprecated leaf")
+}
+
+// A FAILED intent marks its Config unrecoverable with the intent's errors;
+// the Config aborted with it is retryable, shows the abort reason and is
+// retried with backoff. Nothing is confirmed.
+func TestTransact_FailedUnrecoverableAbortedRetryable(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newTargetConfig("bad", 10), newTargetConfig("good", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{fail: sets.New("default.bad")}
+	tr := NewTransactor(c)
+
+	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+	assert.True(t, retry, "the aborted config is retried")
+	assert.Error(t, err, "an error backs the retry off")
+	require.Len(t, ds.calls, 1)
+	assert.Empty(t, ds.confirms, "a failed transaction is not confirmed")
+
+	bad := getTargetConfig(t, c, "bad")
+	badReady := bad.GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, badReady.Status)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), badReady.Reason)
+	assert.Contains(t, badReady.Message, "rejected")
+	assert.Equal(t, ptr.To[int64](0), bad.Status.DeviationGeneration)
+	assert.False(t, bad.IsRecoverable(), "bad waits for a spec change")
+
+	good := getTargetConfig(t, c, "good")
+	goodReady := good.GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, goodReady.Status)
+	assert.Equal(t, string(condv1.ConditionReasonFailed), goodReady.Reason, "aborted: retryable")
+	assert.Contains(t, goodReady.Message, "aborted, the transaction failed on default.bad")
+	assert.Nil(t, good.Status.DeviationGeneration)
+	assert.True(t, good.IsRecoverable())
+	assert.Nil(t, good.Status.AppliedConfig, "not applied")
+
+	ready := good.GetCondition(condv1.ConditionTypeReady)
+	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the abort")
+	assert.Equal(t, goodReady.Message, ready.Message)
+
+	// bad is re-sent with the retried good, and fails until its spec changes
+	_, _ = transact(t, tr, c, target, newTestDatastore(ds))
+	require.Len(t, ds.calls, 2)
+	assert.Equal(t, sets.New("default.bad", "default.good"), ds.calls[1])
+}
+
+// A FAILED delete is reported on the deleting Config, prefixed "deleting:",
+// on ConfigReady and Ready: the finalizer holds it until the delete succeeds.
+// Unlike an update it has no spec change to wait for, so it is retried with
+// backoff although it is unrecoverable.
 func TestTransact_DeleteFailureReported(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newDeletingConfig("bad"))
 	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
@@ -606,12 +922,14 @@ func TestTransact_DeleteFailureReported(t *testing.T) {
 	assert.True(t, retry, "a failed delete is retried")
 	assert.Error(t, err)
 	require.Len(t, ds.calls, 1)
+	assert.Empty(t, ds.confirms)
 
 	cfg := getTargetConfig(t, c, "bad")
 	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
 
 	configReady := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
+	assert.Equal(t, string(condv1.ConditionReasonUnrecoverable), configReady.Reason)
 	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
 	assert.Contains(t, configReady.Message, "rejected")
 
@@ -620,11 +938,10 @@ func TestTransact_DeleteFailureReported(t *testing.T) {
 	assert.Equal(t, configReady.Message, ready.Message)
 }
 
-// A delete that another config depends on fails on that config: the
-// dataserver reports the error on the intent that still references the
-// deleted data, not on the deleting one. The deleting Config must still show
-// why it is not removed (sdcio/config-server#548).
-func TestTransact_DeleteHeldBackReported(t *testing.T) {
+// A delete that another config depends on fails on that config (e.g. a
+// leafref to what is deleted); the deleting one is aborted with it. The
+// deleting Config shows the abort reason, keeps its finalizer and is retried.
+func TestTransact_DeleteAbortedReported(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newDeletingConfig("base"), newTargetConfig("dependent", 10))
 	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
 	ds := &fakeDataServer{fail: sets.New("default.dependent")}
@@ -632,24 +949,24 @@ func TestTransact_DeleteHeldBackReported(t *testing.T) {
 
 	deleteConfig(t, c, "base")
 	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
-	assert.True(t, retry, "a failed delete is retried")
+	assert.True(t, retry, "an aborted delete is retried")
 	assert.Error(t, err)
 	require.Len(t, ds.calls, 1)
 	require.True(t, ds.calls[0].Has("default.base"))
+	assert.Empty(t, ds.confirms)
 
 	cfg := getTargetConfig(t, c, "base")
 	assert.Equal(t, []string{finalizer}, cfg.Finalizers, "held until the delete succeeds")
 
 	configReady := cfg.GetCondition(configv1.ConditionTypeConfigReady)
 	assert.Equal(t, metav1.ConditionFalse, configReady.Status)
-	assert.Equal(t, string(condv1.ConditionReasonFailed), configReady.Reason, "not its own failure: recoverable")
+	assert.Equal(t, string(condv1.ConditionReasonFailed), configReady.Reason, "aborted: recoverable")
 	assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
-	assert.Contains(t, configReady.Message, "default.dependent")
-	assert.Contains(t, configReady.Message, "rejected")
+	assert.Contains(t, configReady.Message, "aborted, the transaction failed on default.dependent")
 	assert.Nil(t, cfg.Status.DeviationGeneration)
 
 	ready := cfg.GetCondition(condv1.ConditionTypeReady)
-	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the held back delete")
+	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the aborted delete")
 	assert.Equal(t, configReady.Message, ready.Message)
 
 	dependent := getTargetConfig(t, c, "dependent").GetCondition(configv1.ConditionTypeConfigReady)
@@ -797,6 +1114,8 @@ func TestRecoverConfigs_MovesLastAppliedTime(t *testing.T) {
 	assert.True(t, recovered, "datastore marked recovered")
 	require.Len(t, ds.calls, 2)
 	assert.Equal(t, sets.New("default.base", "default.secondary"), ds.calls[1], "recovery replays the applied configs")
+	require.Len(t, ds.confirms, 2)
+	assert.Equal(t, "recovery", ds.confirms[1], "a committed recovery is confirmed")
 
 	for _, name := range []string{"base", "secondary"} {
 		cfg := getTargetConfig(t, c, name)
@@ -936,6 +1255,128 @@ func TestIsTargetNotConnectedError(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, isTargetNotConnectedError(tc.err))
+		})
+	}
+}
+
+// newRecoveryTarget applies base and secondary, so both are replayed by a
+// recovery, and returns the client, target and datastore for it, plus
+// whether the datastore was marked recovered.
+func newRecoveryTarget(t *testing.T, ds *fakeDataServer) (client.Client, *configv1.Target, *DatastoreHandle, *bool) {
+	t.Helper()
+	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10), newTargetConfig("secondary", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	dsctx := newTestDatastore(ds)
+	recovered := false
+	dsctx.MarkRecovered = func(b bool) { recovered = b }
+	_, err := transact(t, NewTransactor(c), c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.confirms, 1)
+	return c, target, dsctx, &recovered
+}
+
+func assertConfigReadyReason(t *testing.T, c client.Client, name string, reason condv1.ConditionReason, msg string) {
+	t.Helper()
+	configReady := getTargetConfig(t, c, name).GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, metav1.ConditionFalse, configReady.Status, name)
+	assert.Equal(t, string(reason), configReady.Reason, name)
+	assert.Contains(t, configReady.Message, msg, name)
+}
+
+// A replayed intent that is FAILED marks its Config unrecoverable with the
+// intent's errors; the one aborted with it is retryable with the abort
+// reason. Nothing is confirmed, the target is not recovered, and the
+// recovery is not retried: the same applied configs fail again.
+func TestRecoverConfigs_FailedAndAborted(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.fail = sets.New("default.base")
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.False(t, txErr.Recoverable, "a FAILED replay waits for a human")
+	assert.Len(t, ds.confirms, 1, "a failed recovery is not confirmed")
+	assert.False(t, *recovered)
+
+	assertConfigReadyReason(t, c, "base", condv1.ConditionReasonUnrecoverable, "rejected")
+	assertConfigReadyReason(t, c, "secondary", condv1.ConditionReasonFailed, "aborted, the transaction failed on default.base")
+}
+
+// A recovery where every replayed intent is ABORTED is retried: every
+// Config is retryable with the reason, nothing is confirmed.
+func TestRecoverConfigs_AllAborted(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.abort = "intended store write failed"
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.True(t, txErr.Recoverable, "an aborted recovery is retried")
+	assert.Len(t, ds.confirms, 1)
+	assert.False(t, *recovered)
+
+	for _, name := range []string{"base", "secondary"} {
+		assertConfigReadyReason(t, c, name, condv1.ConditionReasonFailed, "intended store write failed")
+	}
+}
+
+// A recovery answer that breaks the transaction contract is a dataserver
+// error for the whole recovery: every replayed Config is unrecoverable,
+// nothing is confirmed and the recovery is not retried.
+func TestRecoverConfigs_DataServerContractError(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	ds.rsp = func(intents sets.Set[string]) *sdcpb.TransactionSetResponse {
+		rsp := outcomeResponse(intents, nil, "")
+		rsp.Intents["default.other"] = rsp.Intents["default.base"]
+		return rsp
+	}
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.False(t, txErr.Recoverable)
+	assert.Contains(t, err.Error(), "intent default.other that was not sent")
+	assert.Len(t, ds.confirms, 1)
+	assert.False(t, *recovered)
+
+	for _, name := range []string{"base", "secondary"} {
+		assertConfigReadyReason(t, c, name, condv1.ConditionReasonUnrecoverable, "intent default.other that was not sent")
+	}
+}
+
+// A request-level error has no outcome per intent: every replayed Config
+// is retryable with it, and the recovery's retry follows the gRPC code.
+func TestRecoverConfigs_RequestLevelError(t *testing.T) {
+	cases := map[string]struct {
+		err         error
+		recoverable bool
+	}{
+		"transient": {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
+		"permanent": {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ds := &fakeDataServer{}
+			c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+			ds.err = tc.err
+
+			_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+			require.Error(t, err)
+			var txErr *TransactionError
+			require.ErrorAs(t, err, &txErr)
+			assert.Equal(t, tc.recoverable, txErr.Recoverable)
+			assert.Len(t, ds.confirms, 1)
+			assert.False(t, *recovered)
+
+			for _, name := range []string{"base", "secondary"} {
+				assertConfigReadyReason(t, c, name, condv1.ConditionReasonFailed, tc.err.Error())
+			}
 		})
 	}
 }
