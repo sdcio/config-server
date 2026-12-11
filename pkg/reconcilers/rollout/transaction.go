@@ -368,6 +368,8 @@ func (r *transactionManager) applyConfigToTarget(ctx context.Context, targetKey 
 
 		// ToBeUpdated
 		done <- dsclient.OneShot(ctx, cfg, func(ctx context.Context, c sdcpb.DataServerClient) error {
+			// TODO: configUpdates and configDeletes are collected above but
+			// not sent; the request carries no intents.
 			rsp, err := c.TransactionSet(ctx, &sdcpb.TransactionSetRequest{
 				TransactionId: transactionID,
 				DatastoreName: storebackend.KeyFromNSN(targetKey).String(),
