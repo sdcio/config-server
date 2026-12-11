@@ -38,7 +38,7 @@ import (
 // outcome of its intent: FAILED is unrecoverable, ABORTED is retryable, both
 // with the intent's errors and the warnings and an error naming the outcome.
 // A dry run rejected as not connected validated nothing: it fails retryably
-// with an error that wraps ErrTargetNotConnected. A dry run is not confirmed.
+// with "target not connected: <details>". A dry run is not confirmed.
 func RunDryRunTransaction(
 	ctx context.Context,
 	c *config.Config,
