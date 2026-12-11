@@ -135,7 +135,16 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &sdcpb.TransactionSetResponse{}, nil
+	rsp := &sdcpb.TransactionSetResponse{
+		Status:  sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS,
+		Intents: make(map[string]*sdcpb.TransactionSetResponseIntent, len(names)),
+	}
+	for _, name := range names {
+		rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{
+			Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS,
+		}
+	}
+	return rsp, nil
 }
 
 func (f *fakeDataServer) TransactionConfirm(context.Context, *sdcpb.TransactionConfirmRequest, ...grpc.CallOption) (*sdcpb.TransactionConfirmResponse, error) {
