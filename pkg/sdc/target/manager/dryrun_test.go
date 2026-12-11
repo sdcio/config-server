@@ -29,6 +29,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/sets"
 )
@@ -159,6 +161,37 @@ func TestRunDryRunTransaction_Outcomes(t *testing.T) {
 			require.ErrorAs(t, err, &txErr)
 			assert.Equal(t, tc.recoverable, txErr.Recoverable)
 			assert.Contains(t, err.Error(), tc.wantMsg[0], "the user sees the intent's reason")
+			assert.Nil(t, c.Status.AppliedConfig)
+		})
+	}
+}
+
+// A dry run the dataserver answers with a request error validated nothing:
+// the Config fails with the error, retryable by its gRPC code. A device that
+// is not connected is a retryable request error.
+func TestRunDryRunTransaction_RequestError(t *testing.T) {
+	cases := map[string]struct {
+		err         error
+		recoverable bool
+	}{
+		"transient":            {err: status.Error(codes.Aborted, "transaction ongoing"), recoverable: true},
+		"permanent":            {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+		"device not connected": {err: errDeviceNotConnected, recoverable: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			gs := startGRPCDataServer(t, &fakeDataServer{err: tc.err})
+
+			c, err := dryRun(t, "cfg")
+			require.Error(t, err)
+			var txErr *TransactionError
+			require.ErrorAs(t, err, &txErr)
+			assert.Equal(t, tc.recoverable, txErr.Recoverable)
+			assert.Equal(t, "transaction error: "+tc.err.Error(), err.Error())
+			ready := c.GetCondition(condition.ConditionTypeReady)
+			assert.Equal(t, string(condition.ConditionReasonFailed), ready.Reason)
+			assert.Equal(t, err.Error(), ready.Message)
+			assert.Empty(t, gs.confirms())
 			assert.Nil(t, c.Status.AppliedConfig)
 		})
 	}
