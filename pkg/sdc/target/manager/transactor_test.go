@@ -1331,6 +1331,31 @@ func TestRecoverConfigs_DataServerContractError(t *testing.T) {
 	}
 }
 
+// A replay the dataserver rejects as not connected committed nothing and is
+// not an outcome of the configs: it returns ErrTargetNotConnected, writes no
+// Config status, and nothing is confirmed.
+func TestRecoverConfigs_TargetNotConnected(t *testing.T) {
+	ds := &fakeDataServer{}
+	c, target, dsctx, recovered := newRecoveryTarget(t, ds)
+	before := map[string]*configv1.Config{}
+	for _, name := range []string{"base", "secondary"} {
+		before[name] = getTargetConfig(t, c, name)
+	}
+	ds.err = errDeviceNotConnected
+
+	_, err := NewTransactor(c).RecoverConfigs(context.Background(), target, dsctx)
+	require.ErrorIs(t, err, ErrTargetNotConnected)
+	var txErr *TransactionError
+	assert.False(t, errors.As(err, &txErr), "not a transaction failure")
+	assert.Contains(t, err.Error(), "target not connected: default.dev1: not connected")
+	assert.Len(t, ds.confirms, 1, "a rejected recovery is not confirmed")
+	assert.False(t, *recovered)
+
+	for name, cfg := range before {
+		assert.Equal(t, cfg.Status, getTargetConfig(t, c, name).Status, "%s: status untouched", name)
+	}
+}
+
 // A request-level error has no outcome per intent: every replayed Config
 // is retryable with it, and the recovery's retry follows the gRPC code.
 func TestRecoverConfigs_RequestLevelError(t *testing.T) {
@@ -1338,7 +1363,7 @@ func TestRecoverConfigs_RequestLevelError(t *testing.T) {
 		err         error
 		recoverable bool
 	}{
-		"transient":        {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
+		"transient":        {err: status.Error(codes.Unavailable, "dataserver unreachable"), recoverable: true},
 		"datastore locked": {err: status.Error(codes.Aborted, "datastore locked"), recoverable: true},
 		"permanent":        {err: status.Error(codes.Unknown, "boom"), recoverable: false},
 	}

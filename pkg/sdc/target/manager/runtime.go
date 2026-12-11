@@ -49,8 +49,8 @@ const (
 	// are retried with capped exponential backoff.
 	collectorRetryBase = 10 * time.Second
 	collectorRetryMax  = 5 * time.Minute
-	// transient recovery failures (device not connected, datastore locked,
-	// backpressure, ...) are retried with capped exponential backoff.
+	// transient recovery failures (datastore locked, backpressure, ...) are
+	// retried with capped exponential backoff.
 	// Non-recoverable failures are never retried automatically.
 	recoveryRetryBase = 2 * time.Second
 	recoveryRetryMax  = 2 * time.Minute
@@ -492,21 +492,7 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 			t.setPhase(ctx, PhaseRecovering, nil)
 		}
 		if err := t.recoverConfigs(ctx, cl); err != nil {
-			var txErr *TransactionError
-			if errors.As(err, &txErr) && !txErr.Recoverable {
-				// The configs we accepted before cannot be replayed:
-				// latch and stop. No retry is scheduled.
-				t.recoveryRetry.reset()
-				t.latchRecoveryFailure(err)
-				t.setPhase(ctx, PhaseRecoveryFailed, err)
-				return
-			}
-			// transient (device not connected, locked, apiserver hiccup, ...)
-			t.setPhase(ctx, PhaseRecovering, err)
-			d := t.recoveryRetry.failed(time.Now(), t.wake)
-			log.FromContext(ctx).Warn("config recovery failed, retrying",
-				"target", t.key.String(), "attempt", t.recoveryRetry.attempt,
-				"retryIn", d, "err", err)
+			t.handleRecoveryError(ctx, err)
 			return
 		}
 		t.recoveryRetry.reset()
@@ -524,6 +510,35 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 	// Telemetry is best-effort: collector problems never change the target
 	// phase, so a broken gNMI subscription cannot block config management.
 	t.reconcileCollector(ctx, desired)
+}
+
+// handleRecoveryError sets the phase and the retry after a failed recovery.
+// ErrTargetNotConnected (the dataserver rejected the replay) is handled like
+// the pre-check that sees the device down: backoff reset, so the first probe
+// that sees the device connected retries, and no latch. An unrecoverable
+// TransactionError latches; anything else is retried with backoff.
+// Run-loop only.
+func (t *TargetRuntime) handleRecoveryError(ctx context.Context, err error) {
+	if errors.Is(err, ErrTargetNotConnected) {
+		t.recoveryRetry.reset()
+		t.setPhase(ctx, PhaseRecovering, err)
+		return
+	}
+	var txErr *TransactionError
+	if errors.As(err, &txErr) && !txErr.Recoverable {
+		// The configs we accepted before cannot be replayed:
+		// latch and stop. No retry is scheduled.
+		t.recoveryRetry.reset()
+		t.latchRecoveryFailure(err)
+		t.setPhase(ctx, PhaseRecoveryFailed, err)
+		return
+	}
+	// transient (locked, backpressure, apiserver hiccup, ...)
+	t.setPhase(ctx, PhaseRecovering, err)
+	d := t.recoveryRetry.failed(time.Now(), t.wake)
+	log.FromContext(ctx).Warn("config recovery failed, retrying",
+		"target", t.key.String(), "attempt", t.recoveryRetry.attempt,
+		"retryIn", d, "err", err)
 }
 
 func (t *TargetRuntime) ensureDatastore(ctx context.Context, cl dsclient.Client, desired *sdcpb.CreateDataStoreRequest) error {
