@@ -509,10 +509,8 @@ func executeClearDeviationTxOnce(
 	return rsp, nil
 }
 
-// isRecoverableClearDeviationTxError mirrors pkg/sdc/target/manager's
-// isRecoverableTransactionError classification. Duplicated rather than
-// imported: pkg/sdc/target/manager already imports this package
-// (apis/config), so importing it back here would be a cycle.
+// isRecoverableClearDeviationTxError mirrors the request-error retry
+// decision of dsclient.ClassifyTransactionResult.
 func isRecoverableClearDeviationTxError(err error) bool {
 	if err == nil {
 		return false
