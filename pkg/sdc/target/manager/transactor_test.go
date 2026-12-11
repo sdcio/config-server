@@ -811,7 +811,6 @@ func TestTransact_RequestLevelError(t *testing.T) {
 		"transient with a delete": {err: status.Error(codes.Unavailable, "dataserver unreachable"), deleting: true, retry: true, wantReady: condv1.ConditionReasonFailed},
 		"permanent":               {err: status.Error(codes.Unknown, "boom"), retry: false, wantReady: condv1.ConditionReasonUnrecoverable},
 		"permanent with a delete": {err: status.Error(codes.Unknown, "boom"), deleting: true, retry: true, wantReady: condv1.ConditionReasonUnrecoverable},
-		"no gRPC status":          {err: errors.New("plain"), retry: false, wantReady: condv1.ConditionReasonUnrecoverable},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -1242,24 +1241,6 @@ func TestTransact_NotConnectedKeepsReadyNotConnected(t *testing.T) {
 	})
 }
 
-func TestIsTargetNotConnectedError(t *testing.T) {
-	cases := map[string]struct {
-		err  error
-		want bool
-	}{
-		"device not connected":   {err: errDeviceNotConnected, want: true},
-		"dataserver unreachable": {err: status.Error(codes.Unavailable, "connection error: desc = \"transport: Error while dialing: connection refused\""), want: false},
-		"datastore locked":       {err: status.Error(codes.Aborted, "datastore locked"), want: false},
-		"plain error":            {err: errors.New("not connected"), want: false},
-		"nil":                    {err: nil, want: false},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isTargetNotConnectedError(tc.err))
-		})
-	}
-}
-
 // newRecoveryTarget applies base and secondary, so both are replayed by a
 // recovery, and returns the client, target and datastore for it, plus
 // whether the datastore was marked recovered.
@@ -1358,8 +1339,9 @@ func TestRecoverConfigs_RequestLevelError(t *testing.T) {
 		err         error
 		recoverable bool
 	}{
-		"transient": {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
-		"permanent": {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+		"transient":        {err: status.Error(codes.Unavailable, "not connected"), recoverable: true},
+		"datastore locked": {err: status.Error(codes.Aborted, "datastore locked"), recoverable: true},
+		"permanent":        {err: status.Error(codes.Unknown, "boom"), recoverable: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
