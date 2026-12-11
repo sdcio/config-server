@@ -23,20 +23,18 @@ import (
 	"slices"
 	"strings"
 
-	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 )
 
 // transactionWarnings joins the global warnings and the warnings of every
-// intent of rsp, named after their intent, into one message.
-func transactionWarnings(rsp *sdcpb.TransactionSetResponse) string {
+// intent of res, named after their intent, into one message.
+func transactionWarnings(res dsclient.TransactionResult) string {
 	var warnings []string
-	for _, warning := range rsp.GetWarnings() {
+	for _, warning := range res.Warnings {
 		warnings = append(warnings, fmt.Sprintf("global warning: %q", warning))
 	}
-	for _, name := range slices.Sorted(maps.Keys(rsp.GetIntents())) {
-		for _, warning := range rsp.GetIntents()[name].GetWarnings() {
+	for _, name := range slices.Sorted(maps.Keys(res.Intents)) {
+		for _, warning := range res.Intents[name].Warnings {
 			warnings = append(warnings, fmt.Sprintf("intent %q warning: %q", name, warning))
 		}
 	}
@@ -44,10 +42,9 @@ func transactionWarnings(rsp *sdcpb.TransactionSetResponse) string {
 }
 
 // requestError is the TransactionError of a TransactionSet that answered
-// with an error instead of a response: nothing was attempted, and it is
-// recoverable when its gRPC code is transient.
-func requestError(err error) error {
-	return NewTransactionError(fmt.Errorf("transaction error: %w", err), isRecoverableTransactionError(err))
+// with an error instead of a response: nothing was attempted.
+func requestError(err error, recoverable bool) error {
+	return NewTransactionError(fmt.Errorf("transaction error: %w", err), recoverable)
 }
 
 // ErrTargetNotConnected: the dataserver rejected the transaction because it
@@ -56,44 +53,8 @@ func requestError(err error) error {
 // transaction is sent again once the device is connected.
 var ErrTargetNotConnected = errors.New("target not connected")
 
-// isTargetNotConnectedError reports whether a data-server transaction error
-// is the dataserver's ErrNotConnected, which it sends as codes.Unavailable
-// with "not connected" in the message. The message is checked as well: a
-// dataserver that is itself unreachable is also Unavailable, and that one
-// stays a regular recoverable error.
-//
-// TODO: matching the message couples this to the wording of the
-// dataserver's ErrNotConnected; switch to a structured error detail once the
-// dataserver sends one.
-func isTargetNotConnectedError(err error) bool {
-	st, ok := status.FromError(err)
-	if !ok || st.Code() != codes.Unavailable {
-		return false
-	}
-	return strings.Contains(strings.ToLower(st.Message()), "not connected")
-}
-
-// targetNotConnectedError wraps the dataserver's not connected error as
-// ErrTargetNotConnected, keeping its message (which carries the connection
-// details) without the gRPC status prefix.
-func targetNotConnectedError(err error) error {
-	return fmt.Errorf("%w: %s", ErrTargetNotConnected, status.Convert(err).Message())
-}
-
-// isRecoverableTransactionError reports whether a data-server transaction error
-// is transient and worth retrying, based on its gRPC status code.
-func isRecoverableTransactionError(err error) bool {
-	if err == nil {
-		return false
-	}
-	st, ok := status.FromError(err)
-	if !ok {
-		return false
-	}
-	switch st.Code() {
-	case codes.Aborted, codes.ResourceExhausted, codes.Unavailable, codes.DeadlineExceeded:
-		return true
-	default:
-		return false
-	}
+// targetNotConnectedError wraps the dataserver's not connected details as
+// ErrTargetNotConnected.
+func targetNotConnectedError(details string) error {
+	return fmt.Errorf("%w: %s", ErrTargetNotConnected, details)
 }

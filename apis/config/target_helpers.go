@@ -509,10 +509,9 @@ func executeClearDeviationTxOnce(
 	return rsp, nil
 }
 
-// isRecoverableClearDeviationTxError mirrors pkg/sdc/target/manager's
-// isRecoverableTransactionError classification. Duplicated rather than
-// imported: pkg/sdc/target/manager already imports this package
-// (apis/config), so importing it back here would be a cycle.
+// isRecoverableClearDeviationTxError reports a transient TransactionSet
+// request error by its gRPC code; a device that is not connected
+// (Unavailable) is transient too.
 func isRecoverableClearDeviationTxError(err error) bool {
 	if err == nil {
 		return false
