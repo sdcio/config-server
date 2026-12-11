@@ -187,10 +187,11 @@ func (r *Transactor) recoverIntents(
 	log.Debug("recovery response", "rsp", prototext.Format(rsp))
 	if err := dsclient.CheckTransactionOutcomes(rsp, sets.KeySet(byName)); err != nil {
 		log.Error("recovery dataserver error", "err", err)
-		return "", failAll(ctx, byName, nil, err, false), NewTransactionError(err, false)
+		results, _, _ := failConfigs(ctx, nil, byName, nil, err, false)
+		return "", results, NewTransactionError(err, false)
 	}
 	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
-		results, _, err := failedOutcomes(ctx, rsp, byName, nil)
+		results, _, err := failConfigs(ctx, rsp, byName, nil, nil, false)
 		recoverable := true
 		for _, intent := range rsp.GetIntents() {
 			if intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_FAILED {
@@ -315,7 +316,7 @@ func (r *Transactor) transact(
 		configsToDelete,
 		false)
 	// rejected as not connected (see Transact): not an outcome of the
-	// configs, so it bypasses failAll, which would fail them (deletes
+	// configs, so it bypasses failConfigs, which would fail them (deletes
 	// unrecoverably)
 	if isTargetNotConnectedError(err) {
 		log.Info("transaction needs the device, target not connected", "err", err)
@@ -326,8 +327,8 @@ func (r *Transactor) transact(
 		recoverable := isRecoverableTransactionError(err)
 		err = fmt.Errorf("transaction error: %w", err)
 		log.Warn("transaction failed", "recoverable", recoverable, "err", err)
-		results := failAll(ctx, configsToUpdate, configsToDelete, err, recoverable)
-		retry, err := deleteRetry(configsToDelete, recoverable, err)
+		results, retry, err := failConfigs(ctx, nil, configsToUpdate, configsToDelete, err, recoverable)
+		retry, err = deleteRetry(configsToDelete, retry, err)
 		return results, retry, err
 	}
 	for _, w := range rsp.GetWarnings() {
@@ -335,12 +336,12 @@ func (r *Transactor) transact(
 	}
 	if err := dsclient.CheckTransactionOutcomes(rsp, sets.KeySet(configsToUpdate).Union(sets.KeySet(configsToDelete))); err != nil {
 		log.Error("transact dataserver error", "err", err)
-		results := failAll(ctx, configsToUpdate, configsToDelete, err, false)
-		retry, err := deleteRetry(configsToDelete, false, err)
+		results, retry, err := failConfigs(ctx, nil, configsToUpdate, configsToDelete, err, false)
+		retry, err = deleteRetry(configsToDelete, retry, err)
 		return results, retry, err
 	}
 	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
-		results, retry, err := failedOutcomes(ctx, rsp, configsToUpdate, configsToDelete)
+		results, retry, err := failConfigs(ctx, rsp, configsToUpdate, configsToDelete, nil, false)
 		log.Warn("transaction failed", "retry", retry, "err", err)
 		retry, err = deleteRetry(configsToDelete, retry, err)
 		return results, retry, err
@@ -613,23 +614,22 @@ func mapKeys[T any](m map[string]T) []string {
 	return out
 }
 
-// failAll gives every transacted config the same failure: the transaction
-// has no outcome per intent.
-func failAll(ctx context.Context, configsToUpdate, configsToDelete map[string]*config.Config, err error, recoverable bool) map[string]txResult {
+// failConfigs gives every transacted config its failure. With a nil rsp the
+// transaction has no outcome per intent: every config gets err and
+// recoverable, and retry is recoverable. With rsp every config gets its
+// intent's outcome: FAILED is unrecoverable, ABORTED is recoverable, and
+// retry is true when an intent was aborted (a FAILED one waits for a spec
+// change). err and recoverable are ignored when rsp is set.
+func failConfigs(ctx context.Context, rsp *sdcpb.TransactionSetResponse, configsToUpdate, configsToDelete map[string]*config.Config, err error, recoverable bool) (map[string]txResult, bool, error) {
 	results := make(map[string]txResult, len(configsToUpdate)+len(configsToDelete))
-	for _, cfgs := range []map[string]*config.Config{configsToUpdate, configsToDelete} {
-		for key, cfg := range cfgs {
-			results[key] = failedResult(ctx, cfg, "", err, recoverable)
+	if rsp == nil {
+		for _, cfgs := range []map[string]*config.Config{configsToUpdate, configsToDelete} {
+			for key, cfg := range cfgs {
+				results[key] = failedResult(ctx, cfg, "", err, recoverable)
+			}
 		}
+		return results, recoverable, err
 	}
-	return results
-}
-
-// failedOutcomes gives every config of a failed transaction its intent's
-// outcome: FAILED is unrecoverable, ABORTED is recoverable. It retries when
-// an intent was aborted: a FAILED one waits for a spec change.
-func failedOutcomes(ctx context.Context, rsp *sdcpb.TransactionSetResponse, configsToUpdate, configsToDelete map[string]*config.Config) (map[string]txResult, bool, error) {
-	results := make(map[string]txResult, len(configsToUpdate)+len(configsToDelete))
 	var failed, aborted []string
 	for _, cfgs := range []map[string]*config.Config{configsToUpdate, configsToDelete} {
 		for key, cfg := range cfgs {
