@@ -43,8 +43,8 @@ const (
 	// TransactionRequestError: any other request error; nothing was
 	// attempted.
 	TransactionRequestError
-	// TransactionContractBroken: the answer breaks the dataserver contract;
-	// nothing in it is attributed to an intent.
+	// TransactionContractBroken: the response breaks the dataserver
+	// contract; nothing in it is attributed to an intent.
 	TransactionContractBroken
 )
 
@@ -92,9 +92,9 @@ type TransactionResult struct {
 	Details string
 }
 
-// ClassifyTransactionResult turns the answer to a TransactionSet that sent
-// the intents named sent into a transaction result. A request error wins
-// over any response.
+// ClassifyTransactionResult turns the response and request error of a
+// TransactionSet that sent the intents named sent into a transaction result.
+// A request error wins over any response.
 func ClassifyTransactionResult(rsp *sdcpb.TransactionSetResponse, err error, sent sets.Set[string]) TransactionResult {
 	if err != nil {
 		if isNotConnected(err) {
@@ -130,11 +130,12 @@ func IntentNames(req *sdcpb.TransactionSetRequest) sets.Set[string] {
 	return names
 }
 
-// CheckTransactionOutcomes reports a transaction answer that breaks the
-// contract as a dataserver error: every intent sent has an outcome, no
-// outcome is for an intent that was not sent, and the transaction is SUCCESS
-// when every intent is SUCCESS and FAILED when none is. Such an answer is an
-// error for the whole transaction, nothing in it is attributed to an intent.
+// CheckTransactionOutcomes reports a TransactionSet response that breaks the
+// contract as a dataserver error: every intent sent has an intent outcome, no
+// intent outcome is for an intent that was not sent, and the transaction is
+// SUCCESS when every intent is SUCCESS and FAILED when none is. Such a
+// response is an error for the whole transaction, nothing in it is
+// attributed to an intent.
 func CheckTransactionOutcomes(rsp *sdcpb.TransactionSetResponse, sent sets.Set[string]) error {
 	for name := range rsp.GetIntents() {
 		if !sent.Has(name) {
