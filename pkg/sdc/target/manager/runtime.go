@@ -470,8 +470,8 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 		t.recoveryRetry.syncKey(t.recoveryKey())
 
 		// The dataserver reports the device as not connected (observed by
-		// ensureDatastore above): replaying can only fail with Unavailable.
-		// Don't try; the probe re-checks every targetProbeIntervalDisconnected
+		// ensureDatastore above): the replay would be rejected as not
+		// connected. Don't try; the probe re-checks every targetProbeIntervalDisconnected
 		// and the reset makes the first probe that sees the device connected
 		// retry immediately instead of waiting out a long backoff.
 		if st := t.Status(); st.TargetDisconnected && st.TargetStatusDetails != targetConnUnknown {
@@ -513,11 +513,9 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 }
 
 // handleRecoveryError sets the phase and the retry after a failed recovery.
-// ErrTargetNotConnected (the dataserver rejected the replay) is handled like
-// the pre-check that sees the device down: backoff reset, so the first probe
-// that sees the device connected retries, and no latch. An unrecoverable
-// TransactionError latches; anything else is retried with backoff.
-// Run-loop only.
+// ErrTargetNotConnected: phase Recovering, backoff reset so the next probe
+// retries, no latch. Unrecoverable TransactionError: latch, RecoveryFailed.
+// Anything else: phase Recovering, retried with backoff. Run-loop only.
 func (t *TargetRuntime) handleRecoveryError(ctx context.Context, err error) {
 	if errors.Is(err, ErrTargetNotConnected) {
 		t.recoveryRetry.reset()
@@ -526,8 +524,7 @@ func (t *TargetRuntime) handleRecoveryError(ctx context.Context, err error) {
 	}
 	var txErr *TransactionError
 	if errors.As(err, &txErr) && !txErr.Recoverable {
-		// The configs we accepted before cannot be replayed:
-		// latch and stop. No retry is scheduled.
+		// the accepted configs cannot be replayed: wait for a human
 		t.recoveryRetry.reset()
 		t.latchRecoveryFailure(err)
 		t.setPhase(ctx, PhaseRecoveryFailed, err)

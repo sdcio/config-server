@@ -31,10 +31,6 @@ func (e *TransactionError) Error() string {
 	return e.Err.Error()
 }
 
-func (e *TransactionError) Unwrap() error {
-	return e.Err
-}
-
 // NewTransactionError creates a new TransactionError
 func NewTransactionError(err error, recoverable bool) error {
 	return &TransactionError{

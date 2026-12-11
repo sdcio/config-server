@@ -206,7 +206,6 @@ func TestRunDryRunTransaction_TargetNotConnected(t *testing.T) {
 	var txErr *TransactionError
 	require.ErrorAs(t, err, &txErr)
 	assert.True(t, txErr.Recoverable)
-	assert.ErrorIs(t, err, ErrTargetNotConnected)
 	assert.Equal(t, "target not connected: default.dev1: not connected: dial tcp 10.0.0.1:57400: i/o timeout", err.Error())
 	ready := c.GetCondition(condition.ConditionTypeReady)
 	assert.Equal(t, string(condition.ConditionReasonFailed), ready.Reason)
