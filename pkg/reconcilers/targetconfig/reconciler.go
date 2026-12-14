@@ -129,11 +129,13 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 		Complete(r)
 }
 
-// configChanged passes Config updates that change what the transaction sends
-// or where: the spec (generation), the target label, or the deletion. Status
-// is written by this reconciler only, so a status-only update would trigger
-// it on its own writes and bypass the backoff of a failing transaction.
-// Create, delete and generic events pass.
+// configChanged filters the Config watch only; Target events and requeues
+// still trigger the reconcile. It passes create/delete/generic events and
+// updates that change the generation (spec), the deletion timestamp (a
+// deletion starting) or any label (the Target is chosen by label).
+// Status-only and other metadata updates are dropped: this reconciler writes
+// Config status itself, and reacting to its own writes would bypass the
+// backoff of a failing transaction.
 var configChanged = predicate.Or(
 	predicate.GenerationChangedPredicate{},
 	predicate.LabelChangedPredicate{},
