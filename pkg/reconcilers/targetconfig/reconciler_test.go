@@ -43,7 +43,49 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 )
+
+func TestConfigChanged(t *testing.T) {
+	old := &configv1.Config{ObjectMeta: metav1.ObjectMeta{
+		Name: "c", Namespace: "default", Generation: 1, ResourceVersion: "1",
+		Labels: map[string]string{internalconfig.TargetNameKey: "dev1"},
+	}}
+	now := metav1.Now()
+	cases := map[string]struct {
+		mutate func(c *configv1.Config)
+		want   bool
+	}{
+		"status only": {
+			mutate: func(c *configv1.Config) {
+				c.ResourceVersion = "2"
+				c.SetConditions(configv1.ConfigFailedUnrecoverable(1, "device says no"))
+			},
+			want: false,
+		},
+		"spec": {
+			mutate: func(c *configv1.Config) { c.Generation = 2 },
+			want:   true,
+		},
+		"target label": {
+			mutate: func(c *configv1.Config) { c.Labels = map[string]string{internalconfig.TargetNameKey: "dev2"} },
+			want:   true,
+		},
+		"deletion": {
+			mutate: func(c *configv1.Config) { c.DeletionTimestamp = &now },
+			want:   true,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			updated := old.DeepCopy()
+			tc.mutate(updated)
+			assert.Equal(t, tc.want, configChanged.Update(event.UpdateEvent{ObjectOld: old, ObjectNew: updated}))
+		})
+	}
+	assert.True(t, configChanged.Create(event.CreateEvent{Object: old}), "create")
+	assert.True(t, configChanged.Delete(event.DeleteEvent{Object: old}), "delete")
+}
 
 func TestRuntimeNotReadyMsg(t *testing.T) {
 	running := targetmanager.RuntimeStatus{
@@ -135,7 +177,16 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &sdcpb.TransactionSetResponse{}, nil
+	rsp := &sdcpb.TransactionSetResponse{
+		Status:  sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS,
+		Intents: make(map[string]*sdcpb.TransactionSetResponseIntent, len(names)),
+	}
+	for _, name := range names {
+		rsp.Intents[name] = &sdcpb.TransactionSetResponseIntent{
+			Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS,
+		}
+	}
+	return rsp, nil
 }
 
 func (f *fakeDataServer) TransactionConfirm(context.Context, *sdcpb.TransactionConfirmRequest, ...grpc.CallOption) (*sdcpb.TransactionConfirmResponse, error) {

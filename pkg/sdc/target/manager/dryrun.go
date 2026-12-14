@@ -19,20 +19,25 @@ package targetmanager
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
+	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/apis/condition"
 	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
+	"google.golang.org/protobuf/encoding/prototext"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
 )
 
-// runDryRunTransaction opens a short-lived data-server client, executes a
-// TransactionSet dry-run with the provided intents, processes the result,
-// and updates the Config status/conditions.
+// RunDryRunTransaction runs a TransactionSet dry run of intents on a
+// short-lived data-server client and sets the Ready condition of c from the
+// outcome of its intent: FAILED is unrecoverable, ABORTED is retryable, both
+// with the intent's errors and the warnings and an error naming the outcome.
+// A dry run is not confirmed.
 func RunDryRunTransaction(
 	ctx context.Context,
 	c *config.Config,
@@ -66,13 +71,33 @@ func RunDryRunTransaction(
 		Intents:       intents,
 	}
 
-	rsp, rpcErr := dsClient.TransactionSet(ctx, req)
-
-	warnings, aggErr := processTransactionResponse(ctx, rsp, rpcErr)
-	if aggErr != nil {
-		msg := fmt.Sprintf("%s err %s", warnings, aggErr.Error())
-		c.SetConditions(condition.Failed(msg))
-		return c, aggErr
+	rsp, err := dsClient.TransactionSet(ctx, req)
+	if err != nil {
+		err = requestError(err)
+		c.SetConditions(condition.Failed(err.Error()))
+		return c, err
+	}
+	log.FromContext(ctx).Debug("dry run response", "rsp", prototext.Format(rsp))
+	if err := dsclient.CheckTransactionOutcomes(rsp, dsclient.IntentNames(req)); err != nil {
+		c.SetConditions(condition.FailedUnRecoverable(err.Error()))
+		return c, NewTransactionError(err, false)
+	}
+	warnings := transactionWarnings(rsp)
+	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+		intent := rsp.GetIntents()[config.GetGVKNSN(c)]
+		aborted := intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED
+		outcome := "failed"
+		if aborted {
+			outcome = "aborted"
+		}
+		err := NewTransactionError(fmt.Errorf("intent %s %s: %s", config.GetGVKNSN(c), outcome, strings.Join(intent.GetErrors(), "; ")), aborted)
+		msg := strings.TrimSpace(fmt.Sprintf("%s err %s", warnings, err.Error()))
+		if aborted {
+			c.SetConditions(condition.Failed(msg))
+		} else {
+			c.SetConditions(condition.FailedUnRecoverable(msg))
+		}
+		return c, err
 	}
 
 	c.SetConditions(condition.ReadyWithMsg(warnings))

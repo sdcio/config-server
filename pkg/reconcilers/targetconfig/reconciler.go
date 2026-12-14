@@ -41,9 +41,11 @@ import (
 	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
 
 func init() {
@@ -122,9 +124,25 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 				Client:         mgr.GetClient(),
 				ControllerName: reconcilerName,
 				EventSource:    "config-event",
-			}).
+			},
+			builder.WithPredicates(configChanged)).
 		Complete(r)
 }
+
+// configChanged filters the Config watch only; Target events and requeues
+// still trigger the reconcile. It passes create/delete/generic events and
+// updates that change the generation (spec), the deletion timestamp (a
+// deletion starting) or any label (the Target is chosen by label).
+// Status-only and other metadata updates are dropped: this reconciler writes
+// Config status itself, and reacting to its own writes would bypass the
+// backoff of a failing transaction.
+var configChanged = predicate.Or(
+	predicate.GenerationChangedPredicate{},
+	predicate.LabelChangedPredicate{},
+	predicate.Funcs{UpdateFunc: func(e event.UpdateEvent) bool {
+		return !e.ObjectOld.GetDeletionTimestamp().Equal(e.ObjectNew.GetDeletionTimestamp())
+	}},
+)
 
 type reconciler struct {
 	client          client.Client
