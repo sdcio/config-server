@@ -100,7 +100,7 @@ func ClassifyTransactionResult(rsp *sdcpb.TransactionSetResponse, err error, sen
 		if isNotConnected(err) {
 			return TransactionResult{Kind: TransactionNotConnected, Err: err, Details: status.Convert(err).Message()}
 		}
-		return TransactionResult{Kind: TransactionRequestError, Err: err, Retryable: isRetryable(err)}
+		return TransactionResult{Kind: TransactionRequestError, Err: err, Retryable: IsRetryable(err)}
 	}
 	if err := CheckTransactionOutcomes(rsp, sent); err != nil {
 		return TransactionResult{Kind: TransactionContractBroken, Err: err}
@@ -174,8 +174,10 @@ func isNotConnected(err error) bool {
 	return strings.Contains(strings.ToLower(st.Message()), "not connected")
 }
 
-// isRetryable reports a transient request error by its gRPC status code.
-func isRetryable(err error) bool {
+// IsRetryable reports a transient request error by its gRPC status code,
+// also when err wraps the status. A device that is not connected
+// (Unavailable) counts as transient.
+func IsRetryable(err error) bool {
 	st, ok := status.FromError(err)
 	if !ok {
 		return false

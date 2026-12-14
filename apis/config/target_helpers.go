@@ -29,8 +29,6 @@ import (
 	"github.com/sdcio/config-server/apis/condition"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	"github.com/sdcio/sdc-protos/sdcpb"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -447,7 +445,7 @@ func retryClearDeviationTx(
 	var err error
 	for i := 1; i <= maxAttempts; i++ {
 		rsp, err = attempt()
-		if err == nil || i == maxAttempts || !isRecoverableClearDeviationTxError(err) {
+		if err == nil || i == maxAttempts || !dsclient.IsRetryable(err) {
 			return rsp, err
 		}
 		log.FromContext(ctx).Info("clear-deviation transaction hit a recoverable error, retrying",
@@ -507,25 +505,6 @@ func executeClearDeviationTxOnce(
 		return rsp, res.Err
 	default:
 		return nil, fmt.Errorf("unexpected transaction result kind: %s", res.Kind)
-	}
-}
-
-// isRecoverableClearDeviationTxError reports a transient TransactionSet
-// request error by its gRPC code; a device that is not connected
-// (Unavailable) is transient too.
-func isRecoverableClearDeviationTxError(err error) bool {
-	if err == nil {
-		return false
-	}
-	st, ok := status.FromError(err)
-	if !ok {
-		return false
-	}
-	switch st.Code() {
-	case codes.Aborted, codes.ResourceExhausted, codes.Unavailable, codes.DeadlineExceeded:
-		return true
-	default:
-		return false
 	}
 }
 

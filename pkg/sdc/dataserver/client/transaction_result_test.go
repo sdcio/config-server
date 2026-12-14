@@ -18,6 +18,7 @@ package client
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
@@ -70,6 +71,27 @@ func TestClassifyTransactionResult_RequestError(t *testing.T) {
 			assert.Equal(t, tc.retryable, res.Retryable)
 			assert.Equal(t, tc.err, res.Err)
 			assert.Nil(t, res.Intents)
+		})
+	}
+}
+
+func TestIsRetryable(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want bool
+	}{
+		"nil":                 {nil, false},
+		"aborted":             {status.Error(codes.Aborted, "transaction ongoing"), true},
+		"resource exhausted":  {status.Error(codes.ResourceExhausted, "backpressure"), true},
+		"not connected":       {status.Error(codes.Unavailable, "default.dev1: not connected"), true},
+		"deadline exceeded":   {status.Error(codes.DeadlineExceeded, "timeout"), true},
+		"failed precondition": {status.Error(codes.FailedPrecondition, "invalid"), false},
+		"wrapped status":      {fmt.Errorf("transaction confirm failed: %w", status.Error(codes.Aborted, "transaction ongoing")), true},
+		"no gRPC status":      {errors.New("boom"), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, IsRetryable(tc.err))
 		})
 	}
 }
