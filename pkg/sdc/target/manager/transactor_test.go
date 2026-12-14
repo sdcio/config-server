@@ -867,8 +867,8 @@ func TestTransact_FailedIntentWarnings(t *testing.T) {
 
 // A FAILED intent marks its Config unrecoverable with the intent's errors;
 // the Config aborted with it is retryable and shows the abort reason, but
-// the transaction does not retry until the FAILED intent's spec changes.
-// Nothing is confirmed.
+// the transaction does not retry. Nothing is confirmed. A spec change of the
+// FAILED Config sends both again, and both are applied.
 func TestTransact_FailedUnrecoverableAbortedRetryable(t *testing.T) {
 	c := newFakeConfigClient(t, nil, newTargetConfig("bad", 10), newTargetConfig("good", 20))
 	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
@@ -902,10 +902,129 @@ func TestTransact_FailedUnrecoverableAbortedRetryable(t *testing.T) {
 	assert.Equal(t, metav1.ConditionFalse, ready.Status, "Ready follows the abort")
 	assert.Equal(t, goodReady.Message, ready.Message)
 
-	// bad is re-sent with the retried good, and fails until its spec changes
-	_, _ = transact(t, tr, c, target, newTestDatastore(ds))
+	// the spec change triggers the reconcile; the fixed spec is accepted
+	bad.Spec.Config[0].Value = runtime.RawExtension{Raw: []byte(`{"admin-state":"disable"}`)}
+	bad.Generation = 2
+	require.NoError(t, c.Update(context.Background(), bad))
+	ds.fail = nil
+	retry, err = transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	assert.False(t, retry)
 	require.Len(t, ds.calls, 2)
 	assert.Equal(t, sets.New("default.bad", "default.good"), ds.calls[1])
+	assertConfigApplied(t, c, "bad")
+	assertConfigApplied(t, c, "good")
+}
+
+// After a failed transaction, the transactor asks for a retry when every
+// intent was aborted, or when a delete is waiting: a deleting Config has no
+// spec change to wait for. A FAILED update alone waits for its spec change.
+func TestTransact_FailedTransactionRetry(t *testing.T) {
+	cases := map[string]struct {
+		fail     string // the FAILED intent, if any
+		abort    string // every intent is ABORTED with this reason
+		deleting bool
+		retry    bool
+	}{
+		"failed update":               {fail: "default.bad", retry: false},
+		"failed update with a delete": {fail: "default.bad", deleting: true, retry: true},
+		"all aborted":                 {abort: "intended store write failed", retry: true},
+		"all aborted with a delete":   {abort: "intended store write failed", deleting: true, retry: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			objs := []client.Object{newTargetConfig("bad", 10), newTargetConfig("good", 20)}
+			if tc.deleting {
+				objs = append(objs, newDeletingConfig("gone"))
+			}
+			c := newFakeConfigClient(t, nil, objs...)
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			ds := &fakeDataServer{abort: tc.abort}
+			if tc.fail != "" {
+				ds.fail = sets.New(tc.fail)
+			}
+			tr := NewTransactor(c)
+
+			if tc.deleting {
+				deleteConfig(t, c, "gone")
+			}
+			retry, err := transact(t, tr, c, target, newTestDatastore(ds))
+			assert.Equal(t, tc.retry, retry)
+			require.Error(t, err, "a failed transaction backs off")
+			require.Len(t, ds.calls, 1)
+			assert.Empty(t, ds.confirms)
+			if tc.deleting {
+				assert.True(t, ds.calls[0].Has("default.gone"))
+				gone := getTargetConfig(t, c, "gone")
+				assert.Equal(t, []string{finalizer}, gone.Finalizers, "held until the delete succeeds")
+				configReady := gone.GetCondition(configv1.ConditionTypeConfigReady)
+				assert.Equal(t, string(condv1.ConditionReasonFailed), configReady.Reason, "aborted: recoverable")
+				assert.True(t, strings.HasPrefix(configReady.Message, deletingPrefix), "ConfigReady message: %q", configReady.Message)
+			}
+		})
+	}
+}
+
+// An intent the dataserver reports without errors still gives its Config a
+// message: an ABORTED one names the FAILED intents, if any.
+func TestTransact_OutcomeWithoutErrors(t *testing.T) {
+	aborted := sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED
+	failed := sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_FAILED
+	cases := map[string]struct {
+		bad, good sdcpb.TransactionIntentStatus
+		wantBad   string
+		wantGood  string
+	}{
+		"failed and aborted": {bad: failed, good: aborted,
+			wantBad: "intent failed, no reason reported", wantGood: "intent aborted, the transaction failed on default.bad"},
+		"all aborted": {bad: aborted, good: aborted,
+			wantBad: "intent aborted, no reason reported", wantGood: "intent aborted, no reason reported"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := newFakeConfigClient(t, nil, newTargetConfig("bad", 10), newTargetConfig("good", 20))
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			ds := &fakeDataServer{rsp: func(sets.Set[string]) *sdcpb.TransactionSetResponse {
+				return &sdcpb.TransactionSetResponse{
+					Status: sdcpb.TransactionStatus_TRANSACTION_STATUS_FAILED,
+					Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+						"default.bad":  {Status: tc.bad},
+						"default.good": {Status: tc.good},
+					},
+				}
+			}}
+			tr := NewTransactor(c)
+
+			_, err := transact(t, tr, c, target, newTestDatastore(ds))
+			require.Error(t, err)
+			bad := getTargetConfig(t, c, "bad").GetCondition(configv1.ConditionTypeConfigReady)
+			assert.Contains(t, bad.Message, tc.wantBad)
+			good := getTargetConfig(t, c, "good").GetCondition(configv1.ConditionTypeConfigReady)
+			assert.Contains(t, good.Message, tc.wantGood)
+		})
+	}
+}
+
+// The warnings of a committed intent stay on its own Config.
+func TestTransact_SucceededIntentWarnings(t *testing.T) {
+	c := newFakeConfigClient(t, nil, newTargetConfig("warned", 10), newTargetConfig("clean", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{rsp: func(intents sets.Set[string]) *sdcpb.TransactionSetResponse {
+		rsp := outcomeResponse(intents, nil, "")
+		rsp.Intents["default.warned"].Warnings = []string{"deprecated leaf"}
+		return rsp
+	}}
+	tr := NewTransactor(c)
+
+	_, err := transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	assertConfigApplied(t, c, "warned")
+	assertConfigApplied(t, c, "clean")
+
+	warned := getTargetConfig(t, c, "warned")
+	assert.Equal(t, `warning: "deprecated leaf"`, warned.GetCondition(configv1.ConditionTypeConfigReady).Message)
+	assert.Equal(t, `warning: "deprecated leaf"`, warned.GetCondition(condv1.ConditionTypeReady).Message)
+	assert.Empty(t, getTargetConfig(t, c, "clean").GetCondition(configv1.ConditionTypeConfigReady).Message)
 }
 
 // A FAILED delete is reported on the deleting Config, prefixed "deleting:",
@@ -950,7 +1069,7 @@ func TestTransact_DeleteAbortedReported(t *testing.T) {
 
 	deleteConfig(t, c, "base")
 	retry, err := transact(t, tr, c, target, newTestDatastore(ds))
-	assert.True(t, retry, "an aborted delete is retried")
+	assert.True(t, retry, "the waiting delete is retried despite the FAILED update")
 	assert.Error(t, err)
 	require.Len(t, ds.calls, 1)
 	require.True(t, ds.calls[0].Has("default.base"))
