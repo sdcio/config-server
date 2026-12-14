@@ -473,7 +473,9 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 		// ensureDatastore above): the replay would be rejected as not
 		// connected. Don't try; the probe re-checks every targetProbeIntervalDisconnected
 		// and the reset makes the first probe that sees the device connected
-		// retry immediately instead of waiting out a long backoff.
+		// retry immediately instead of waiting out a long backoff. If the
+		// device drops after this probe, recovery may return ErrTargetNotConnected
+		// instead; handleRecoveryError does not flip TargetDisconnected early.
 		if st := t.Status(); st.TargetDisconnected && st.TargetStatusDetails != targetConnUnknown {
 			t.recoveryRetry.reset()
 			t.setPhase(ctx, PhaseRecovering, errors.New(st.NotConnectedMsg()))
@@ -514,8 +516,12 @@ func (t *TargetRuntime) reconcileOnce(ctx context.Context) {
 
 // handleRecoveryError sets the phase and the retry after a failed recovery.
 // ErrTargetNotConnected: phase Recovering, backoff reset so the next probe
-// retries, no latch. Unrecoverable TransactionError: latch, RecoveryFailed.
-// Anything else: phase Recovering, retried with backoff. Run-loop only.
+// retries, no latch. TargetDisconnected is updated only on the probe path
+// (ensureDatastore → recordTargetConnection), not when recovery learns the
+// device is down; until the next probe the loop may still use the slower
+// connected probe interval. Unrecoverable TransactionError: latch,
+// RecoveryFailed. Anything else: phase Recovering, retried with backoff.
+// Run-loop only.
 func (t *TargetRuntime) handleRecoveryError(ctx context.Context, err error) {
 	if errors.Is(err, ErrTargetNotConnected) {
 		t.recoveryRetry.reset()
