@@ -72,39 +72,46 @@ func RunDryRunTransaction(
 	}
 
 	rsp, err := dsClient.TransactionSet(ctx, req)
-	if err != nil {
-		err = requestError(err)
+	if err == nil {
+		log.FromContext(ctx).Debug("dry run response", "rsp", prototext.Format(rsp))
+	}
+	res := dsclient.ClassifyTransactionResult(rsp, err, dsclient.IntentNames(req))
+	switch res.Kind {
+	case dsclient.TransactionNotConnected:
+		err := requestError(res.Err, true)
 		c.SetConditions(condition.Failed(err.Error()))
 		return c, err
-	}
-	log.FromContext(ctx).Debug("dry run response", "rsp", prototext.Format(rsp))
-	if err := dsclient.CheckTransactionOutcomes(rsp, dsclient.IntentNames(req)); err != nil {
-		c.SetConditions(condition.FailedUnRecoverable(err.Error()))
-		return c, NewTransactionError(err, false)
-	}
-	warnings := transactionWarnings(rsp)
-	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
-		intent := rsp.GetIntents()[config.GetGVKNSN(c)]
-		aborted := intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED
+	case dsclient.TransactionRequestError:
+		err := requestError(res.Err, res.Retryable)
+		c.SetConditions(condition.Failed(err.Error()))
+		return c, err
+	case dsclient.TransactionContractBroken:
+		c.SetConditions(condition.FailedUnRecoverable(res.Err.Error()))
+		return c, NewTransactionError(res.Err, false)
+	case dsclient.TransactionFailed:
+		intent := res.Intents[config.GetGVKNSN(c)]
+		aborted := intent.Status == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_ABORTED
 		outcome := "failed"
 		if aborted {
 			outcome = "aborted"
 		}
-		err := NewTransactionError(fmt.Errorf("intent %s %s: %s", config.GetGVKNSN(c), outcome, strings.Join(intent.GetErrors(), "; ")), aborted)
-		msg := strings.TrimSpace(fmt.Sprintf("%s err %s", warnings, err.Error()))
+		err := NewTransactionError(fmt.Errorf("intent %s %s: %s", config.GetGVKNSN(c), outcome, strings.Join(intent.Errors, "; ")), aborted)
+		msg := strings.TrimSpace(fmt.Sprintf("%s err %s", transactionWarnings(res), err.Error()))
 		if aborted {
 			c.SetConditions(condition.Failed(msg))
 		} else {
 			c.SetConditions(condition.FailedUnRecoverable(msg))
 		}
 		return c, err
+	case dsclient.TransactionCommitted:
+		c.SetConditions(condition.ReadyWithMsg(transactionWarnings(res)))
+		c.Status.LastKnownGoodSchema = &config.ConfigStatusLastKnownGoodSchema{
+			Vendor:  target.Status.DiscoveryInfo.Provider,
+			Version: target.Status.DiscoveryInfo.Version,
+		}
+		c.Status.AppliedConfig = &c.Spec
+		return c, nil
+	default:
+		return c, fmt.Errorf("unhandled transaction result %s", res.Kind)
 	}
-
-	c.SetConditions(condition.ReadyWithMsg(warnings))
-	c.Status.LastKnownGoodSchema = &config.ConfigStatusLastKnownGoodSchema{
-		Vendor:  target.Status.DiscoveryInfo.Provider,
-		Version: target.Status.DiscoveryInfo.Version,
-	}
-	c.Status.AppliedConfig = &c.Spec
-	return c, nil
 }

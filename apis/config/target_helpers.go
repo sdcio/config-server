@@ -29,8 +29,6 @@ import (
 	"github.com/sdcio/config-server/apis/condition"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	"github.com/sdcio/sdc-protos/sdcpb"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -447,7 +445,7 @@ func retryClearDeviationTx(
 	var err error
 	for i := 1; i <= maxAttempts; i++ {
 		rsp, err = attempt()
-		if err == nil || i == maxAttempts || !isRecoverableClearDeviationTxError(err) {
+		if err == nil || i == maxAttempts || !dsclient.IsRetryable(err) {
 			return rsp, err
 		}
 		log.FromContext(ctx).Info("clear-deviation transaction hit a recoverable error, retrying",
@@ -489,43 +487,24 @@ func executeClearDeviationTxOnce(
 	}()
 
 	rsp, err := dsClient.TransactionSet(ctx, txReq)
-	if err != nil {
-		return rsp, err
-	}
-	if err := dsclient.CheckTransactionOutcomes(rsp, dsclient.IntentNames(txReq)); err != nil {
-		return nil, err
-	}
-	if rsp.GetStatus() != sdcpb.TransactionStatus_TRANSACTION_STATUS_SUCCESS {
+	res := dsclient.ClassifyTransactionResult(rsp, err, dsclient.IntentNames(txReq))
+	switch res.Kind {
+	case dsclient.TransactionCommitted:
+		if _, err := dsClient.TransactionConfirm(ctx, &sdcpb.TransactionConfirmRequest{
+			DatastoreName: txReq.DatastoreName,
+			TransactionId: txReq.TransactionId,
+		}); err != nil {
+			return rsp, fmt.Errorf("transaction confirm failed: %w", err)
+		}
+		return rsp, nil
+	case dsclient.TransactionFailed:
 		return rsp, errors.New("transaction failed, no deviation cleared")
-	}
-
-	if _, err := dsClient.TransactionConfirm(ctx, &sdcpb.TransactionConfirmRequest{
-		DatastoreName: txReq.DatastoreName,
-		TransactionId: txReq.TransactionId,
-	}); err != nil {
-		return rsp, fmt.Errorf("transaction confirm failed: %w", err)
-	}
-
-	return rsp, nil
-}
-
-// isRecoverableClearDeviationTxError mirrors pkg/sdc/target/manager's
-// isRecoverableTransactionError classification. Duplicated rather than
-// imported: pkg/sdc/target/manager already imports this package
-// (apis/config), so importing it back here would be a cycle.
-func isRecoverableClearDeviationTxError(err error) bool {
-	if err == nil {
-		return false
-	}
-	st, ok := status.FromError(err)
-	if !ok {
-		return false
-	}
-	switch st.Code() {
-	case codes.Aborted, codes.ResourceExhausted, codes.Unavailable, codes.DeadlineExceeded:
-		return true
+	case dsclient.TransactionContractBroken:
+		return nil, res.Err
+	case dsclient.TransactionNotConnected, dsclient.TransactionRequestError:
+		return rsp, res.Err
 	default:
-		return false
+		return nil, fmt.Errorf("unexpected transaction result kind: %s", res.Kind)
 	}
 }
 

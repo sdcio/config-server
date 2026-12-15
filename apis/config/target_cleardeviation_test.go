@@ -18,7 +18,6 @@ package config
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -61,28 +60,6 @@ func TestResolveClearDeviationConfig(t *testing.T) {
 			}
 			if got != tc.wantCfg {
 				t.Fatalf("got %v, want %v", got, tc.wantCfg)
-			}
-		})
-	}
-}
-
-func TestIsRecoverableClearDeviationTxError(t *testing.T) {
-	cases := map[string]struct {
-		err  error
-		want bool
-	}{
-		"nil":                 {nil, false},
-		"aborted":             {status.Error(codes.Aborted, "transaction ongoing"), true},
-		"resource exhausted":  {status.Error(codes.ResourceExhausted, "backpressure"), true},
-		"unavailable":         {status.Error(codes.Unavailable, "not connected"), true},
-		"deadline exceeded":   {status.Error(codes.DeadlineExceeded, "timeout"), true},
-		"failed precondition": {status.Error(codes.FailedPrecondition, "invalid"), false},
-		"plain error":         {errors.New("boom"), false},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			if got := isRecoverableClearDeviationTxError(tc.err); got != tc.want {
-				t.Errorf("isRecoverableClearDeviationTxError(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
 	}
