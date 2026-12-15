@@ -34,6 +34,7 @@ import (
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	invv1 "github.com/sdcio/config-server/apis/inv/v1"
 	"github.com/sdcio/config-server/internal/verbosity"
+	"github.com/sdcio/config-server/pkg/keyring"
 	"github.com/sdcio/config-server/pkg/output/prometheusserver"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	_ "github.com/sdcio/config-server/pkg/reconcilers/all"
@@ -144,6 +145,21 @@ func main() {
 		SchemaDir:    schemaBaseDir,
 		WorkspaceDir: workspaceDir,
 	}
+
+	// KeyRing: loaded from an optional projected Secret volume. A missing mount
+	// is not an error here; reconcilers that need a keyring assert it with
+	// ctrlCfg.RequireKeyRing during SetupWithManager. A mount that is present
+	// but unreadable or malformed is fatal.
+	//
+	// Load also registers keyring.FileWatcher on mgr, so rotation is picked up
+	// once mgr.Start runs: the watcher reloads this same *KeyRing in place and
+	// signals on the returned channel.
+	kr, rotation, err := keyring.Load(ctx, mgr)
+	if err != nil {
+		log.Error("cannot load keyring", "err", err)
+		os.Exit(1)
+	}
+	ctrlCfg.SetKeyRing(kr, rotation)
 	if IsLocalDataServerEnabled() {
 		// Create the DS connection manager and register it with controller-runtime.
 		dsCfg := &dsclient.Config{
