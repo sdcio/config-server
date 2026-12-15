@@ -17,7 +17,6 @@ limitations under the License.
 package v1
 
 import (
-	"context"
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
@@ -25,8 +24,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/henderiw/logger/log"
-	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	"github.com/sdcio/config-server/pkg/testhelper"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,21 +31,6 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-// GetCondition returns the condition based on the condition kind
-func (r *SensitiveConfig) GetCondition(t condv1.ConditionType) condv1.Condition {
-	return r.Status.GetCondition(t)
-}
-
-// SetConditions sets the conditions on the resource. it allows for 0, 1 or more conditions
-// to be set at once
-func (r *SensitiveConfig) SetConditions(c ...condv1.Condition) {
-	r.Status.SetConditions(c...)
-}
-
-func (r *SensitiveConfig) IsConditionReady() bool {
-	return r.GetCondition(condv1.ConditionTypeReady).Status == metav1.ConditionTrue
-}
 
 func (r *SensitiveConfig) GetOwnerReference() metav1.OwnerReference {
 	return metav1.OwnerReference{
@@ -72,39 +54,8 @@ func (r *SensitiveConfig) IsRevertive() bool {
 	return true
 }
 
-func (r *SensitiveConfig) IsRecoverable() bool {
-	c := r.GetCondition(condv1.ConditionTypeReady)
-	if c.Reason == string(condv1.ConditionReasonUnrecoverable) {
-		unrecoverableMessage := &condv1.UnrecoverableMessage{}
-		if err := json.Unmarshal([]byte(c.Message), unrecoverableMessage); err != nil {
-			return true
-		}
-		if unrecoverableMessage.ResourceVersion != r.GetResourceVersion() {
-			return true
-		}
-		return false
-	}
-	return true
-}
-
-func (r *SensitiveConfig) HashDeviationGenerationChanged(deviation Deviation) bool {
-	if r.Status.DeviationGeneration == nil {
-		// if there was no old deviation, but now we have a deviation wwe return true
-		return len(deviation.Spec.Deviations) != 0
-	} else {
-		return *r.Status.DeviationGeneration == deviation.GetGeneration()
-	}
-}
-
 func (r *SensitiveConfig) GetNamespacedName() types.NamespacedName {
 	return types.NamespacedName{Namespace: r.Namespace, Name: r.Name}
-}
-
-func (r *SensitiveConfig) GetLastKnownGoodSchema() *ConfigStatusLastKnownGoodSchema {
-	if r.Status.LastKnownGoodSchema == nil {
-		return &ConfigStatusLastKnownGoodSchema{}
-	}
-	return r.Status.LastKnownGoodSchema
 }
 
 func (r *SensitiveConfig) GetTarget() string { return config.GetTargetString(r) }
@@ -114,8 +65,8 @@ func (r *SensitiveConfig) Validate() error {
 	return err
 }
 
-// BuildSensitiveConfig returns a reource from a client Object a Spec/Status
-func BuildSensitiveConfig(meta metav1.ObjectMeta, spec SensitiveConfigSpec, status SensitiveConfigStatus) *SensitiveConfig {
+// BuildSensitiveConfig returns a resource from an ObjectMeta and a Spec
+func BuildSensitiveConfig(meta metav1.ObjectMeta, spec SensitiveConfigSpec) *SensitiveConfig {
 	return &SensitiveConfig{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: SchemeGroupVersion.Identifier(),
@@ -123,7 +74,6 @@ func BuildSensitiveConfig(meta metav1.ObjectMeta, spec SensitiveConfigSpec, stat
 		},
 		ObjectMeta: meta,
 		Spec:       spec,
-		Status:     status,
 	}
 }
 
@@ -150,17 +100,6 @@ func GetSensitiveConfigFromFile(path string) (*SensitiveConfig, error) {
 	return obj, nil
 }
 
-// GetShaSum calculates the shasum of the confgiSpec
-func (r *SensitiveConfigSpec) GetShaSum(ctx context.Context) [20]byte {
-	log := log.FromContext(ctx)
-	appliedSpec, err := json.Marshal(r)
-	if err != nil {
-		log.Error("cannot marshal appliedSensitiveConfig", "error", err)
-		return [20]byte{}
-	}
-	return sha1.Sum(appliedSpec)
-}
-
 // ConvertSensitiveConfigFieldSelector is the schema conversion function for normalizing the FieldSelector for SensitiveConfig
 func ConvertSensitiveConfigFieldSelector(label, value string) (internalLabel, internalValue string, err error) {
 	switch label {
@@ -184,36 +123,6 @@ func (r *SensitiveConfig) CalculateHash() ([sha1.Size]byte, error) {
 	return sha1.Sum(jsonData), nil
 }
 
-/*
-	func ConvertSdcpbDeviations2SensitiveConfigDeviations(devs []*sdcpb.WatchDeviationResponse) []Deviation {
-		deviations := make([]Deviation, 0, len(devs))
-		for _, dev := range devs {
-			deviations = append(deviations, Deviation{
-				Path:         utils.ToXPath(dev.GetPath(), false),
-				DesiredValue: dev.GetExpectedValue().String(),
-				CurrentValue: dev.GetCurrentValue().String(),
-				Reason:       dev.GetReason().String(),
-			})
-		}
-		return deviations
-	}
-
-	func (r SensitiveConfigStatus) HasNotAppliedDeviation() bool {
-		for _, dev := range r.Deviations {
-			if dev.Reason == "NOT_APPLIED" {
-				return true
-			}
-		}
-		return false
-	}
-
-// +k8s:deepcopy-gen=false
-var _ SensitiveConfigDeviations = &SensitiveConfig{}
-
-	func (r *SensitiveConfig) SetDeviations(d []Deviation) {
-		r.Status.Deviations = d
-	}
-*/
 func (r *SensitiveConfig) DeepObjectCopy() client.Object {
 	return r.DeepCopy()
 }

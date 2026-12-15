@@ -47,6 +47,8 @@ func (*ConfigStatus) ProtoMessage() {}
 
 func (*ConfigStatusLastKnownGoodSchema) ProtoMessage() {}
 
+func (*ConfigVar) ProtoMessage() {}
+
 func (*Deviation) ProtoMessage() {}
 
 func (*DeviationList) ProtoMessage() {}
@@ -63,13 +65,9 @@ func (*Lifecycle) ProtoMessage() {}
 
 func (*SensitiveConfig) ProtoMessage() {}
 
-func (*SensitiveConfigData) ProtoMessage() {}
-
 func (*SensitiveConfigList) ProtoMessage() {}
 
 func (*SensitiveConfigSpec) ProtoMessage() {}
-
-func (*SensitiveConfigStatus) ProtoMessage() {}
 
 func (*Target) ProtoMessage() {}
 
