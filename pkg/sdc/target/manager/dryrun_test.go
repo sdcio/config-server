@@ -167,16 +167,15 @@ func TestRunDryRunTransaction_Outcomes(t *testing.T) {
 }
 
 // A dry run the dataserver answers with a request error validated nothing:
-// the Config fails with the error, retryable by its gRPC code. A device that
-// is not connected is a retryable request error.
+// the Config fails with the error, retryable by its gRPC code.
 func TestRunDryRunTransaction_RequestError(t *testing.T) {
 	cases := map[string]struct {
 		err         error
 		recoverable bool
 	}{
-		"transient":            {err: status.Error(codes.Aborted, "transaction ongoing"), recoverable: true},
-		"permanent":            {err: status.Error(codes.Unknown, "boom"), recoverable: false},
-		"device not connected": {err: errDeviceNotConnected, recoverable: true},
+		"transient":              {err: status.Error(codes.Aborted, "transaction ongoing"), recoverable: true},
+		"permanent":              {err: status.Error(codes.Unknown, "boom"), recoverable: false},
+		"dataserver unreachable": {err: status.Error(codes.Unavailable, "dataserver unreachable"), recoverable: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -195,6 +194,24 @@ func TestRunDryRunTransaction_RequestError(t *testing.T) {
 			assert.Nil(t, c.Status.AppliedConfig)
 		})
 	}
+}
+
+// A dry run the dataserver rejects as not connected validated nothing: the
+// Config fails retryably, worded like the regular transaction's Ready.
+func TestRunDryRunTransaction_TargetNotConnected(t *testing.T) {
+	gs := startGRPCDataServer(t, &fakeDataServer{err: errDeviceNotConnected})
+
+	c, err := dryRun(t, "cfg")
+	require.Error(t, err)
+	var txErr *TransactionError
+	require.ErrorAs(t, err, &txErr)
+	assert.True(t, txErr.Recoverable)
+	assert.Equal(t, "target not connected: default.dev1: not connected: dial tcp 10.0.0.1:57400: i/o timeout", err.Error())
+	ready := c.GetCondition(condition.ConditionTypeReady)
+	assert.Equal(t, string(condition.ConditionReasonFailed), ready.Reason)
+	assert.Equal(t, err.Error(), ready.Message)
+	assert.Empty(t, gs.confirms())
+	assert.Nil(t, c.Status.AppliedConfig)
 }
 
 // A dry-run answer that breaks the transaction contract is a dataserver

@@ -104,6 +104,10 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 	log.Info("recovering target config", "count", len(configs))
 	targetKey := storebackend.KeyFromNSN(target.GetNamespacedName())
 	msg, results, err := r.recoverIntents(ctx, dsctx, targetKey, configs)
+	if errors.Is(err, ErrTargetNotConnected) {
+		// nothing was committed: the configs keep their last outcome
+		return nil, err
+	}
 	if err != nil {
 		// a config shows its intent's outcome, or the error when there is none
 		msg = err.Error()
@@ -141,7 +145,9 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 // request-level error and for a replay in which every intent is ABORTED: a
 // FAILED intent fails again on every replay of the same applied config.
 // When the dataserver reported outcomes, the result per config is its own:
-// FAILED is unrecoverable, ABORTED is retryable.
+// FAILED is unrecoverable, ABORTED is retryable. A replay rejected as not
+// connected returns ErrTargetNotConnected and no result: nothing was
+// committed.
 func (r *Transactor) recoverIntents(
 	ctx context.Context,
 	dsctx *DatastoreHandle,
@@ -187,7 +193,8 @@ func (r *Transactor) recoverIntents(
 	res := dsclient.ClassifyTransactionResult(rsp, err, sets.KeySet(byName))
 	switch res.Kind {
 	case dsclient.TransactionNotConnected:
-		return "", nil, requestError(res.Err, true)
+		log.Info("recovery needs the device, target not connected", "err", res.Err)
+		return "", nil, targetNotConnectedError(res.Details)
 	case dsclient.TransactionRequestError:
 		return "", nil, requestError(res.Err, res.Retryable)
 	case dsclient.TransactionContractBroken:
