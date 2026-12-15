@@ -19,6 +19,7 @@ package keyring
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -110,7 +111,11 @@ func (w *FileWatcher) Start(ctx context.Context) error {
 		log.Error("cannot watch keyring directory, falling back to polling",
 			"interval", interval, "err", err)
 	} else {
-		defer fsw.Close()
+		defer func() {
+			if err := fsw.Close(); err != nil {
+				log.Error("cannot close keyring watch", "err", err)
+			}
+		}()
 		events, errs = fsw.Events, fsw.Errors
 	}
 
@@ -169,8 +174,7 @@ func newDirWatcher(path string) (*fsnotify.Watcher, error) {
 		return nil, err
 	}
 	if err := fsw.Add(filepath.Dir(path)); err != nil {
-		fsw.Close()
-		return nil, err
+		return nil, errors.Join(err, fsw.Close())
 	}
 	return fsw, nil
 }
