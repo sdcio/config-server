@@ -31,6 +31,14 @@ type ConfigSpecApplyConfiguration struct {
 	Revertive *bool `json:"revertive,omitempty"`
 	// Config defines the configuration to be applied to a target device
 	Config []ConfigBlobApplyConfiguration `json:"config,omitempty"`
+	// Vars declares named variables that Config blob values reference as
+	// ${vars.<name>}. A leaf value that is exactly such a reference is replaced
+	// by the variable's value before the config is sent to the target.
+	// Variables are how sensitive material is injected: the value is resolved
+	// from a Secret, stored only encrypted (in the SensitiveConfig), and every
+	// leaf it lands on is marked sensitive so the data-server redacts it.
+	// A Config without variables is applied as written.
+	Vars []ConfigVarApplyConfiguration `json:"vars,omitempty"`
 }
 
 // ConfigSpecApplyConfiguration constructs a declarative configuration of the ConfigSpec type for use with
@@ -72,6 +80,19 @@ func (b *ConfigSpecApplyConfiguration) WithConfig(values ...*ConfigBlobApplyConf
 			panic("nil value passed to WithConfig")
 		}
 		b.Config = append(b.Config, *values[i])
+	}
+	return b
+}
+
+// WithVars adds the given value to the Vars field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the Vars field.
+func (b *ConfigSpecApplyConfiguration) WithVars(values ...*ConfigVarApplyConfiguration) *ConfigSpecApplyConfiguration {
+	for i := range values {
+		if values[i] == nil {
+			panic("nil value passed to WithVars")
+		}
+		b.Vars = append(b.Vars, *values[i])
 	}
 	return b
 }

@@ -20,17 +20,38 @@ package v1
 // SensitiveConfigSpecApplyConfiguration represents a declarative configuration of the SensitiveConfigSpec type for use
 // with apply.
 //
-// SensitiveConfigSpec defines the desired state of SensitiveConfig
+// SensitiveConfigSpec is the resolved, encrypted form of a Config that uses
+// variables. It is written by the resolver and owned by the Config it is
+// resolved from (same namespace and name); users do not author it.
+//
+// Only Payload is secret. The other fields are stored in clear so the
+// controller can detect changes and transact without decrypting.
 type SensitiveConfigSpecApplyConfiguration struct {
 	// Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete
-	// will follow
+	// will follow. Copied from the Config.
 	Lifecycle *LifecycleApplyConfiguration `json:"lifecycle,omitempty"`
-	// Priority defines the priority of this SensitiveConfig
+	// Priority defines the priority of this SensitiveConfig. Copied from the Config.
 	Priority *int64 `json:"priority,omitempty"`
-	// Revertive defines if this CR is enabled for revertive or non revertve operation
+	// Revertive defines if this CR is enabled for revertive or non revertve operation.
+	// Copied from the Config.
 	Revertive *bool `json:"revertive,omitempty"`
-	// SensitiveConfig defines the SensitiveConfiguration to be applied to a target device
-	Config []SensitiveConfigDataApplyConfiguration `json:"config,omitempty"`
+	// Generation is the Config generation this was resolved from.
+	Generation *int64 `json:"generation,omitempty"`
+	// ConfigHash is the SHA-256 (hex) of the Config spec this was resolved from,
+	// as returned by ConfigSpec.GetHash.
+	ConfigHash *string `json:"configHash,omitempty"`
+	// SecretKeyHashes maps "secretName/keyName" to the SHA-256 (hex) of that one
+	// Secret key's value, so a change to an unrelated key of the same Secret
+	// does not trigger re-resolution.
+	SecretKeyHashes map[string]string `json:"secretKeyHashes,omitempty"`
+	// Payload holds the encrypted, JSON-marshaled []ConfigBlob with every
+	// variable reference substituted.
+	Payload *EncryptedPayloadApplyConfiguration `json:"payload,omitempty"`
+	// SensitivePaths holds keyless XPaths (e.g. /interfaces/interface/hash) of
+	// every leaf whose value came from a variable. They are passed to the
+	// data-server so those values are redacted northbound. Not secret: they are
+	// derivable from the Config spec.
+	SensitivePaths []string `json:"sensitivePaths,omitempty"`
 }
 
 // SensitiveConfigSpecApplyConfiguration constructs a declarative configuration of the SensitiveConfigSpec type for use with
@@ -63,15 +84,50 @@ func (b *SensitiveConfigSpecApplyConfiguration) WithRevertive(value bool) *Sensi
 	return b
 }
 
-// WithConfig adds the given value to the Config field in the declarative configuration
+// WithGeneration sets the Generation field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Generation field is set to the value of the last call.
+func (b *SensitiveConfigSpecApplyConfiguration) WithGeneration(value int64) *SensitiveConfigSpecApplyConfiguration {
+	b.Generation = &value
+	return b
+}
+
+// WithConfigHash sets the ConfigHash field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the ConfigHash field is set to the value of the last call.
+func (b *SensitiveConfigSpecApplyConfiguration) WithConfigHash(value string) *SensitiveConfigSpecApplyConfiguration {
+	b.ConfigHash = &value
+	return b
+}
+
+// WithSecretKeyHashes puts the entries into the SecretKeyHashes field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
-// If called multiple times, values provided by each call will be appended to the Config field.
-func (b *SensitiveConfigSpecApplyConfiguration) WithConfig(values ...*SensitiveConfigDataApplyConfiguration) *SensitiveConfigSpecApplyConfiguration {
+// If called multiple times, the entries provided by each call will be put on the SecretKeyHashes field,
+// overwriting an existing map entries in SecretKeyHashes field with the same key.
+func (b *SensitiveConfigSpecApplyConfiguration) WithSecretKeyHashes(entries map[string]string) *SensitiveConfigSpecApplyConfiguration {
+	if b.SecretKeyHashes == nil && len(entries) > 0 {
+		b.SecretKeyHashes = make(map[string]string, len(entries))
+	}
+	for k, v := range entries {
+		b.SecretKeyHashes[k] = v
+	}
+	return b
+}
+
+// WithPayload sets the Payload field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Payload field is set to the value of the last call.
+func (b *SensitiveConfigSpecApplyConfiguration) WithPayload(value *EncryptedPayloadApplyConfiguration) *SensitiveConfigSpecApplyConfiguration {
+	b.Payload = value
+	return b
+}
+
+// WithSensitivePaths adds the given value to the SensitivePaths field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the SensitivePaths field.
+func (b *SensitiveConfigSpecApplyConfiguration) WithSensitivePaths(values ...string) *SensitiveConfigSpecApplyConfiguration {
 	for i := range values {
-		if values[i] == nil {
-			panic("nil value passed to WithConfig")
-		}
-		b.Config = append(b.Config, *values[i])
+		b.SensitivePaths = append(b.SensitivePaths, values[i])
 	}
 	return b
 }
