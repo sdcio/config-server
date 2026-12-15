@@ -242,6 +242,24 @@ message DiscoveryInfo {
   repeated string supportedEncodings = 8;
 }
 
+// EncryptedPayload is the encrypted envelope shared by SensitiveConfig and
+// TargetSnapshot. It is produced and consumed by pkg/keyring.
+//
+// Only the ciphertext is secret. KeyID and PlainHash are stored in clear so
+// that key rotation and change detection work without decrypting.
+message EncryptedPayload {
+  // KeyID identifies which key in the keyring was used for encryption.
+  // Used to detect key rotation without decryption.
+  optional string keyID = 1;
+
+  // PlainHash is a SHA-256 hash of the plaintext before encryption.
+  // Stored in clear for efficient change detection without decryption.
+  optional string plainHash = 2;
+
+  // Data contains the AES-GCM encrypted, JSON-marshaled payload.
+  optional bytes data = 3;
+}
+
 message Lifecycle {
   // DeletionPolicy specifies what will happen to the underlying resource
   // when this resource is deleted - either "delete" or "orphan" the
