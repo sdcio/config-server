@@ -50,12 +50,12 @@ func Path() string {
 // watcher on mgr. Any binary that needs the keyring calls this, so none can
 // drift in how it loads, watches, or reports it.
 //
-// The returned channel is how rotation actually reaches consumers. mgr.Add
-// starts FileWatcher when mgr.Start runs; on a primary change the watcher calls
-// LoadBytes on the SAME *KeyRing the reconcilers hold — so PrimaryID() simply
-// starts returning the new value, with no re-injection anywhere — and then
-// pushes onto this channel. Without that push the keyring would update but
-// nothing would re-encrypt.
+// The returned channel is how rotation actually reaches consumers. The keyring
+// is reloaded in place — the reconcilers hold the SAME *KeyRing, so PrimaryID()
+// simply starts returning the new value — and on a primary change its OnRotate
+// hook pushes onto this channel, whether the reload came from FileWatcher or
+// from Decrypt meeting an unknown key. Without that push the keyring would
+// update but nothing would re-encrypt.
 //
 // Returns (nil, nil, nil) when no keyring is mounted. Absence is not an error
 // here, because whether it matters depends on which reconcilers are enabled:
@@ -79,31 +79,28 @@ func Load(ctx context.Context, mgr manager.Manager) (*KeyRing, chan event.Generi
 	}
 
 	log.Info("keyring loaded", "path", path, "primary", kr.PrimaryID(), "keys", kr.KeyIDs())
-	RecordInitial(kr)
 
 	// Buffered depth 1: a rotation is never lost, and a sweep that has not run
 	// yet absorbs any further rotations that land before it does.
 	rotation := make(chan event.GenericEvent, 1)
 
+	kr.OnRotate(func(oldPrimary, newPrimary string) {
+		select {
+		case rotation <- event.GenericEvent{
+			// Non-nil placeholder: the consumer's map function ignores the
+			// object and lists everything needing re-encryption.
+			Object: &configv1.SensitiveConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "keyring-rotation"},
+			},
+		}:
+		default:
+			log.Info("keyring rotation sweep already pending",
+				"from", oldPrimary, "to", newPrimary)
+		}
+	})
+
 	// Interval left zero — FileWatcher falls back to defaultPollInterval.
-	if err := mgr.Add(&FileWatcher{
-		Path:    path,
-		KeyRing: kr,
-		OnChange: func(oldPrimary, newPrimary string) {
-			select {
-			case rotation <- event.GenericEvent{
-				// Non-nil placeholder: the consumer's map function ignores the
-				// object and lists everything needing re-encryption.
-				Object: &configv1.SensitiveConfig{
-					ObjectMeta: metav1.ObjectMeta{Name: "keyring-rotation"},
-				},
-			}:
-			default:
-				log.Info("keyring rotation sweep already pending",
-					"from", oldPrimary, "to", newPrimary)
-			}
-		},
-	}); err != nil {
+	if err := mgr.Add(&FileWatcher{KeyRing: kr}); err != nil {
 		return nil, nil, fmt.Errorf("add keyring watcher: %w", err)
 	}
 
