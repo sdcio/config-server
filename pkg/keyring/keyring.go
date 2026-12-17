@@ -245,10 +245,10 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) error {
 	recordReload(resultOK)
 	recordKeyRing(kr)
 
-	switch {
-	case oldPrimary == "":
+	switch oldPrimary {
+	case "":
 		// Initial load: the caller logs it with its own context.
-	case oldPrimary == primary:
+	case primary:
 		log.Info("keyring reloaded", "primary", primary, "keys", kr.KeyIDs())
 	default:
 		log.Info("keyring primary rotated", "from", oldPrimary, "to", primary, "keys", kr.KeyIDs())
