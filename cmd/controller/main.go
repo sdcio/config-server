@@ -149,17 +149,13 @@ func main() {
 	// KeyRing: loaded from an optional projected Secret volume. A missing mount
 	// is not an error here; reconcilers that need a keyring assert it with
 	// ctrlCfg.RequireKeyRing during SetupWithManager. A mount that is present
-	// but unreadable or malformed is fatal.
-	//
-	// Load also registers keyring.FileWatcher on mgr, so rotation is picked up
-	// once mgr.Start runs: the watcher reloads this same *KeyRing in place and
-	// signals on the returned channel.
-	kr, rotation, err := keyring.Load(ctx, mgr)
-	if err != nil {
-		log.Error("cannot load keyring", "err", err)
+	// but unreadable or malformed is fatal. SetupKeyRing also registers the
+	// keyring's FileWatcher on mgr, so rotation is picked up once mgr.Start runs.
+	if err := ctrlCfg.SetupKeyRing(ctx, mgr, keyring.Path()); err != nil {
+		log.Error("cannot set up keyring", "err", err)
 		os.Exit(1)
 	}
-	ctrlCfg.SetKeyRing(kr, rotation)
+
 	if IsLocalDataServerEnabled() {
 		// Create the DS connection manager and register it with controller-runtime.
 		dsCfg := &dsclient.Config{

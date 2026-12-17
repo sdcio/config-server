@@ -18,8 +18,6 @@ package ctrlconfig
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/pkg/keyring"
@@ -39,43 +37,11 @@ type ControllerConfig struct {
 	DataServerManager *dsmanager.DSConnManager
 	TargetManager     *targetmanager.TargetManager
 
-	// keyRing is unexported on purpose. Which reconcilers need a keyring is
-	// knowledge that belongs with those reconcilers, not with a predicate in
-	// main(). Consumers call RequireKeyRing during SetupWithManager, so a
-	// misconfiguration fails at startup with a message naming the reconciler
-	// instead of nil-panicking on the first Encrypt.
-	keyRing *keyring.KeyRing
-
-	// KeyRotationEvents wakes re-encryption consumers when the keyring primary
-	// changes. nil when no keyring is loaded. Fed by keyring.FileWatcher via
-	// keyring.Load; consumed with source.Channel.
-	KeyRotationEvents chan event.GenericEvent
-}
-
-// SetKeyRing installs the keyring and its rotation channel. Both may be nil,
-// meaning no keyring is mounted.
-func (c *ControllerConfig) SetKeyRing(kr *keyring.KeyRing, rotation chan event.GenericEvent) {
-	c.keyRing = kr
-	c.KeyRotationEvents = rotation
-}
-
-// HasKeyRing reports whether a keyring is available, for callers that can
-// degrade rather than fail.
-func (c *ControllerConfig) HasKeyRing() bool { return c.keyRing != nil }
-
-// RequireKeyRing returns the keyring, or an error naming the reconciler that
-// needs it and the two ways to resolve the situation.
-//
-// Call this from SetupWithManager and return the error; main already exits on
-// a failed reconciler setup.
-func (c *ControllerConfig) RequireKeyRing(reconcilerName string) (*keyring.KeyRing, error) {
-	if c.keyRing == nil {
-		return nil, fmt.Errorf(
-			"reconciler %q requires a keyring: mount the keyring secret (%s, default %s) or set ENABLE_%s=false",
-			reconcilerName, keyring.PathEnvVar, keyring.DefaultPath, strings.ToUpper(reconcilerName),
-		)
-	}
-	return c.keyRing, nil
+	// The keyring and its rotation channel are unexported: they are installed
+	// by SetupKeyRing and read through RequireKeyRing and KeyRotationEvents.
+	// See keyring.go in this package.
+	keyRing     *keyring.KeyRing
+	keyRotation chan event.GenericEvent
 }
 
 func InitContext(ctx context.Context, controllerName string, req types.NamespacedName) context.Context {

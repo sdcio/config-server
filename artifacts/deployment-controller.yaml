@@ -98,5 +98,7 @@ spec:
       - name: keyring # optional: AES keys for sensitive config, see hack/keyring-secret.sh
         secret:
           secretName: config-keyring
-          defaultMode: 0400
+          # 0440: group-readable, so the non-root user can read it through
+          # fsGroup without relying on kubelet adjusting the mode.
+          defaultMode: 0440
           optional: true
