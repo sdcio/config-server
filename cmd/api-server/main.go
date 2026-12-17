@@ -153,7 +153,10 @@ func main() {
 
 	targetStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptyTarget(), registryOptions)
 	configStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptyConfig(), &configregistryOptions)
-	sensitiveconfigStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptySensitiveConfig(), &configregistryOptions)
+	// SensitiveConfig and TargetSnapshot are written by the controller and
+	// are not transacted on their own, so they get no Config dry-run handlers.
+	sensitiveconfigStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptySensitiveConfig(), registryOptions)
+	targetSnapshotStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptyTargetSnapshot(), registryOptions)
 
 	configSetStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptyConfigSet(), registryOptions)
 	deviationStorageProvider := genericregistry.NewStorageProvider(ctx, sdcconfig.BuildEmptyDeviation(), registryOptions)
@@ -168,6 +171,8 @@ func main() {
 			WithResourceAndHandler(&configv1.Config{}, configStorageProvider).
 			WithResourceAndHandler(&sdcconfig.SensitiveConfig{}, sensitiveconfigStorageProvider).
 			WithResourceAndHandler(&configv1.SensitiveConfig{}, sensitiveconfigStorageProvider).
+			WithResourceAndHandler(&sdcconfig.TargetSnapshot{}, targetSnapshotStorageProvider).
+			WithResourceAndHandler(&configv1.TargetSnapshot{}, targetSnapshotStorageProvider).
 			WithResourceAndHandler(&sdcconfig.ConfigSet{}, configSetStorageProvider).
 			WithResourceAndHandler(&configv1.ConfigSet{}, configSetStorageProvider).
 			WithResourceAndHandler(&sdcconfig.Deviation{}, deviationStorageProvider).

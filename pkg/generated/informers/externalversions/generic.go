@@ -63,6 +63,8 @@ func (f *sharedInformerFactory) ForResource(resource schema.GroupVersionResource
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Config().V1().SensitiveConfigs().Informer()}, nil
 	case v1.SchemeGroupVersion.WithResource("targets"):
 		return &genericInformer{resource: resource.GroupResource(), informer: f.Config().V1().Targets().Informer()}, nil
+	case v1.SchemeGroupVersion.WithResource("targetsnapshots"):
+		return &genericInformer{resource: resource.GroupResource(), informer: f.Config().V1().TargetSnapshots().Informer()}, nil
 
 		// Group=inv.sdcio.dev, Version=v1
 	case invv1.SchemeGroupVersion.WithResource("discoveryrules"):

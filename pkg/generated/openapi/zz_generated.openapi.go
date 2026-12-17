@@ -69,6 +69,9 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/sdcio/config-server/apis/config/v1.TargetList":                        schema_config_server_apis_config_v1_TargetList(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfig":               schema_config_server_apis_config_v1_TargetRunningConfig(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfigOptions":        schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshot":                    schema_config_server_apis_config_v1_TargetSnapshot(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotList":                schema_config_server_apis_config_v1_TargetSnapshotList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec":                schema_config_server_apis_config_v1_TargetSnapshotSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetSpec":                        schema_config_server_apis_config_v1_TargetSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetStatus":                      schema_config_server_apis_config_v1_TargetStatus(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetStatusUsedReferences":        schema_config_server_apis_config_v1_TargetStatusUsedReferences(ref),
@@ -2149,6 +2152,132 @@ func schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref common.R
 				},
 			},
 		},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshot(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshot is the last successfully applied state of one Target. There is one per Target, with the same name and namespace and the config.sdcio.dev/targetName label. It has no status.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(metav1.ObjectMeta{}.OpenAPIModelName()),
+						},
+					},
+					"spec": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshotList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshotList contains a list of TargetSnapshots",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(metav1.ListMeta{}.OpenAPIModelName()),
+						},
+					},
+					"items": {
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSnapshot"),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"items"},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.TargetSnapshot", metav1.ListMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshotSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshotSpec records, per target, what was last applied successfully. It is what config recovery replays when a target's datastore is recreated.\n\nWritten by the controller after a successful transaction; users do not author it.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"configs": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Configs maps a Config name (in the snapshot's namespace) to the resolved state that was last applied for it. Each entry's payload is encrypted on its own, so an entry can be compared through Payload.PlainHash without decrypting.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"),
+									},
+								},
+							},
+						},
+					},
+					"lastKnownGoodSchema": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastKnownGoodSchema identifies the schema the configs were last applied with.",
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"},
 	}
 }
 

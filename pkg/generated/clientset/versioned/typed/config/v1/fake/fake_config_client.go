@@ -47,6 +47,10 @@ func (c *FakeConfigV1) Targets(namespace string) v1.TargetInterface {
 	return newFakeTargets(c, namespace)
 }
 
+func (c *FakeConfigV1) TargetSnapshots(namespace string) v1.TargetSnapshotInterface {
+	return newFakeTargetSnapshots(c, namespace)
+}
+
 // RESTClient returns a RESTClient that is used to communicate
 // with API server by this client implementation.
 func (c *FakeConfigV1) RESTClient() rest.Interface {
