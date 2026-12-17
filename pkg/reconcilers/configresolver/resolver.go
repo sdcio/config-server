@@ -151,7 +151,7 @@ func (r *reconciler) reencrypt(ctx context.Context, sc *configv1.SensitiveConfig
 
 	// The keyid label makes "is anything still on key-1?" a label selector
 	// rather than a decrypt-everything sweep.
-	metav1.SetMetaDataLabel(&sc.ObjectMeta, keyring.LabelKeyID, newPayload.KeyID)
+	metav1.SetMetaDataLabel(&sc.ObjectMeta, config.EncryptionKeyIDKey, newPayload.KeyID)
 	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationConfigChanged, "false")
 	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationSecretChanged, "false")
 	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationKeyringChanged, "true")

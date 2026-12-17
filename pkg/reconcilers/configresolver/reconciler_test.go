@@ -25,7 +25,6 @@ import (
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
-	"github.com/sdcio/config-server/pkg/keyring"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -127,7 +126,7 @@ func Test_save(t *testing.T) {
 		if !metav1.IsControlledBy(sc, cfg) {
 			t.Error("SensitiveConfig is not controlled by the Config")
 		}
-		if sc.Labels[config.TargetNameKey] != "dev1" || sc.Labels[keyring.LabelKeyID] != "v1" {
+		if sc.Labels[config.TargetNameKey] != "dev1" || sc.Labels[config.EncryptionKeyIDKey] != "v1" {
 			t.Errorf("labels = %v", sc.Labels)
 		}
 		if sc.Annotations[config.AnnotationConfigChanged] != "true" || sc.Annotations[config.AnnotationSecretChanged] != "false" {
@@ -150,7 +149,7 @@ func Test_save(t *testing.T) {
 		existing := &configv1.SensitiveConfig{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: cfg.Name, Namespace: cfg.Namespace,
-				Labels:     map[string]string{"keep": "me", keyring.LabelKeyID: "v0"},
+				Labels:     map[string]string{"keep": "me", config.EncryptionKeyIDKey: "v0"},
 				Finalizers: []string{"targetconfig.config.sdcio.dev/finalizer"},
 			},
 			Spec: configv1.SensitiveConfigSpec{ConfigHash: "old"},
@@ -167,8 +166,8 @@ func Test_save(t *testing.T) {
 		if err := r.client.Get(ctx, client.ObjectKeyFromObject(existing), got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Spec.ConfigHash != "cfghash" || got.Labels[keyring.LabelKeyID] != "v1" {
-			t.Errorf("not updated: hash=%q keyid=%q", got.Spec.ConfigHash, got.Labels[keyring.LabelKeyID])
+		if got.Spec.ConfigHash != "cfghash" || got.Labels[config.EncryptionKeyIDKey] != "v1" {
+			t.Errorf("not updated: hash=%q keyid=%q", got.Spec.ConfigHash, got.Labels[config.EncryptionKeyIDKey])
 		}
 		if got.Labels["keep"] != "me" {
 			t.Error("foreign label dropped")
