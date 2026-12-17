@@ -25,6 +25,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/pkg/keyring"
 	corev1 "k8s.io/api/core/v1"
@@ -672,9 +673,9 @@ func Test_reencrypt(t *testing.T) {
 		if sc.Spec.Payload.KeyID != "v2" {
 			t.Errorf("KeyID = %q, want v2", sc.Spec.Payload.KeyID)
 		}
-		if sc.Labels[keyring.LabelKeyID] != "v2" {
+		if sc.Labels[config.EncryptionKeyIDKey] != "v2" {
 			t.Errorf("keyid label = %q, want v2 — the retirement gate depends on it",
-				sc.Labels[keyring.LabelKeyID])
+				sc.Labels[config.EncryptionKeyIDKey])
 		}
 		// Rotation rewraps content; it must not restate it.
 		if sc.Spec.Payload.PlainHash != "SEEDHASH" {

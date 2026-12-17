@@ -201,18 +201,12 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			return ctrl.Result{}, pkgerrors.Wrap(r.handleSuccess(ctx, cfg), errUpdateStatus)
 
 		case stderrors.Is(err, keyring.ErrUnknownKeyID):
-			// Either the old key was retired, or this replica's keyring is
-			// behind. Refresh before deciding, so we never re-encrypt under an
-			// old primary.
-			if refreshErr := r.keyring.Refresh(); refreshErr != nil {
-				log.Warn("cannot refresh keyring", "err", refreshErr)
-			}
-			if !r.keyring.NeedsReencryption(existingSC.Spec.Payload) {
-				return ctrl.Result{}, pkgerrors.Wrap(r.handleSuccess(ctx, cfg), errUpdateStatus)
-			}
-			// The old key is gone. The plaintext can be rebuilt from the Config
-			// and its Secrets, so fall through to full resolution: retiring a
-			// key early is expensive, not irreversible.
+			// Decrypt has already re-read the keyring file before returning
+			// this, so the key is not just late to arrive on this replica: it
+			// was retired while this payload still used it. The plaintext can
+			// be rebuilt from the Config and its Secrets, so fall through to
+			// full resolution: retiring a key early is expensive, not
+			// irreversible.
 			log.Info("cannot re-encrypt with retired key, falling back to full resolution",
 				"keyID", existingSC.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
 
@@ -283,7 +277,7 @@ func (r *reconciler) save(
 		config.TargetNameKey: cfg.Labels[config.TargetNameKey],
 		// Which key encrypted this payload. Makes key retirement checkable:
 		//   kubectl get sensitiveconfigs -A -l config.sdcio.dev/keyid=<old-id>
-		keyring.LabelKeyID: out.payload.KeyID,
+		config.EncryptionKeyIDKey: out.payload.KeyID,
 	}
 	annotations := map[string]string{
 		config.AnnotationConfigChanged:  strconv.FormatBool(change.configChanged),
