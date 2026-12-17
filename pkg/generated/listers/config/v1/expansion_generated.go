@@ -56,3 +56,11 @@ type TargetListerExpansion interface{}
 // TargetNamespaceListerExpansion allows custom methods to be added to
 // TargetNamespaceLister.
 type TargetNamespaceListerExpansion interface{}
+
+// TargetSnapshotListerExpansion allows custom methods to be added to
+// TargetSnapshotLister.
+type TargetSnapshotListerExpansion interface{}
+
+// TargetSnapshotNamespaceListerExpansion allows custom methods to be added to
+// TargetSnapshotNamespaceLister.
+type TargetSnapshotNamespaceListerExpansion interface{}

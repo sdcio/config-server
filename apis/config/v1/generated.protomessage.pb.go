@@ -89,6 +89,12 @@ func (*TargetRunningConfig) ProtoMessage() {}
 
 func (*TargetRunningConfigOptions) ProtoMessage() {}
 
+func (*TargetSnapshot) ProtoMessage() {}
+
+func (*TargetSnapshotList) ProtoMessage() {}
+
+func (*TargetSnapshotSpec) ProtoMessage() {}
+
 func (*TargetSpec) ProtoMessage() {}
 
 func (*TargetStatus) ProtoMessage() {}
