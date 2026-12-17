@@ -18,9 +18,7 @@ package keyring
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -38,7 +36,9 @@ const (
 	debounceDelay = 100 * time.Millisecond
 )
 
-// FileWatcher reloads a KeyRing in place when its backing file changes.
+// FileWatcher triggers KeyRing.Reload when the keyring file may have changed.
+// The keyring does the reading, comparing, installing and rotation reporting;
+// the watcher only decides when.
 //
 // Kubernetes projects Secret volumes through a symlink indirection:
 //
@@ -60,24 +60,13 @@ const (
 // per node. Replicas therefore disagree about the primary key for a short window
 // after promotion; see ErrUnknownKeyID.
 type FileWatcher struct {
-	// Path is the keyring file inside the mounted directory.
-	Path string
-
-	// KeyRing is reloaded in place. Callers keep their existing pointer.
+	// KeyRing is reloaded in place; callers keep their existing pointer. It
+	// must have been built with NewFromFile: its Path is what is watched.
+	// Register rotation handling with KeyRing.OnRotate.
 	KeyRing *KeyRing
 
 	// Interval is the poll fallback. Zero means defaultPollInterval.
 	Interval time.Duration
-
-	// OnChange fires only when the PRIMARY key ID changes — not on every reload.
-	// Adding a key to the ring is not a rotation; promoting one is.
-	//
-	// Called from the watcher goroutine, so it must not block. Reloading the
-	// keyring does not re-encrypt anything by itself: this hook is what wakes
-	// the Resolver so payloads start draining off the old key.
-	OnChange func(oldPrimary, newPrimary string)
-
-	lastHash [32]byte
 
 	// ready, if set, is called once the directory watch (or the polling
 	// fallback) is in place and the seed reload has run. Tests use it to avoid
@@ -91,7 +80,11 @@ func (w *FileWatcher) NeedLeaderElection() bool { return false }
 
 // Start runs until ctx is cancelled. Implements manager.Runnable.
 func (w *FileWatcher) Start(ctx context.Context) error {
-	log := log.FromContext(ctx).With("keyring", w.Path)
+	path := w.KeyRing.Path()
+	if path == "" {
+		return errors.New("keyring watcher: keyring has no backing file (use NewFromFile)")
+	}
+	log := log.FromContext(ctx).With("keyring", path)
 
 	interval := w.Interval
 	if interval <= 0 {
@@ -107,7 +100,7 @@ func (w *FileWatcher) Start(ctx context.Context) error {
 	// Degrade to polling rather than failing the manager if the watch cannot be
 	// established. Some CSI-backed volumes emit no inotify events at all;
 	// rotation still converges within one interval.
-	if fsw, err := newDirWatcher(w.Path); err != nil {
+	if fsw, err := newDirWatcher(path); err != nil {
 		log.Error("cannot watch keyring directory, falling back to polling",
 			"interval", interval, "err", err)
 	} else {
@@ -119,12 +112,11 @@ func (w *FileWatcher) Start(ctx context.Context) error {
 		events, errs = fsw.Events, fsw.Errors
 	}
 
-	// Seed lastHash from what is already on disk. This runs AFTER the watch is
-	// established: an update that lands between the two would otherwise be
-	// missed until the next poll tick. OnChange is guarded on a primary change,
-	// so this pass is a no-op for a keyring that main loaded and that has not
-	// changed since; if it has, the rotation is reported here.
-	w.reloadIfChanged(ctx)
+	// Catch an update that landed between NewFromFile and the watch above. This
+	// runs AFTER the watch is established, so nothing falls in between. For a
+	// keyring that has not changed since it was loaded it is a read and a hash
+	// compare, not a re-parse.
+	w.reload(ctx)
 	if w.ready != nil {
 		w.ready()
 	}
@@ -158,10 +150,10 @@ func (w *FileWatcher) Start(ctx context.Context) error {
 
 		case <-debounce:
 			debounce = nil
-			w.reloadIfChanged(ctx)
+			w.reload(ctx)
 
 		case <-ticker.C:
-			w.reloadIfChanged(ctx)
+			w.reload(ctx)
 		}
 	}
 }
@@ -179,49 +171,8 @@ func newDirWatcher(path string) (*fsnotify.Watcher, error) {
 	return fsw, nil
 }
 
-// reloadIfChanged re-reads the file and installs it only if the bytes differ.
-//
-// On any failure the previous keyring is kept and lastHash is deliberately NOT
-// updated, so the next tick retries. A typo'd keyring degrades to "rotation has
-// not happened yet" rather than killing the process — which is the right
-// failure mode, but only if it is loud. Hence the metric and the error log:
-// otherwise rotation appears to hang with no visible cause.
-func (w *FileWatcher) reloadIfChanged(ctx context.Context) {
-	log := log.FromContext(ctx).With("keyring", w.Path)
-
-	raw, err := os.ReadFile(w.Path)
-	if err != nil {
-		recordReload(resultReadError)
-		log.Error("cannot read keyring, keeping previous keyring", "err", err)
-		return
-	}
-
-	h := sha256.Sum256(raw)
-	if h == w.lastHash {
-		return
-	}
-
-	oldPrimary := w.KeyRing.PrimaryID()
-	if err := w.KeyRing.LoadBytes(raw); err != nil {
-		recordReload(resultParseError)
-		log.Error("cannot parse keyring, keeping previous keyring",
-			"primary", oldPrimary, "err", err)
-		return
-	}
-
-	w.lastHash = h
-	newPrimary := w.KeyRing.PrimaryID()
-	recordReload(resultOK)
-	recordKeyRing(w.KeyRing)
-
-	if newPrimary == oldPrimary {
-		log.Info("keyring reloaded", "primary", newPrimary, "keys", w.KeyRing.KeyIDs())
-		return
-	}
-
-	log.Info("keyring primary rotated",
-		"from", oldPrimary, "to", newPrimary, "keys", w.KeyRing.KeyIDs())
-	if w.OnChange != nil {
-		w.OnChange(oldPrimary, newPrimary)
-	}
+// reload asks the keyring to re-read its file. Failures keep the previous keys
+// and are counted and logged by KeyRing.Reload; the next event or tick retries.
+func (w *FileWatcher) reload(ctx context.Context) {
+	_ = w.KeyRing.Reload(ctx)
 }

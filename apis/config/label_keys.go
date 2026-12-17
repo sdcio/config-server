@@ -18,4 +18,11 @@ package config
 
 const (
 	TargetNameKey = GroupName + "/" + "targetName"
+	// EncryptionKeyIDKey is the label on objects with an encrypted payload
+	// (SensitiveConfig, TargetSnapshot) naming the keyring key it was encrypted
+	// with. It makes "is anything still on key X?" a label selector, which is
+	// the check before retiring a key:
+	//
+	//	kubectl get sensitiveconfigs -A -l config.sdcio.dev/keyid=<old-id>
+	EncryptionKeyIDKey = GroupName + "/" + "keyid"
 )

@@ -18,6 +18,7 @@ package keyring
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -27,7 +28,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 )
@@ -72,8 +72,8 @@ func TestParseKeyRing(t *testing.T) {
 		wantErr string
 	}{
 		"valid 32-byte key":    {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"}}`},
-		"valid 16-byte key":    {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 16)) + `"}}`},
-		"valid 24-byte key":    {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 24)) + `"}}`},
+		"16-byte key rejected": {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 16)) + `"}}`, wantErr: "must be 32 bytes"},
+		"24-byte key rejected": {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 24)) + `"}}`, wantErr: "must be 32 bytes"},
 		"not json":             {raw: `nope`, wantErr: "unmarshal keyring"},
 		"no primary":           {raw: `{"keys":{"key-1":"` + k32 + `"}}`, wantErr: "no primary key"},
 		"no keys":              {raw: `{"primary":"key-1","keys":{}}`, wantErr: "no keys"},
@@ -303,56 +303,142 @@ func TestNewFromFile(t *testing.T) {
 	}
 }
 
-func TestRefresh(t *testing.T) {
+func TestNewFromBytesReturnsNilOnError(t *testing.T) {
+	kr, err := NewFromBytes([]byte(`{"primary":"k","keys":{}}`))
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if kr != nil {
+		t.Fatal("NewFromBytes returned a keyring alongside an error")
+	}
+}
+
+func TestOnRotate(t *testing.T) {
 	k1, k2 := testKey(1, 32), testKey(2, 32)
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": k1})
 
-	t.Run("no backing file is a no-op", func(t *testing.T) {
-		kr := mustRing(t, "key-1", map[string][]byte{"key-1": k1})
-		if err := kr.Refresh(); err != nil {
+	var got []string
+	kr.OnRotate(func(from, to string) { got = append(got, from+"->"+to) })
+
+	// Adding a key is not a rotation.
+	addKey := ringJSON(t, "key-1", map[string][]byte{"key-1": k1, "key-2": k2})
+	if err := kr.LoadBytes(addKey); err != nil {
+		t.Fatal(err)
+	}
+	// Identical bytes are a no-op.
+	if err := kr.LoadBytes(addKey); err != nil {
+		t.Fatal(err)
+	}
+	// A failed load is neither a rotation nor a change.
+	if err := kr.LoadBytes([]byte(`{"primary":"key-2","keys":{}}`)); err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(got) != 0 {
+		t.Fatalf("rotations before promotion: %v", got)
+	}
+
+	// Promoting key-2 is.
+	if err := kr.LoadBytes(ringJSON(t, "key-2", map[string][]byte{"key-1": k1, "key-2": k2})); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "key-1->key-2" {
+		t.Fatalf("rotations = %v, want [key-1->key-2]", got)
+	}
+}
+
+func TestDecryptReloadsOnUnknownKey(t *testing.T) {
+	k1, k2 := testKey(1, 32), testKey(2, 32)
+	path := filepath.Join(t.TempDir(), DataKey)
+	write := func(primary string, keys map[string][]byte) {
+		t.Helper()
+		if err := os.WriteFile(path, ringJSON(t, primary, keys), 0o600); err != nil {
 			t.Fatal(err)
 		}
-	})
+	}
 
-	t.Run("re-reads the file, throttled", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), DataKey)
-		write := func(primary string, keys map[string][]byte) {
-			t.Helper()
-			if err := os.WriteFile(path, ringJSON(t, primary, keys), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		write("key-1", map[string][]byte{"key-1": k1})
-		kr, err := NewFromFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+	// A replica that is ahead encrypted with key-2.
+	ahead := mustRing(t, "key-2", map[string][]byte{"key-1": k1, "key-2": k2})
+	payload, err := ahead.Encrypt([]byte("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		write("key-2", map[string][]byte{"key-1": k1, "key-2": k2})
-		if err := kr.Refresh(); err != nil {
-			t.Fatal(err)
-		}
-		if kr.PrimaryID() != "key-2" {
-			t.Fatalf("after Refresh: primary = %q, want key-2", kr.PrimaryID())
-		}
+	// This replica loaded the file before key-2 existed.
+	write("key-1", map[string][]byte{"key-1": k1})
+	kr, err := NewFromFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rotations []string
+	kr.OnRotate(func(from, to string) { rotations = append(rotations, from+"->"+to) })
 
-		// A second Refresh inside the throttle window must not touch disk.
-		write("key-1", map[string][]byte{"key-1": k1})
-		if err := kr.Refresh(); err != nil {
-			t.Fatal(err)
-		}
-		if kr.PrimaryID() != "key-2" {
-			t.Fatalf("throttled Refresh reloaded: primary = %q", kr.PrimaryID())
-		}
+	// The file has since been republished; the watcher has not fired yet.
+	write("key-2", map[string][]byte{"key-1": k1, "key-2": k2})
 
-		// Past the window it reloads again.
-		kr.mu.Lock()
-		kr.lastRefresh = time.Now().Add(-2 * refreshThrottle)
-		kr.mu.Unlock()
-		if err := kr.Refresh(); err != nil {
-			t.Fatal(err)
-		}
-		if kr.PrimaryID() != "key-1" {
-			t.Fatalf("after throttle window: primary = %q, want key-1", kr.PrimaryID())
-		}
-	})
+	plain, err := kr.Decrypt(payload)
+	if err != nil {
+		t.Fatalf("Decrypt did not catch up with the file: %v", err)
+	}
+	if string(plain) != "secret" {
+		t.Fatalf("Decrypt = %q", plain)
+	}
+	// The reload went through the same path as the watcher: the rotation hook
+	// fired, so consumers re-encrypt.
+	if kr.PrimaryID() != "key-2" || len(rotations) != 1 || rotations[0] != "key-1->key-2" {
+		t.Fatalf("primary = %q, rotations = %v", kr.PrimaryID(), rotations)
+	}
+}
+
+func TestDecryptUnknownKeyAfterReload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), DataKey)
+	if err := os.WriteFile(path, ringJSON(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewFromFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired := configv1.EncryptedPayload{KeyID: "key-0", Data: make([]byte, 64)}
+
+	if _, err := kr.Decrypt(retired); !errors.Is(err, ErrUnknownKeyID) {
+		t.Fatalf("err = %v, want ErrUnknownKeyID", err)
+	}
+	// The miss reload is throttled: a second miss right away does not re-read.
+	kr.mu.RLock()
+	first := kr.lastFileReload
+	kr.mu.RUnlock()
+	if _, err := kr.Decrypt(retired); !errors.Is(err, ErrUnknownKeyID) {
+		t.Fatalf("err = %v, want ErrUnknownKeyID", err)
+	}
+	kr.mu.RLock()
+	second := kr.lastFileReload
+	kr.mu.RUnlock()
+	if first.IsZero() || !second.Equal(first) {
+		t.Fatalf("throttle not applied: first=%v second=%v", first, second)
+	}
+}
+
+func TestReloadKeepsKeysOnBadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), DataKey)
+	if err := os.WriteFile(path, ringJSON(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewFromFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("garbage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := kr.Reload(context.Background()); err == nil {
+		t.Fatal("Reload accepted a malformed file")
+	}
+	if kr.PrimaryID() != "key-1" {
+		t.Fatalf("primary = %q after a failed reload, want key-1", kr.PrimaryID())
+	}
+
+	// A keyring built from bytes has no file: Reload is a no-op.
+	if err := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)}).Reload(context.Background()); err != nil {
+		t.Fatalf("Reload without a file: %v", err)
+	}
 }

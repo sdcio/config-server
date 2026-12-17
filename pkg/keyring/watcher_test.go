@@ -76,15 +76,14 @@ type rotation struct{ from, to string }
 // watch is established and the seed reload has run, so a publish that follows
 // cannot race startup (on kqueue that race loses the event). The poll interval
 // is long so that the tests exercise the fsnotify path.
-func startWatcher(t *testing.T, path string, kr *KeyRing, interval time.Duration) <-chan rotation {
+func startWatcher(t *testing.T, kr *KeyRing, interval time.Duration) <-chan rotation {
 	t.Helper()
 	ch := make(chan rotation, 8)
 	ready := make(chan struct{})
+	kr.OnRotate(func(from, to string) { ch <- rotation{from, to} })
 	w := &FileWatcher{
-		Path:     path,
 		KeyRing:  kr,
 		Interval: interval,
-		OnChange: func(from, to string) { ch <- rotation{from, to} },
 		ready:    func() { close(ready) },
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -149,7 +148,7 @@ func TestFileWatcherSurvivesRepeatedSymlinkSwaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ch := startWatcher(t, v.path(), kr, time.Hour)
+	ch := startWatcher(t, kr, time.Hour)
 	// The initial pass seeds the hash and must not report a rotation.
 	noRotation(t, ch, 300*time.Millisecond)
 
@@ -172,7 +171,7 @@ func TestFileWatcherAddingKeyIsNotARotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ch := startWatcher(t, v.path(), kr, time.Hour)
+	ch := startWatcher(t, kr, time.Hour)
 
 	v.publish(ringJSON(t, "key-1", map[string][]byte{"key-1": k1, "key-2": k2}))
 
@@ -194,7 +193,7 @@ func TestFileWatcherMalformedUpdateKeepsPreviousRing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ch := startWatcher(t, v.path(), kr, time.Hour)
+	ch := startWatcher(t, kr, time.Hour)
 
 	v.publish([]byte(`{"primary":"key-2","keys":{}}`))
 	noRotation(t, ch, 500*time.Millisecond)
@@ -207,7 +206,7 @@ func TestFileWatcherMalformedUpdateKeepsPreviousRing(t *testing.T) {
 }
 
 // The poll tick alone must pick up a change, for volumes that emit no inotify
-// events. reloadIfChanged is what the ticker calls.
+// events. The ticker calls KeyRing.Reload.
 func TestFileWatcherPollPath(t *testing.T) {
 	k1, k2 := testKey(1, 32), testKey(2, 32)
 	v := newProjectedVolume(t, ringJSON(t, "key-1", map[string][]byte{"key-1": k1}))
@@ -217,23 +216,29 @@ func TestFileWatcherPollPath(t *testing.T) {
 	}
 
 	var got []rotation
-	w := &FileWatcher{
-		Path:     v.path(),
-		KeyRing:  kr,
-		OnChange: func(from, to string) { got = append(got, rotation{from, to}) },
-	}
+	kr.OnRotate(func(from, to string) { got = append(got, rotation{from, to}) })
 	ctx := context.Background()
 
-	w.reloadIfChanged(ctx) // seed
-	w.reloadIfChanged(ctx) // unchanged bytes: no-op
+	if err := kr.Reload(ctx); err != nil { // unchanged bytes: no-op
+		t.Fatal(err)
+	}
 	if len(got) != 0 {
 		t.Fatalf("rotations before any change: %v", got)
 	}
 
 	v.publish(ringJSON(t, "key-2", map[string][]byte{"key-1": k1, "key-2": k2}))
-	w.reloadIfChanged(ctx)
+	if err := kr.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
 	waitPrimary(t, kr, "key-2")
 	if len(got) != 1 || got[0] != (rotation{"key-1", "key-2"}) {
 		t.Fatalf("rotations = %v, want one key-1→key-2", got)
+	}
+}
+
+func TestFileWatcherRequiresFile(t *testing.T) {
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)})
+	if err := (&FileWatcher{KeyRing: kr}).Start(context.Background()); err == nil {
+		t.Fatal("Start accepted a keyring without a backing file")
 	}
 }

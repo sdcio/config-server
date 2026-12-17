@@ -62,18 +62,14 @@ func recordReload(result string) {
 	reloadTotal.WithLabelValues(result).Inc()
 }
 
-// recordKeyRing publishes the current ring state. Reset() drops the stale
-// primary series so exactly one keyid is ever reported.
+// recordKeyRing publishes the current ring state. It is called on every
+// successful install, the initial load included, so a replica that never
+// rotates still exports its primary key ID. Reset() drops the stale primary
+// series so exactly one keyid is ever reported.
 func recordKeyRing(kr *KeyRing) {
 	ids := kr.KeyIDs()
 	keysLoaded.Set(float64(len(ids)))
 
 	primaryInfo.Reset()
 	primaryInfo.WithLabelValues(kr.PrimaryID()).Set(1)
-}
-
-// RecordInitial publishes ring state at startup, before the watcher runs, so a
-// replica that never rotates still exports its primary key ID.
-func RecordInitial(kr *KeyRing) {
-	recordKeyRing(kr)
 }
