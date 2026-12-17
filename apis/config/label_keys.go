@@ -30,3 +30,11 @@ const (
 	//	kubectl get sensitiveconfigs,targetsnapshots -A -l config.sdcio.dev/keyid=<old-id>
 	EncryptionKeyIDKey = GroupName + "/" + "keyid"
 )
+
+// Annotations the resolver writes on a SensitiveConfig, recording what
+// triggered the last write. Informational only; nothing reads them.
+const (
+	AnnotationConfigChanged  = GroupName + "/" + "change-config"
+	AnnotationSecretChanged  = GroupName + "/" + "change-secret"
+	AnnotationKeyringChanged = GroupName + "/" + "change-keyring"
+)

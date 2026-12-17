@@ -64,6 +64,11 @@ spec:
           value: "true"
         - name: ENABLE_TARGETCONFIG
           value: "true"
+        # Resolves Configs with spec.vars into SensitiveConfigs. Needs the
+        # config-keyring Secret mounted. Not enabled until targetconfig
+        # consumes SensitiveConfigs.
+        #- name: ENABLE_RESOLVER
+        #  value: "true"
         - name: ENABLE_SCHEMA
           value: "true"
         volumeMounts:
