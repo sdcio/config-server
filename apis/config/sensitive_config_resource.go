@@ -230,14 +230,17 @@ func (r *SensitiveConfig) PrepareForCreate(ctx context.Context, obj runtime.Obje
 
 func (r *SensitiveConfig) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
+// ValidateCreate checks a SensitiveConfig as the resolver writes it: target
+// label, owning Config and payload shape. The Config's own rules (priority,
+// vars) were checked when the Config was admitted.
 func (r *SensitiveConfig) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
 	allErrs := ValidateTargetKey(obj)
-	if obj.(*SensitiveConfig).Spec.Priority < 2 {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "priority"), obj, "priority should be bigger 2"))
-	}
+	allErrs = append(allErrs, ValidateSensitiveConfig(obj.(*SensitiveConfig))...)
 	return allErrs
 }
 
 func (r *SensitiveConfig) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
-	return ValidateTargetKeyUpdate(obj, old)
+	allErrs := ValidateTargetKeyUpdate(obj, old)
+	allErrs = append(allErrs, ValidateSensitiveConfig(obj.(*SensitiveConfig))...)
+	return allErrs
 }
