@@ -33,6 +33,8 @@ type Interface interface {
 	SensitiveConfigs() SensitiveConfigInformer
 	// Targets returns a TargetInformer.
 	Targets() TargetInformer
+	// TargetSnapshots returns a TargetSnapshotInformer.
+	TargetSnapshots() TargetSnapshotInformer
 }
 
 type version struct {
@@ -69,4 +71,9 @@ func (v *version) SensitiveConfigs() SensitiveConfigInformer {
 // Targets returns a TargetInformer.
 func (v *version) Targets() TargetInformer {
 	return &targetInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
+}
+
+// TargetSnapshots returns a TargetSnapshotInformer.
+func (v *version) TargetSnapshots() TargetSnapshotInformer {
+	return &targetSnapshotInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }
