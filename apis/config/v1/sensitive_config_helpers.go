@@ -19,7 +19,6 @@ package v1
 import (
 	"crypto/sha1"
 	"encoding/json"
-	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -98,18 +97,6 @@ func GetSensitiveConfigFromFile(path string) (*SensitiveConfig, error) {
 		return nil, err
 	}
 	return obj, nil
-}
-
-// ConvertSensitiveConfigFieldSelector is the schema conversion function for normalizing the FieldSelector for SensitiveConfig
-func ConvertSensitiveConfigFieldSelector(label, value string) (internalLabel, internalValue string, err error) {
-	switch label {
-	case "metadata.name":
-		return label, value, nil
-	case "metadata.namespace":
-		return label, value, nil
-	default:
-		return "", "", fmt.Errorf("%q is not a known field selector", label)
-	}
 }
 
 func (r *SensitiveConfig) CalculateHash() ([sha1.Size]byte, error) {

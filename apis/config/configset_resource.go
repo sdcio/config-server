@@ -25,14 +25,11 @@ import (
 	"github.com/henderiw/apiserver-store/pkg/generic/registry"
 	"github.com/sdcio/config-server/apis/condition"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/util/validation/field"
-	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 )
 
@@ -195,78 +192,12 @@ func (r *ConfigSet) TableConvertor() func(gr schema.GroupResource) rest.TableCon
 
 // FieldLabelConversion is the schema conversion function for normalizing the FieldSelector for the resource
 func (r *ConfigSet) FieldLabelConversion() runtime.FieldLabelConversionFunc {
-	return func(label, value string) (internalLabel, internalValue string, err error) {
-		switch label {
-		case "metadata.name":
-			return label, value, nil
-		case "metadata.namespace":
-			return label, value, nil
-		default:
-			return "", "", fmt.Errorf("%q is not a known field selector", label)
-		}
-	}
+	return MetadataFieldLabelConversion()
 }
 
+// FieldSelector filters lists on metadata.name and metadata.namespace.
 func (r *ConfigSet) FieldSelector() func(ctx context.Context, fieldSelector fields.Selector) (resource.Filter, error) {
-	return func(ctx context.Context, fieldSelector fields.Selector) (resource.Filter, error) {
-		filter := &ConfigSetFilter{}
-
-		// add the namespace to the list
-		if fieldSelector != nil {
-			for _, requirement := range fieldSelector.Requirements() {
-				switch requirement.Operator {
-				case selection.Equals, selection.DoesNotExist:
-					if requirement.Value == "" {
-						return filter, apierrors.NewBadRequest(fmt.Sprintf("unsupported fieldSelector value %q for field %q with operator %q", requirement.Value, requirement.Field, requirement.Operator))
-					}
-				default:
-					return filter, apierrors.NewBadRequest(fmt.Sprintf("unsupported fieldSelector operator %q for field %q", requirement.Operator, requirement.Field))
-				}
-
-				switch requirement.Field {
-				case "metadata.name":
-					filter.Name = requirement.Value
-				case "metadata.namespace":
-					filter.Namespace = requirement.Value
-				default:
-					return filter, apierrors.NewBadRequest(fmt.Sprintf("unknown fieldSelector field %q", requirement.Field))
-				}
-			}
-		}
-
-		// add namespace to the filter selector if specified
-		namespace, ok := genericapirequest.NamespaceFrom(ctx)
-		if ok {
-			if filter.Namespace == "" {
-				filter.Namespace = namespace
-			}
-		}
-
-		return filter, nil
-	}
-
-}
-
-type ConfigSetFilter struct {
-	// Name filters by the name of the objects
-	Name string `protobuf:"bytes,1,opt,name=name"`
-
-	// Namespace filters by the namespace of the objects
-	Namespace string `protobuf:"bytes,2,opt,name=namespace"`
-}
-
-func (r *ConfigSetFilter) Filter(ctx context.Context, obj runtime.Object) bool {
-	o, ok := obj.(*ConfigSet)
-	if !ok {
-		return true
-	}
-	if r.Name != "" && o.GetName() != r.Name {
-		return true
-	}
-	if r.Namespace != "" && o.GetNamespace() != r.Namespace {
-		return true
-	}
-	return false
+	return MetadataFieldSelector
 }
 
 func (r *ConfigSet) PrepareForCreate(ctx context.Context, obj runtime.Object) {
