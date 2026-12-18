@@ -26,12 +26,13 @@ import (
 // SensitiveConfigApplyConfiguration represents a declarative configuration of the SensitiveConfig type for use
 // with apply.
 //
-// SensitiveConfig defines the Schema for the SensitiveConfig API
+// SensitiveConfig holds the resolved, encrypted form of a Config that uses
+// variables. It has no status: the outcome of resolution and of applying it is
+// reported on the owning Config.
 type SensitiveConfigApplyConfiguration struct {
 	metav1.TypeMetaApplyConfiguration    `json:",inline"`
 	*metav1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
-	Spec                                 *SensitiveConfigSpecApplyConfiguration   `json:"spec,omitempty"`
-	Status                               *SensitiveConfigStatusApplyConfiguration `json:"status,omitempty"`
+	Spec                                 *SensitiveConfigSpecApplyConfiguration `json:"spec,omitempty"`
 }
 
 // SensitiveConfig constructs a declarative configuration of the SensitiveConfig type for use with
@@ -210,14 +211,6 @@ func (b *SensitiveConfigApplyConfiguration) ensureObjectMetaApplyConfigurationEx
 // If called multiple times, the Spec field is set to the value of the last call.
 func (b *SensitiveConfigApplyConfiguration) WithSpec(value *SensitiveConfigSpecApplyConfiguration) *SensitiveConfigApplyConfiguration {
 	b.Spec = value
-	return b
-}
-
-// WithStatus sets the Status field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the Status field is set to the value of the last call.
-func (b *SensitiveConfigApplyConfiguration) WithStatus(value *SensitiveConfigStatusApplyConfiguration) *SensitiveConfigApplyConfiguration {
-	b.Status = value
 	return b
 }
 

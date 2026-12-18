@@ -55,6 +55,8 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &configv1.ConfigStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("ConfigStatusLastKnownGoodSchema"):
 		return &configv1.ConfigStatusLastKnownGoodSchemaApplyConfiguration{}
+	case v1.SchemeGroupVersion.WithKind("ConfigVar"):
+		return &configv1.ConfigVarApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("Deviation"):
 		return &configv1.DeviationApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("DeviationSpec"):
@@ -63,16 +65,14 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &configv1.DeviationStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("DiscoveryInfo"):
 		return &configv1.DiscoveryInfoApplyConfiguration{}
+	case v1.SchemeGroupVersion.WithKind("EncryptedPayload"):
+		return &configv1.EncryptedPayloadApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("Lifecycle"):
 		return &configv1.LifecycleApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("SensitiveConfig"):
 		return &configv1.SensitiveConfigApplyConfiguration{}
-	case v1.SchemeGroupVersion.WithKind("SensitiveConfigData"):
-		return &configv1.SensitiveConfigDataApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("SensitiveConfigSpec"):
 		return &configv1.SensitiveConfigSpecApplyConfiguration{}
-	case v1.SchemeGroupVersion.WithKind("SensitiveConfigStatus"):
-		return &configv1.SensitiveConfigStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("Target"):
 		return &configv1.TargetApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("TargetSpec"):

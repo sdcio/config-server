@@ -20,6 +20,7 @@ import (
 	"reflect"
 
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -37,6 +38,17 @@ type ConfigSpec struct {
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +listType=atomic
 	Config []ConfigBlob `json:"config" protobuf:"bytes,4,rep,name=config"`
+	// Vars declares named variables that Config blob values reference as
+	// ${vars.<name>}. A leaf value that is exactly such a reference is replaced
+	// by the variable's value before the config is sent to the target.
+	// Variables are how sensitive material is injected: the value is resolved
+	// from a Secret, stored only encrypted (in the SensitiveConfig), and every
+	// leaf it lands on is marked sensitive so the data-server redacts it.
+	// A Config without variables is applied as written.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	Vars []ConfigVar `json:"vars,omitempty" protobuf:"bytes,5,rep,name=vars"`
 }
 
 type ConfigBlob struct {
@@ -44,6 +56,21 @@ type ConfigBlob struct {
 	Path string `json:"path,omitempty" protobuf:"bytes,1,opt,name=config"`
 	//+kubebuilder:pruning:PreserveUnknownFields
 	Value runtime.RawExtension `json:"value" protobuf:"bytes,2,opt,name=value"`
+}
+
+// ConfigVar is a named variable referenced from Config blob values as
+// ${vars.<name>}. Exactly one value source must be set; today the only source
+// is SecretRef.
+type ConfigVar struct {
+	// Name identifies the variable, referenced as ${vars.<name>}.
+	// Must be unique within the Config's Vars list.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_.-]+$`
+	Name string `json:"name" protobuf:"bytes,1,opt,name=name"`
+	// SecretRef resolves the value from a key of a Secret in the Config's
+	// namespace. The value is never stored in clear.
+	// +optional
+	SecretRef *corev1.SecretKeySelector `json:"secretRef,omitempty" protobuf:"bytes,2,opt,name=secretRef"`
 }
 
 // ConfigStatus defines the observed state of Config
