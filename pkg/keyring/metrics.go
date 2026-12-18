@@ -25,6 +25,9 @@ const (
 	resultOK         = "ok"
 	resultReadError  = "read_error"
 	resultParseError = "parse_error"
+	// resultKeyChanged is a reload rejected because it changed the key
+	// material behind an existing key ID.
+	resultKeyChanged = "key_changed"
 )
 
 var (

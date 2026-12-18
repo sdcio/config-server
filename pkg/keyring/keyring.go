@@ -30,19 +30,36 @@ limitations under the License.
 // reload, and Decrypt reloads on its own when it meets a key ID it does not
 // hold. Either way the same code installs the keys, records the metrics and
 // fires the rotation hook (OnRotate).
+//
+// # Payload format
+//
+// EncryptedPayload.Data is versioned. Format 1 is:
+//
+//	version (1 byte, 0x01) | key fingerprint (8 bytes) | nonce (12 bytes) | ciphertext | GCM tag (16 bytes)
+//
+// The version and fingerprint form a header that is authenticated as GCM
+// additional data, so it cannot be altered without failing decryption. The
+// fingerprint (see fingerprint) identifies the key material, not just the key
+// ID: a payload written with a key that has since been replaced under the same
+// ID fails with ErrKeyChanged instead of an opaque authentication error. A
+// future format bumps the version byte; Decrypt rejects versions it does not
+// know.
+//
+// A key ID must never be reused for different key material. A reload that
+// tries to is rejected and the previous keys stay in place (see install).
 package keyring
 
 import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"sort"
 	"strings"
@@ -77,6 +94,42 @@ const keySize = 32
 // while payloads still referenced it (re-resolve from the source).
 var ErrUnknownKeyID = errors.New("unknown key ID")
 
+// ErrKeyChanged is returned by Decrypt when the payload was written with
+// different key material than the keyring now holds under the same key ID.
+// The keyring rejects such a change on reload, so this means the key was
+// replaced while the process was not running (or on another replica). The
+// payload cannot be decrypted with the current key: restore the original key,
+// or re-create the payload from its source.
+var ErrKeyChanged = errors.New("key material changed")
+
+const (
+	// payloadV1 is the version byte of the current payload format.
+	payloadV1 byte = 0x01
+	// fingerprintSize is the length of the key fingerprint in the header.
+	fingerprintSize = 8
+	// headerSize is version + fingerprint.
+	headerSize = 1 + fingerprintSize
+	// fingerprintContext separates the fingerprint HMAC from any other use of
+	// the key.
+	fingerprintContext = "sdcio.dev/keyring/fingerprint/v1"
+)
+
+// keyEntry is one key of the ring.
+type keyEntry struct {
+	key []byte
+	fp  [fingerprintSize]byte
+}
+
+// fingerprint identifies key material without revealing it: the first 8 bytes
+// of HMAC-SHA256(key, fingerprintContext).
+func fingerprint(key []byte) [fingerprintSize]byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(fingerprintContext))
+	var fp [fingerprintSize]byte
+	copy(fp[:], mac.Sum(nil))
+	return fp
+}
+
 // keyRingData is the JSON structure stored in the keyring file / Secret.
 //
 //	{
@@ -98,7 +151,7 @@ type keyRingData struct {
 type KeyRing struct {
 	mu      sync.RWMutex
 	primary string
-	keys    map[string][]byte // keyID → raw AES key
+	keys    map[string]keyEntry // keyID → key and its fingerprint
 	// lastHash is the SHA-256 of the bytes currently installed, so a reload of
 	// unchanged bytes is a read and a compare, not a re-parse.
 	lastHash [32]byte
@@ -111,8 +164,10 @@ type KeyRing struct {
 	// built from bytes, which makes file reloads a no-op.
 	path string
 
-	// reloadMu serializes installs, so compare, swap and the rotation hook
-	// happen in order even when the watcher and Decrypt reload at once.
+	// reloadMu serializes reloads from reading the source to swapping the
+	// keys, so bytes read earlier can never be installed over bytes read later,
+	// even when the watcher and Decrypt reload at once. It is released before
+	// the rotation hook runs.
 	reloadMu sync.Mutex
 }
 
@@ -125,6 +180,7 @@ func NewFromFile(path string) (*KeyRing, error) {
 		return nil, fmt.Errorf("read keyring %q: %w", path, err)
 	}
 	kr := &KeyRing{path: path}
+	// No hook is registered yet, so this cannot fire OnRotate.
 	if err := kr.LoadBytes(raw); err != nil {
 		return nil, fmt.Errorf("load keyring %q: %w", path, err)
 	}
@@ -152,8 +208,12 @@ func NewFromBytes(raw []byte) (*KeyRing, error) {
 // Adding a key to the ring is not a rotation; promoting one is. It replaces any
 // earlier fn.
 //
-// fn is called without the keyring lock held, but on the reloading goroutine,
-// so it must not block: send on a buffered channel, or drop.
+// fn is called after the reload has finished and every keyring lock is
+// released, so it may call back into the KeyRing, Reload included. It runs on
+// the reloading goroutine, so it must not block: send on a buffered channel,
+// or drop. Reloads from different goroutines can call it concurrently, and two
+// rotations in quick succession may be reported out of order: treat it as a
+// "primary changed, resync" signal and read PrimaryID for the current state.
 func (kr *KeyRing) OnRotate(fn func(oldPrimary, newPrimary string)) {
 	kr.mu.Lock()
 	defer kr.mu.Unlock()
@@ -170,7 +230,7 @@ func (kr *KeyRing) Path() string { return kr.path }
 // keyring half-updated: on error the previous key set stays in place and the
 // error is counted in sdc_keyring_reload_total.
 func (kr *KeyRing) LoadBytes(raw []byte) error {
-	return kr.install(context.Background(), raw)
+	return kr.reload(context.Background(), func() ([]byte, error) { return raw, nil })
 }
 
 // Reload re-reads the backing file and installs it if it changed. It is what
@@ -184,13 +244,41 @@ func (kr *KeyRing) Reload(ctx context.Context) error {
 	if kr.path == "" {
 		return nil
 	}
-	raw, err := os.ReadFile(kr.path)
-	if err != nil {
-		recordReload(resultReadError)
-		log.FromContext(ctx).Error("cannot read keyring, keeping previous keyring", "keyring", kr.path, "err", err)
-		return fmt.Errorf("read keyring %q: %w", kr.path, err)
+	return kr.reload(ctx, func() ([]byte, error) {
+		raw, err := os.ReadFile(kr.path)
+		if err != nil {
+			recordReload(resultReadError)
+			log.FromContext(ctx).Error("cannot read keyring, keeping previous keyring", "keyring", kr.path, "err", err)
+			return nil, fmt.Errorf("read keyring %q: %w", kr.path, err)
+		}
+		return raw, nil
+	})
+}
+
+// pendingRotation is a primary change to report through the OnRotate hook.
+type pendingRotation struct {
+	fn       func(oldPrimary, newPrimary string)
+	from, to string
+}
+
+// reload reads the key set and installs it under reloadMu, then fires the
+// rotation hook once the lock is released. Reading inside the lock is what
+// keeps an older read from being installed after a newer one; firing outside
+// it is what lets the hook call back into the keyring.
+func (kr *KeyRing) reload(ctx context.Context, read func() ([]byte, error)) error {
+	rot, err := func() (*pendingRotation, error) {
+		kr.reloadMu.Lock()
+		defer kr.reloadMu.Unlock()
+		raw, err := read()
+		if err != nil {
+			return nil, err
+		}
+		return kr.install(ctx, raw)
+	}()
+	if rot != nil {
+		rot.fn(rot.from, rot.to)
 	}
-	return kr.install(ctx, raw)
+	return err
 }
 
 // fileReloadThrottle bounds how often a key miss in Decrypt re-reads the file.
@@ -214,18 +302,17 @@ func (kr *KeyRing) reloadOnMiss() bool {
 	return true
 }
 
-// install is the single place where a key set is parsed, swapped in, recorded
-// in the metrics and announced through onRotate.
-func (kr *KeyRing) install(ctx context.Context, raw []byte) error {
-	kr.reloadMu.Lock()
-	defer kr.reloadMu.Unlock()
-
+// install is the single place where a key set is parsed, checked against the
+// current one, swapped in and recorded in the metrics. It returns the rotation
+// to report, if any; reload fires it after releasing the lock. The caller must
+// hold reloadMu.
+func (kr *KeyRing) install(ctx context.Context, raw []byte) (*pendingRotation, error) {
 	h := sha256.Sum256(raw)
 	kr.mu.RLock()
 	unchanged := kr.keys != nil && h == kr.lastHash
 	kr.mu.RUnlock()
 	if unchanged {
-		return nil
+		return nil, nil
 	}
 
 	log := log.FromContext(ctx).With("keyring", kr.path)
@@ -233,7 +320,12 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) error {
 	if err != nil {
 		recordReload(resultParseError)
 		log.Error("cannot parse keyring, keeping previous keyring", "primary", kr.PrimaryID(), "err", err)
-		return err
+		return nil, err
+	}
+	if err := kr.checkKeysUnchanged(keys); err != nil {
+		recordReload(resultKeyChanged)
+		log.Error("keyring changes the key material of an existing key ID, keeping previous keyring", "primary", kr.PrimaryID(), "err", err)
+		return nil, err
 	}
 
 	kr.mu.Lock()
@@ -248,12 +340,32 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) error {
 	switch oldPrimary {
 	case "":
 		// Initial load: the caller logs it with its own context.
+		return nil, nil
 	case primary:
-		log.Info("keyring reloaded", "primary", primary, "keys", kr.KeyIDs())
+		log.Info("keyring reloaded", "primary", primary, "keys", kr.fingerprints())
+		return nil, nil
 	default:
-		log.Info("keyring primary rotated", "from", oldPrimary, "to", primary, "keys", kr.KeyIDs())
-		if onRotate != nil {
-			onRotate(oldPrimary, primary)
+		log.Info("keyring primary rotated", "from", oldPrimary, "to", primary, "keys", kr.fingerprints())
+		if onRotate == nil {
+			return nil, nil
+		}
+		return &pendingRotation{fn: onRotate, from: oldPrimary, to: primary}, nil
+	}
+}
+
+// checkKeysUnchanged rejects a key set that keeps a key ID but changes its key
+// material. Payloads written with the old material would become unreadable,
+// and replicas that have and have not reloaded would disagree about what the
+// ID means. Rotating means adding a new ID and promoting it.
+func (kr *KeyRing) checkKeysUnchanged(next map[string]keyEntry) error {
+	kr.mu.RLock()
+	defer kr.mu.RUnlock()
+	for id, e := range next {
+		if cur, ok := kr.keys[id]; ok && cur.fp != e.fp {
+			return fmt.Errorf(
+				"%w: keyID %q now has fingerprint %s, was %s — a key ID must never be reused for a different key; add the new key under a new ID and promote it",
+				ErrKeyChanged, id, hex.EncodeToString(e.fp[:]), hex.EncodeToString(cur.fp[:]),
+			)
 		}
 	}
 	return nil
@@ -261,7 +373,7 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) error {
 
 // parseKeyRing validates and decodes the keyring JSON. Pure: no receiver, no
 // lock, no side effects.
-func parseKeyRing(raw []byte) (string, map[string][]byte, error) {
+func parseKeyRing(raw []byte) (string, map[string]keyEntry, error) {
 	var data keyRingData
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return "", nil, fmt.Errorf("unmarshal keyring: %w", err)
@@ -273,7 +385,7 @@ func parseKeyRing(raw []byte) (string, map[string][]byte, error) {
 		return "", nil, errors.New("keyring has no keys")
 	}
 
-	keys := make(map[string][]byte, len(data.Keys))
+	keys := make(map[string]keyEntry, len(data.Keys))
 	for id, b64 := range data.Keys {
 		if errs := validation.IsValidLabelValue(id); len(errs) > 0 {
 			return "", nil, fmt.Errorf(
@@ -288,7 +400,7 @@ func parseKeyRing(raw []byte) (string, map[string][]byte, error) {
 		if len(key) != keySize {
 			return "", nil, fmt.Errorf("keyID %q: key must be %d bytes (AES-256), got %d", id, keySize, len(key))
 		}
-		keys[id] = key
+		keys[id] = keyEntry{key: key, fp: fingerprint(key)}
 	}
 
 	if _, ok := keys[data.Primary]; !ok {
@@ -318,6 +430,21 @@ func (kr *KeyRing) KeyIDs() []string {
 	return ids
 }
 
+// fingerprints returns "keyID=fingerprint" for every key, sorted by key ID, for
+// logging. The fingerprint identifies the key material without revealing it,
+// so operators can tell two keys with the same ID apart.
+func (kr *KeyRing) fingerprints() []string {
+	kr.mu.RLock()
+	out := make([]string, 0, len(kr.keys))
+	for id, e := range kr.keys {
+		out = append(out, id+"="+hex.EncodeToString(e.fp[:]))
+	}
+	kr.mu.RUnlock()
+
+	sort.Strings(out)
+	return out
+}
+
 // Has reports whether the keyring holds the given key ID. Lets callers
 // distinguish "not yet propagated" from a genuine decrypt failure without
 // attempting the decrypt.
@@ -343,14 +470,15 @@ func (kr *KeyRing) NeedsReencryption(payload configv1.EncryptedPayload) bool {
 }
 
 // Encrypt encrypts plaintext with the current primary key using AES-GCM and
-// returns an EncryptedPayload with KeyID and Data populated.
+// returns an EncryptedPayload with KeyID and Data populated. Data is in the
+// current payload format (see the package documentation).
 //
 // PlainHash is NOT set here — the caller sets it from the hash of the plaintext,
 // so the hash is always of the original data.
 func (kr *KeyRing) Encrypt(plaintext []byte) (configv1.EncryptedPayload, error) {
 	kr.mu.RLock()
 	keyID := kr.primary
-	key, ok := kr.keys[keyID]
+	entry, ok := kr.keys[keyID]
 	kr.mu.RUnlock()
 
 	// Invariant: parseKeyRing guarantees primary ∈ keys. Checked anyway so a
@@ -361,7 +489,7 @@ func (kr *KeyRing) Encrypt(plaintext []byte) (configv1.EncryptedPayload, error) 
 			fmt.Errorf("primary keyID %q missing from keyring", keyID)
 	}
 
-	ct, err := aesGCMEncrypt(key, plaintext)
+	ct, err := sealPayload(entry, plaintext)
 	if err != nil {
 		return configv1.EncryptedPayload{}, fmt.Errorf("encrypt: %w", err)
 	}
@@ -378,15 +506,16 @@ func (kr *KeyRing) Encrypt(plaintext []byte) (configv1.EncryptedPayload, error) 
 // If that key is not held, Decrypt re-reads the keyring file (throttled) and
 // tries once more, so a replica that is behind on a rotation catches up without
 // the caller doing anything. Only if the key is still missing does it return an
-// error wrapping ErrUnknownKeyID.
+// error wrapping ErrUnknownKeyID. A payload written with different key material
+// under the same key ID fails with an error wrapping ErrKeyChanged.
 func (kr *KeyRing) Decrypt(payload configv1.EncryptedPayload) ([]byte, error) {
 	if payload.KeyID == "" || len(payload.Data) == 0 {
 		return nil, errors.New("payload has no key ID or data")
 	}
 
-	key, primary, ok := kr.lookup(payload.KeyID)
+	entry, primary, ok := kr.lookup(payload.KeyID)
 	if !ok && kr.reloadOnMiss() {
-		key, primary, ok = kr.lookup(payload.KeyID)
+		entry, primary, ok = kr.lookup(payload.KeyID)
 	}
 	if !ok {
 		return nil, fmt.Errorf(
@@ -395,7 +524,7 @@ func (kr *KeyRing) Decrypt(payload configv1.EncryptedPayload) ([]byte, error) {
 		)
 	}
 
-	plain, err := aesGCMDecrypt(key, payload.Data)
+	plain, err := openPayload(payload.KeyID, entry, payload.Data)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt keyID %q: %w", payload.KeyID, err)
 	}
@@ -403,63 +532,78 @@ func (kr *KeyRing) Decrypt(payload configv1.EncryptedPayload) ([]byte, error) {
 }
 
 // lookup returns the key for keyID and the current primary.
-func (kr *KeyRing) lookup(keyID string) ([]byte, string, bool) {
+func (kr *KeyRing) lookup(keyID string) (keyEntry, string, bool) {
 	kr.mu.RLock()
 	defer kr.mu.RUnlock()
-	key, ok := kr.keys[keyID]
-	return key, kr.primary, ok
+	entry, ok := kr.keys[keyID]
+	return entry, kr.primary, ok
 }
 
 // ── AES-GCM primitives ───────────────────────────────────────────────────────
 
-// aesGCMEncrypt encrypts plaintext with AES-GCM.
-// Output format: [ nonce (12 bytes) | ciphertext+tag ]
-//
-// No additional authenticated data is used: the ciphertext is not bound to the
-// object that holds it. Binding it (e.g. to namespace/name) is a format change.
-// It can be added later without a migration step of its own: a version field
-// on EncryptedPayload (absent meaning "no AAD"), with NeedsReencryption also
-// reporting old-version payloads, lets the existing re-encryption path move
-// them over the same way it drains a retired key.
-func aesGCMEncrypt(key, plaintext []byte) ([]byte, error) {
+// newAEAD returns AES-GCM with random 96-bit nonces: Seal generates the nonce
+// and prepends it to the ciphertext, Open reads it back from there.
+func newAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, fmt.Errorf("generate nonce: %w", err)
-	}
-
-	// Seal appends ciphertext+tag to nonce.
-	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+	return cipher.NewGCMWithRandomNonce(block)
 }
 
-// aesGCMDecrypt decrypts AES-GCM ciphertext produced by aesGCMEncrypt.
-func aesGCMDecrypt(key, ciphertext []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
+// header returns the format-1 header for a key: version byte and fingerprint.
+func header(e keyEntry) []byte {
+	h := make([]byte, headerSize)
+	h[0] = payloadV1
+	copy(h[1:], e.fp[:])
+	return h
+}
+
+// sealPayload encrypts plaintext in the current payload format:
+// header | nonce | ciphertext+tag, with the header as additional data.
+//
+// The ciphertext is not bound to the object that holds it (namespace/name).
+// That would be a new format: a new version byte with that identity added to
+// the additional data, which NeedsReencryption can then report on so the
+// existing re-encryption path migrates old payloads.
+func sealPayload(e keyEntry, plaintext []byte) ([]byte, error) {
+	aead, err := newAEAD(e.key)
 	if err != nil {
 		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
+	aad := header(e)
+	out := make([]byte, headerSize, headerSize+aead.Overhead()+len(plaintext))
+	copy(out, aad)
+	return aead.Seal(out, nil, plaintext, aad), nil
+}
+
+// openPayload decrypts data produced by sealPayload. The header is checked before
+// decrypting so an unknown format or replaced key gets a precise error; GCM
+// then authenticates it together with the ciphertext.
+func openPayload(keyID string, e keyEntry, data []byte) ([]byte, error) {
+	if len(data) < headerSize {
+		return nil, fmt.Errorf("payload too short (%d bytes)", len(data))
+	}
+	if v := data[0]; v != payloadV1 {
+		return nil, fmt.Errorf("unsupported payload format version %d (this build reads %d)", v, payloadV1)
+	}
+	if !hmac.Equal(data[1:headerSize], e.fp[:]) {
+		return nil, fmt.Errorf(
+			"%w: keyID %q: payload was written with key fingerprint %s, the keyring holds %s — the key was replaced under the same ID",
+			ErrKeyChanged, keyID, hex.EncodeToString(data[1:headerSize]), hex.EncodeToString(e.fp[:]),
+		)
+	}
+
+	aead, err := newAEAD(e.key)
 	if err != nil {
 		return nil, err
 	}
-
-	nonceSize := gcm.NonceSize()
-	if len(ciphertext) < nonceSize {
-		return nil, fmt.Errorf("ciphertext too short (%d bytes)", len(ciphertext))
+	if len(data)-headerSize < aead.Overhead() {
+		return nil, fmt.Errorf("payload too short (%d bytes)", len(data))
 	}
-
-	nonce, ct := ciphertext[:nonceSize], ciphertext[nonceSize:]
-	plain, err := gcm.Open(nil, nonce, ct, nil)
+	plain, err := aead.Open(nil, nil, data[headerSize:], data[:headerSize])
 	if err != nil {
-		return nil, fmt.Errorf("authentication failed (wrong key or corrupted data): %w", err)
+		return nil, fmt.Errorf("authentication failed (corrupted or tampered data): %w", err)
 	}
 	return plain, nil
 }

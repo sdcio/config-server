@@ -28,6 +28,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 )
@@ -208,6 +209,13 @@ func TestDecryptErrors(t *testing.T) {
 	// keyring would see.
 	other := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(7, 32)})
 
+	withByte := func(i int, b byte) configv1.EncryptedPayload {
+		p := good
+		p.Data = append([]byte(nil), good.Data...)
+		p.Data[i] = b
+		return p
+	}
+
 	cases := map[string]struct {
 		kr      *KeyRing
 		p       configv1.EncryptedPayload
@@ -218,8 +226,11 @@ func TestDecryptErrors(t *testing.T) {
 		"no data":         {kr: kr, p: configv1.EncryptedPayload{KeyID: "key-1"}, wantErr: "no key ID or data"},
 		"unknown key ID":  {kr: kr, p: configv1.EncryptedPayload{KeyID: "key-9", Data: good.Data}, is: ErrUnknownKeyID},
 		"too short":       {kr: kr, p: configv1.EncryptedPayload{KeyID: "key-1", Data: []byte{1, 2, 3}}, wantErr: "too short"},
+		"header only":     {kr: kr, p: configv1.EncryptedPayload{KeyID: "key-1", Data: good.Data[:headerSize]}, wantErr: "too short"},
+		"unknown version": {kr: kr, p: withByte(0, 9), wantErr: "unsupported payload format version 9"},
+		"fingerprint off": {kr: kr, p: withByte(1, good.Data[1]^0xff), is: ErrKeyChanged},
 		"tampered":        {kr: kr, p: tampered, wantErr: "authentication failed"},
-		"wrong key bytes": {kr: other, p: good, wantErr: "authentication failed"},
+		"wrong key bytes": {kr: other, p: good, is: ErrKeyChanged},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -440,5 +451,112 @@ func TestReloadKeepsKeysOnBadFile(t *testing.T) {
 	// A keyring built from bytes has no file: Reload is a no-op.
 	if err := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)}).Reload(context.Background()); err != nil {
 		t.Fatalf("Reload without a file: %v", err)
+	}
+}
+
+func TestPayloadFormat(t *testing.T) {
+	key := testKey(1, 32)
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": key})
+	plain := []byte("payload")
+
+	p, err := kr.Encrypt(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := fingerprint(key)
+	if p.Data[0] != payloadV1 {
+		t.Errorf("version byte = %d, want %d", p.Data[0], payloadV1)
+	}
+	if !bytes.Equal(p.Data[1:headerSize], fp[:]) {
+		t.Errorf("fingerprint = %x, want %x", p.Data[1:headerSize], fp)
+	}
+	// header | 12-byte nonce | ciphertext | 16-byte tag
+	if want := headerSize + 12 + len(plain) + 16; len(p.Data) != want {
+		t.Errorf("len(Data) = %d, want %d", len(p.Data), want)
+	}
+
+	// The fingerprint depends on the key material only, and differs per key.
+	if fingerprint(key) != fp || fingerprint(testKey(2, 32)) == fp {
+		t.Error("fingerprint is not a stable, per-key value")
+	}
+}
+
+func TestReloadRejectsChangedKeyMaterial(t *testing.T) {
+	k1, k2 := testKey(1, 32), testKey(2, 32)
+	path := filepath.Join(t.TempDir(), DataKey)
+	if err := os.WriteFile(path, ringJSON(t, "key-1", map[string][]byte{"key-1": k1}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewFromFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := kr.Encrypt([]byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// key-1 replaced in place, through the file and through LoadBytes.
+	replaced := ringJSON(t, "key-1", map[string][]byte{"key-1": k2})
+	if err := os.WriteFile(path, replaced, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := kr.Reload(context.Background()); !errors.Is(err, ErrKeyChanged) {
+		t.Fatalf("Reload: err = %v, want ErrKeyChanged", err)
+	}
+	if err := kr.LoadBytes(replaced); !errors.Is(err, ErrKeyChanged) {
+		t.Fatalf("LoadBytes: err = %v, want ErrKeyChanged", err)
+	}
+	// Also when the replaced key is no longer primary.
+	if err := kr.LoadBytes(ringJSON(t, "key-2", map[string][]byte{"key-1": k2, "key-2": k1})); !errors.Is(err, ErrKeyChanged) {
+		t.Fatalf("LoadBytes (demoted): err = %v, want ErrKeyChanged", err)
+	}
+
+	// The previous keys stay in place: existing payloads still decrypt.
+	if got, err := kr.Decrypt(p); err != nil || string(got) != "x" {
+		t.Fatalf("Decrypt after rejected reload = %q, %v", got, err)
+	}
+
+	// Rotating properly, with a new key ID, is accepted.
+	if err := kr.LoadBytes(ringJSON(t, "key-2", map[string][]byte{"key-1": k1, "key-2": k2})); err != nil {
+		t.Fatalf("rotation to a new key ID: %v", err)
+	}
+}
+
+// The rotation hook runs after the keyring locks are released, so it may call
+// back into the keyring.
+func TestOnRotateMayReenterKeyRing(t *testing.T) {
+	k1, k2 := testKey(1, 32), testKey(2, 32)
+	path := filepath.Join(t.TempDir(), DataKey)
+	if err := os.WriteFile(path, ringJSON(t, "key-1", map[string][]byte{"key-1": k1}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewFromFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	kr.OnRotate(func(_, _ string) {
+		if err := kr.Reload(context.Background()); err != nil {
+			t.Errorf("Reload in hook: %v", err)
+		}
+		seen = kr.PrimaryID()
+	})
+
+	if err := os.WriteFile(path, ringJSON(t, "key-2", map[string][]byte{"key-1": k1, "key-2": k2}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- kr.Reload(context.Background()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Reload deadlocked when the rotation hook called back into the keyring")
+	}
+	if seen != "key-2" {
+		t.Fatalf("hook saw primary %q, want key-2", seen)
 	}
 }
