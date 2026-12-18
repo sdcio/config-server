@@ -17,23 +17,20 @@ limitations under the License.
 package configresolver
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
-	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
-	"github.com/sdcio/config-server/pkg/keyring"
-	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // varMarker is the opening token of a variable reference. A leaf value is a
@@ -42,149 +39,218 @@ import (
 // sent to the device verbatim.
 const varMarker = "${vars."
 
-// ── Change detection ──────────────────────────────────────────────────────────
+// ── Change decision ───────────────────────────────────────────────────────────
 
-// changeResult holds the outcome of detectChange.
+// action is what a reconcile has to do to bring the SensitiveConfig up to date.
+type action int
+
+const (
+	// actionNone: the SensitiveConfig matches the Config, Secrets and keyring.
+	actionNone action = iota
+	// actionReencrypt: only the keyring primary moved; rewrap the payload.
+	actionReencrypt
+	// actionResolve: fetch the Secrets and resolve the Config again.
+	actionResolve
+)
+
+func (a action) String() string {
+	switch a {
+	case actionNone:
+		return "none"
+	case actionReencrypt:
+		return "reencrypt"
+	case actionResolve:
+		return "resolve"
+	}
+	return fmt.Sprintf("action(%d)", int(a))
+}
+
+// reasons records what triggered a decision. It is informational only: it is
+// written to the change annotations and never consulted for control flow.
+type reasons struct {
+	config  bool
+	secret  bool
+	keyring bool
+}
+
+// decision is the single outcome of change detection.
+type decision struct {
+	action action
+	why    reasons
+}
+
+// decide works out what has to happen for cfg, given its current
+// SensitiveConfig (nil when there is none). Secrets are read through secrets,
+// so a following resolution reuses them.
 //
-// configChanged and keyringChanged are always evaluated. secretChanged is only
-// evaluated when the config is unchanged: a config change forces full
-// resolution anyway, and the stored per-key hashes may refer to secretRefs that
-// no longer exist. So secretChanged=false next to configChanged=true means
-// "not checked", not "verified unchanged".
-type changeResult struct {
-	configChanged  bool
-	secretChanged  bool
-	keyringChanged bool
-}
-
-// needsResolution reports whether secrets must be fetched and substituted.
-func (cr changeResult) needsResolution() bool {
-	return cr.configChanged || cr.secretChanged
-}
-
-// needsReencryptionOnly reports whether only the keyring changed, so the
-// existing payload can be re-encrypted without fetching any secrets.
-func (cr changeResult) needsReencryptionOnly() bool {
-	return cr.keyringChanged && !cr.needsResolution()
-}
-
-// noChange reports whether nothing requires action.
-func (cr changeResult) noChange() bool {
-	return !cr.configChanged && !cr.secretChanged && !cr.keyringChanged
-}
-
-// detectChange evaluates what changed since the last resolution. It also
-// returns the Secrets it fetched, so resolveConfig does not fetch them again.
-func (r *reconciler) detectChange(
-	ctx context.Context,
-	cfg *configv1.Config,
-	existing *configv1.SensitiveConfig,
-	hasExisting bool,
-) (changeResult, map[string]*corev1.Secret, error) {
-	fetched := make(map[string]*corev1.Secret)
-	if !hasExisting {
-		// First resolution, or the SensitiveConfig was deleted externally.
-		return changeResult{configChanged: true}, fetched, nil
+// The order matters and is the whole contract: a missing or incomplete
+// SensitiveConfig, a changed Config or a changed Secret key all need full
+// resolution; only when none of those apply can a keyring move be handled by
+// re-encrypting.
+func (r *reconciler) decide(ctx context.Context, cfg *configv1.Config, existing *configv1.SensitiveConfig, secrets *secretLoader) (decision, error) {
+	if existing == nil {
+		return decision{action: actionResolve, why: reasons{config: true}}, nil
+	}
+	if !payloadComplete(existing.Spec.Payload) {
+		return decision{action: actionResolve, why: reasons{keyring: true}}, nil
 	}
 
-	result := changeResult{}
-
-	// 1. Keyring: no API call needed.
-	result.keyringChanged = r.keyring.NeedsReencryption(existing.Spec.Payload)
-
-	// 2. Config hash: any change to blobs, paths, plain values or vars.
-	currentConfigHash, err := cfg.Spec.GetHash()
+	configHash, err := cfg.Spec.GetHash()
 	if err != nil {
-		return result, nil, fmt.Errorf("hash config: %w", err)
+		return decision{}, err
 	}
-	result.configChanged = currentConfigHash != existing.Spec.ConfigHash
+	if configHash != existing.Spec.ConfigHash {
+		return decision{action: actionResolve, why: reasons{config: true}}, nil
+	}
 
-	// 3. Secret key hashes, only when the config is unchanged (see changeResult).
-	if !result.configChanged {
-		for refKey, storedHash := range existing.Spec.SecretKeyHashes {
-			secretName, keyName, err := splitRefKey(refKey)
-			if err != nil {
-				continue
-			}
-			secret, ok := fetched[secretName]
-			if !ok {
-				secret = &corev1.Secret{}
-				if err := r.apiReader.Get(ctx,
-					types.NamespacedName{Name: secretName, Namespace: cfg.Namespace}, secret); err != nil {
-					// Deleted or unavailable: treat as changed and keep walking so
-					// the change annotations are accurate.
-					result.secretChanged = true
-					continue
-				}
-				fetched[secretName] = secret
-			}
-			if sha256hex(secret.Data[keyName]) != storedHash {
-				result.secretChanged = true
-			}
+	secretChanged, err := secretsChanged(ctx, existing.Spec.SecretKeyHashes, secrets)
+	if err != nil {
+		return decision{}, err
+	}
+	if secretChanged {
+		return decision{action: actionResolve, why: reasons{secret: true}}, nil
+	}
+
+	if r.keyring.NeedsReencryption(existing.Spec.Payload) {
+		return decision{action: actionReencrypt, why: reasons{keyring: true}}, nil
+	}
+	return decision{action: actionNone}, nil
+}
+
+// payloadComplete reports whether p can be decrypted and re-encrypted. A
+// payload without a key ID, data or plaintext hash cannot, so it is resolved
+// from scratch instead.
+func payloadComplete(p configv1.EncryptedPayload) bool {
+	return p.KeyID != "" && len(p.Data) > 0 && p.PlainHash != ""
+}
+
+// secretsChanged reports whether any recorded Secret key changed: the Secret
+// or the key is gone, or its value hashes differently. A key that was removed
+// counts as changed even if its value was empty. Transient read errors are
+// returned, not treated as a change.
+func secretsChanged(ctx context.Context, stored map[string]string, secrets *secretLoader) (bool, error) {
+	for ref, storedHash := range stored {
+		sk, err := parseSecretKey(ref)
+		if err != nil {
+			return true, nil
+		}
+		secret, err := secrets.get(ctx, sk.secret)
+		if apierrors.IsNotFound(err) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		val, ok := secret.Data[sk.key]
+		if !ok || configv1.Fingerprint(val) != storedHash {
+			return true, nil
 		}
 	}
+	return false, nil
+}
 
-	return result, fetched, nil
+// ── Secret access ─────────────────────────────────────────────────────────────
+
+// secretLoader reads Secrets from one namespace, each at most once per
+// reconcile. Change detection and resolution share it, so a reconcile never
+// reads the same Secret twice and both see the same version.
+type secretLoader struct {
+	reader    client.Reader
+	namespace string
+	found     map[string]*corev1.Secret
+	missing   map[string]error
+}
+
+func newSecretLoader(reader client.Reader, namespace string) *secretLoader {
+	return &secretLoader{
+		reader:    reader,
+		namespace: namespace,
+		found:     map[string]*corev1.Secret{},
+		missing:   map[string]error{},
+	}
+}
+
+// get returns the named Secret. A NotFound error is remembered; other errors
+// are not, so a later call retries them.
+func (l *secretLoader) get(ctx context.Context, name string) (*corev1.Secret, error) {
+	if s, ok := l.found[name]; ok {
+		return s, nil
+	}
+	if err, ok := l.missing[name]; ok {
+		return nil, err
+	}
+	s := &corev1.Secret{}
+	err := l.reader.Get(ctx, types.NamespacedName{Namespace: l.namespace, Name: name}, s)
+	switch {
+	case err == nil:
+		l.found[name] = s
+		return s, nil
+	case apierrors.IsNotFound(err):
+		l.missing[name] = err
+		return nil, err
+	default:
+		return nil, err
+	}
+}
+
+// secretKey names one key of one Secret. Its string form is the key of
+// SensitiveConfigSpec.SecretKeyHashes.
+type secretKey struct {
+	secret string
+	key    string
+}
+
+func (k secretKey) String() string { return configv1.SecretKeyRef(k.secret, k.key) }
+
+// parseSecretKey is the inverse of secretKey.String. Secret names cannot
+// contain "/", so the first "/" separates the parts.
+func parseSecretKey(s string) (secretKey, error) {
+	name, key, ok := strings.Cut(s, "/")
+	if !ok || name == "" || key == "" {
+		return secretKey{}, fmt.Errorf("invalid secret key reference %q: want <secretName>/<key>", s)
+	}
+	return secretKey{secret: name, key: key}, nil
 }
 
 // ── Re-encryption ─────────────────────────────────────────────────────────────
 
-// reencrypt rewraps an existing payload under the current primary key without
-// re-resolving. It is an optimization: the caller falls back to full
-// resolution when the old key is gone (keyring.ErrUnknownKeyID).
-func (r *reconciler) reencrypt(ctx context.Context, sc *configv1.SensitiveConfig) error {
-	if len(sc.Spec.Payload.Data) == 0 {
-		return nil
-	}
-	plain, err := r.keyring.Decrypt(sc.Spec.Payload)
+// reencrypt rewraps p under the current primary key and returns the new
+// payload; it writes nothing. The plaintext hash is carried over, since only
+// the wrapping key changed. A retired key surfaces as keyring.ErrUnknownKeyID,
+// which the caller handles by resolving again.
+func (r *reconciler) reencrypt(p configv1.EncryptedPayload) (configv1.EncryptedPayload, error) {
+	plain, err := r.keyring.Decrypt(p)
 	if err != nil {
-		// %w so ErrUnknownKeyID survives to the caller's errors.Is.
-		return fmt.Errorf("decrypt: %w", err)
+		return configv1.EncryptedPayload{}, fmt.Errorf("decrypt: %w", err)
 	}
-	newPayload, err := r.keyring.Encrypt(plain)
+	out, err := r.keyring.Encrypt(plain)
 	if err != nil {
-		return fmt.Errorf("encrypt: %w", err)
+		return configv1.EncryptedPayload{}, fmt.Errorf("encrypt: %w", err)
 	}
-	// Only the wrapping key changed, not the content or its layout.
-	newPayload.PlainHash = sc.Spec.Payload.PlainHash
-	sc.Spec.Payload = newPayload
-
-	// The keyid label makes "is anything still on key-1?" a label selector
-	// rather than a decrypt-everything sweep.
-	metav1.SetMetaDataLabel(&sc.ObjectMeta, config.EncryptionKeyIDKey, newPayload.KeyID)
-	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationConfigChanged, "false")
-	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationSecretChanged, "false")
-	metav1.SetMetaDataAnnotation(&sc.ObjectMeta, config.AnnotationKeyringChanged, "true")
-	return r.client.Update(ctx, sc)
+	out.PlainHash = p.PlainHash
+	return out, nil
 }
 
-// ── Resolution (fetch + single walk) ──────────────────────────────────────────
+// ── Resolution ────────────────────────────────────────────────────────────────
 
 // resolveOutput is everything a successful resolution produces.
 type resolveOutput struct {
 	payload         configv1.EncryptedPayload
-	secretKeyHashes map[string]string // "secretName/keyName" → hash, for change detection
-	sensitivePaths  []string          // keyless leaf paths handed to the data-server
+	secretKeyHashes map[string]string
+	sensitivePaths  []string
 }
 
-// resolveConfig fetches the Secrets behind the declared variables, walks the
-// blobs once to substitute ${vars.<name>} and capture the keyless sensitive
-// paths, then encrypts the result. Secrets in fetched are reused.
-func (r *reconciler) resolveConfig(
-	ctx context.Context,
-	cfg *configv1.Config,
-	fetched map[string]*corev1.Secret,
-) (resolveOutput, error) {
-	lr, secretKeyHashes, err := r.buildLeafResolver(ctx, cfg, fetched)
+// resolveConfig substitutes every ${vars.<name>} reference in cfg's blobs,
+// captures the keyless sensitive paths, and encrypts the result.
+func (r *reconciler) resolveConfig(ctx context.Context, cfg *configv1.Config, secrets *secretLoader) (resolveOutput, error) {
+	lr, secretKeyHashes, err := buildLeafResolver(ctx, cfg, secrets)
 	if err != nil {
 		return resolveOutput{}, err
 	}
-
 	resolvedBlobs, sensitivePaths, err := lr.substituteBlobs(cfg.Spec.Config)
 	if err != nil {
 		return resolveOutput{}, err
 	}
-
 	data, err := json.Marshal(resolvedBlobs)
 	if err != nil {
 		return resolveOutput{}, err
@@ -193,33 +259,18 @@ func (r *reconciler) resolveConfig(
 	if err != nil {
 		return resolveOutput{}, err
 	}
-	payload.PlainHash = sha256hex(data)
-
-	return resolveOutput{
-		payload:         payload,
-		secretKeyHashes: secretKeyHashes,
-		sensitivePaths:  sensitivePaths,
-	}, nil
+	payload.PlainHash = configv1.Fingerprint(data)
+	return resolveOutput{payload: payload, secretKeyHashes: secretKeyHashes, sensitivePaths: sensitivePaths}, nil
 }
 
-// buildLeafResolver fetches the Secret behind every declared variable and
-// returns a leafResolver plus per-key hashes for change detection.
+// buildLeafResolver reads the Secret key behind every declared variable and
+// returns a leafResolver plus the fingerprint of each key it read.
 //
 // A missing Secret or key is recorded per variable rather than failing here:
-// an unresolved variable only fails resolution if a leaf actually references
-// it. A non-NotFound API error is returned, since it is transient.
-func (r *reconciler) buildLeafResolver(
-	ctx context.Context,
-	cfg *configv1.Config,
-	fetched map[string]*corev1.Secret,
-) (*leafResolver, map[string]string, error) {
-	if fetched == nil {
-		fetched = make(map[string]*corev1.Secret)
-	}
-	lr := &leafResolver{
-		values:     map[string]string{},
-		unresolved: map[string]error{},
-	}
+// an unresolved variable only fails resolution if a leaf references it. Other
+// read errors are transient and returned.
+func buildLeafResolver(ctx context.Context, cfg *configv1.Config, secrets *secretLoader) (*leafResolver, map[string]string, error) {
+	lr := &leafResolver{values: map[string]string{}, unresolved: map[string]error{}}
 	secretKeyHashes := map[string]string{}
 
 	for i := range cfg.Spec.Vars {
@@ -228,32 +279,25 @@ func (r *reconciler) buildLeafResolver(
 			lr.unresolved[v.Name] = fmt.Errorf("variable has no secretRef")
 			continue
 		}
-		sName, sKey := v.SecretRef.Name, v.SecretRef.Key
+		sk := secretKey{secret: v.SecretRef.Name, key: v.SecretRef.Key}
 
-		secret, ok := fetched[sName]
-		if !ok {
-			secret = &corev1.Secret{}
-			if err := r.apiReader.Get(ctx,
-				types.NamespacedName{Name: sName, Namespace: cfg.Namespace}, secret); err != nil {
-				if resource.IgnoreNotFound(err) == nil {
-					lr.unresolved[v.Name] = fmt.Errorf(
-						"secret %q not found in namespace %q", sName, cfg.Namespace)
-					continue
-				}
-				return nil, nil, fmt.Errorf("variable %q: get secret %q: %w", v.Name, sName, err)
-			}
-			fetched[sName] = secret
+		secret, err := secrets.get(ctx, sk.secret)
+		if apierrors.IsNotFound(err) {
+			lr.unresolved[v.Name] = fmt.Errorf("secret %q not found in namespace %q", sk.secret, cfg.Namespace)
+			continue
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("variable %q: get secret %q: %w", v.Name, sk.secret, err)
 		}
 
-		val, ok := secret.Data[sKey]
+		val, ok := secret.Data[sk.key]
 		if !ok {
-			lr.unresolved[v.Name] = fmt.Errorf("secret %q has no key %q", sName, sKey)
+			lr.unresolved[v.Name] = fmt.Errorf("secret %q has no key %q", sk.secret, sk.key)
 			continue
 		}
 		lr.values[v.Name] = string(val)
-		secretKeyHashes[sName+"/"+sKey] = sha256hex(val)
+		secretKeyHashes[sk.String()] = configv1.Fingerprint(val)
 	}
-
 	return lr, secretKeyHashes, nil
 }
 
@@ -321,6 +365,10 @@ func isValidVarName(name string) bool {
 
 // substituteBlobs walks each blob once, substituting references and capturing
 // the unique, sorted, keyless sensitive paths.
+//
+// Numbers are decoded as json.Number, so every leaf that is not a reference is
+// re-encoded exactly as written: integers beyond 2^53 (counters, 64-bit IDs)
+// would otherwise be rounded through float64.
 func (lr *leafResolver) substituteBlobs(blobs []configv1.ConfigBlob) ([]configv1.ConfigBlob, []string, error) {
 	out := make([]configv1.ConfigBlob, len(blobs))
 	seen := map[string]struct{}{}
@@ -331,8 +379,8 @@ func (lr *leafResolver) substituteBlobs(blobs []configv1.ConfigBlob) ([]configv1
 		if err != nil {
 			return nil, nil, fmt.Errorf("blob[%d] path %q: %w", i, blob.Path, err)
 		}
-		var tree any
-		if err := json.Unmarshal(blob.Value.Raw, &tree); err != nil {
+		tree, err := decodeJSON(blob.Value.Raw)
+		if err != nil {
 			return nil, nil, fmt.Errorf("blob[%d] unmarshal: %w", i, err)
 		}
 
@@ -359,10 +407,26 @@ func (lr *leafResolver) substituteBlobs(blobs []configv1.ConfigBlob) ([]configv1
 	return out, sensitivePaths, nil
 }
 
+// decodeJSON decodes raw with numbers kept as json.Number, and rejects
+// trailing data after the value.
+func decodeJSON(raw []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if dec.More() {
+		return nil, fmt.Errorf("unexpected data after the JSON value")
+	}
+	return v, nil
+}
+
 // substituteAndCapture substitutes every string leaf via resolveLeaf and
 // records the keyless path of each secret-derived leaf, in one pass. Array
 // levels add nothing to the path: list and leaf-list keys are wildcarded,
-// which is the keyless form the data-server expects.
+// which is the keyless form the data-server expects. A secret at the blob root
+// has no addressable path and is rejected rather than sent unmarked.
 func substituteAndCapture(node any, path string, lr *leafResolver, paths *[]string) (any, error) {
 	switch v := node.(type) {
 	case string:
@@ -372,9 +436,6 @@ func substituteAndCapture(node any, path string, lr *leafResolver, paths *[]stri
 		}
 		if sensitive {
 			if path == "" {
-				// A secret at the blob root has no expressible path. Skipping it
-				// would fail open: the data-server would treat the secret as
-				// ordinary config.
 				return nil, fmt.Errorf(
 					"secret-derived value at the blob root has no addressable path; " +
 						"nest it under a container, or give the blob a non-root path")
@@ -414,15 +475,6 @@ func pathLabel(p string) string {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// splitRefKey splits a "secretName/keyName" key back into its parts.
-func splitRefKey(refKey string) (secretName, keyName string, err error) {
-	parts := strings.SplitN(refKey, "/", 2)
-	if len(parts) != 2 {
-		return "", "", fmt.Errorf("invalid refKey %q: expected secretName/keyName", refKey)
-	}
-	return parts[0], parts[1], nil
-}
-
 // referencedSecretNames returns the unique Secret names the Config's variables
 // refer to. It backs the field index used by the Secret watch.
 func referencedSecretNames(cfg *configv1.Config) []string {
@@ -440,11 +492,6 @@ func referencedSecretNames(cfg *configv1.Config) []string {
 		names = append(names, ref.Name)
 	}
 	return names
-}
-
-func sha256hex(data []byte) string {
-	h := sha256.Sum256(data)
-	return hex.EncodeToString(h[:])
 }
 
 // keylessXPath parses an xpath and renders it without key predicates:

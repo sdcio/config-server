@@ -27,14 +27,13 @@ package configresolver
 
 import (
 	"context"
-	stderrors "errors"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
 	"time"
 
 	"github.com/henderiw/logger/log"
-	pkgerrors "github.com/pkg/errors"
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
@@ -42,10 +41,11 @@ import (
 	"github.com/sdcio/config-server/pkg/keyring"
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
-	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -64,15 +64,15 @@ func init() {
 const (
 	crName         = "resolver"
 	reconcilerName = "ConfigResolverController"
-	// secretRefIndex indexes Configs by the Secret names their vars refer to,
-	// so a Secret event maps to the Configs that use it with one indexed List.
+	// secretRefIndex indexes Configs by the Secret names their vars refer to.
 	secretRefIndex = "spec.vars.secretRef.name"
-	// requeueOnResolutionFailure is a safety net: the Config and Secret
-	// watches normally re-trigger once the missing Secret or key appears.
+	// requeueOnResolutionFailure retries a Config whose vars cannot be resolved yet.
 	requeueOnResolutionFailure = 30 * time.Second
-	errGetCr                   = "cannot get cr"
-	errUpdateStatus            = "cannot update status"
 )
+
+// errNotOwned is returned when a SensitiveConfig of the Config's name exists
+// but is controlled by something else. It is never overwritten.
+var errNotOwned = errors.New("SensitiveConfig exists and is not controlled by this Config")
 
 type reconciler struct {
 	client    client.Client
@@ -83,21 +83,23 @@ type reconciler struct {
 
 // ── SetupWithManager ──────────────────────────────────────────────────────────
 
+// SetupWithManager requires a keyring, indexes Configs by the Secrets they
+// reference, and watches Configs (generation changes only, so the resolver's
+// own status writes do not re-trigger it), owned SensitiveConfigs, keyring
+// rotations and Secret metadata. Secrets themselves are read uncached.
 func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c any) (map[schema.GroupVersionKind]chan event.GenericEvent, error) {
 	cfg, ok := c.(*ctrlconfig.ControllerConfig)
 	if !ok {
 		return nil, fmt.Errorf("cannot initialize, expecting controllerConfig, got: %s", reflect.TypeOf(c).Name())
 	}
-
-	// The reconciler declares its own keyring dependency; the error names it.
 	kr, err := cfg.RequireKeyRing(crName)
 	if err != nil {
 		return nil, err
 	}
-	// Installed together with the keyring by SetKeyRing, but source.Channel on
-	// a nil channel blocks forever instead of failing, so check.
-	if cfg.KeyRotationEvents == nil {
-		return nil, fmt.Errorf("reconciler %q: keyring present but KeyRotationEvents channel is nil", crName)
+	// source.Channel on a nil channel blocks forever instead of failing.
+	rotation := cfg.KeyRotationEvents()
+	if rotation == nil {
+		return nil, fmt.Errorf("reconciler %q: keyring present but no rotation channel", crName)
 	}
 
 	if err := mgr.GetFieldIndexer().IndexField(ctx, &configv1.Config{}, secretRefIndex,
@@ -113,18 +115,14 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c a
 
 	r.keyring = kr
 	r.client = mgr.GetClient()
-	// Secrets are read uncached: this controller should not hold every Secret
-	// in the cluster in memory. The Secret watch below is metadata-only.
 	r.apiReader = mgr.GetAPIReader()
 	r.recorder = mgr.GetEventRecorder(reconcilerName)
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
 		Named(reconcilerName).
-		// Generation only: our own status writes on the Config must not
-		// re-trigger a reconcile.
 		For(&configv1.Config{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Owns(&configv1.SensitiveConfig{}).
-		WatchesRawSource(source.Channel(cfg.KeyRotationEvents,
+		WatchesRawSource(source.Channel(rotation,
 			handler.EnqueueRequestsFromMapFunc(r.allNeedingReencryption))).
 		WatchesMetadata(
 			&corev1.Secret{},
@@ -136,154 +134,79 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c a
 
 // ── Reconcile ─────────────────────────────────────────────────────────────────
 
+// Reconcile brings the SensitiveConfig of a Config with vars up to date, and
+// removes it once the Config no longer has vars.
+//
+// Transient failures (API reads and writes) return an error so the request is
+// retried with backoff. A Config whose vars cannot be resolved (missing
+// Secret, undefined variable) is reported through ConfigResolverReady=False
+// and retried after requeueOnResolutionFailure; the last good SensitiveConfig
+// is kept. Configs without vars never get a resolver condition.
 func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	ctx = ctrlconfig.InitContext(ctx, reconcilerName, req.NamespacedName)
 	log := log.FromContext(ctx)
-	log.Debug("reconcile")
 
 	cfg := &configv1.Config{}
 	if err := r.client.Get(ctx, req.NamespacedName, cfg); err != nil {
-		if resource.IgnoreNotFound(err) != nil {
-			log.Error(errGetCr, "error", err)
-			return ctrl.Result{}, pkgerrors.Wrap(resource.IgnoreNotFound(err), errGetCr)
-		}
-		return ctrl.Result{}, nil
+		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-
-	// The SensitiveConfig carries a controller reference to the Config, so it
-	// is garbage-collected with it. Nothing to do on deletion, and no
-	// finalizer is needed. Keeping the SensitiveConfig alive until the device
-	// config is removed is the consumer's job (targetconfig holds its own
-	// finalizer on it once it applies resolved configs).
+	// The SensitiveConfig is garbage-collected through its owner reference.
 	if !cfg.GetDeletionTimestamp().IsZero() {
 		return ctrl.Result{}, nil
 	}
 
-	existingSC := &configv1.SensitiveConfig{}
-	err := r.client.Get(ctx, req.NamespacedName, existingSC)
-	if err != nil && resource.IgnoreNotFound(err) != nil {
-		return ctrl.Result{}, pkgerrors.Wrap(r.handleError(ctx, cfg, "cannot get SensitiveConfig", err), errGetCr)
-	}
-	hasExistingSC := err == nil
+	existing, getErr := r.getSensitiveConfig(ctx, req.NamespacedName)
 
-	// ── Config without vars: nothing to resolve ───────────────────────────────
-	// It is applied as written. Clean up what an earlier version with vars
-	// left behind.
 	if !cfg.Spec.HasVars() {
-		return ctrl.Result{}, r.cleanup(ctx, cfg, existingSC, hasExistingSC)
-	}
-
-	// ── Detect change ─────────────────────────────────────────────────────────
-	change, fetched, err := r.detectChange(ctx, cfg, existingSC, hasExistingSC)
-	if err != nil {
-		return ctrl.Result{Requeue: true},
-			pkgerrors.Wrap(r.handleError(ctx, cfg, "cannot detect change", err), errUpdateStatus)
-	}
-	log.Debug("change detection",
-		"configChanged", change.configChanged,
-		"secretChanged", change.secretChanged,
-		"keyringChanged", change.keyringChanged,
-	)
-
-	if change.noChange() {
-		// Still report success: an earlier failure may have been fixed by an
-		// event that changed nothing we track (e.g. a retry after a transient
-		// API error). handleSuccess does not write when the condition is
-		// already Ready for this generation.
-		return ctrl.Result{}, pkgerrors.Wrap(r.handleSuccess(ctx, cfg), errUpdateStatus)
-	}
-
-	// ── Keyring rotation only: re-encrypt, no Secret fetch ────────────────────
-	if change.needsReencryptionOnly() {
-		err := r.reencrypt(ctx, existingSC)
-		switch {
-		case err == nil:
-			return ctrl.Result{}, pkgerrors.Wrap(r.handleSuccess(ctx, cfg), errUpdateStatus)
-
-		case stderrors.Is(err, keyring.ErrUnknownKeyID):
-			// Decrypt has already re-read the keyring file before returning
-			// this, so the key is not just late to arrive on this replica: it
-			// was retired while this payload still used it. The plaintext can
-			// be rebuilt from the Config and its Secrets, so fall through to
-			// full resolution: retiring a key early is expensive, not
-			// irreversible.
-			log.Info("cannot re-encrypt with retired key, falling back to full resolution",
-				"keyID", existingSC.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
-
-		default:
-			return ctrl.Result{Requeue: true},
-				pkgerrors.Wrap(r.handleError(ctx, cfg, "cannot re-encrypt SensitiveConfig", err), errUpdateStatus)
+		if getErr != nil {
+			return ctrl.Result{}, fmt.Errorf("get SensitiveConfig: %w", getErr)
 		}
+		return ctrl.Result{}, r.cleanup(ctx, cfg, existing)
+	}
+	if getErr != nil {
+		return ctrl.Result{}, r.fail(ctx, cfg, "cannot get SensitiveConfig", getErr)
 	}
 
-	// ── Full resolution ───────────────────────────────────────────────────────
+	secrets := newSecretLoader(r.apiReader, cfg.Namespace)
+	d, err := r.decide(ctx, cfg, existing, secrets)
+	if err != nil {
+		return ctrl.Result{}, r.fail(ctx, cfg, "cannot detect change", err)
+	}
+	log.Debug("change decision", "action", d.action, "config", d.why.config, "secret", d.why.secret, "keyring", d.why.keyring)
+
+	switch d.action {
+	case actionNone:
+		return ctrl.Result{}, r.succeed(ctx, cfg)
+
+	case actionReencrypt:
+		payload, err := r.reencrypt(existing.Spec.Payload)
+		if err == nil {
+			spec := existing.Spec
+			spec.Payload = payload
+			if err := r.persist(ctx, cfg, existing, spec, d.why); err != nil {
+				return ctrl.Result{}, r.fail(ctx, cfg, "cannot save SensitiveConfig", err)
+			}
+			return ctrl.Result{}, r.succeed(ctx, cfg)
+		}
+		if !errors.Is(err, keyring.ErrUnknownKeyID) {
+			return ctrl.Result{}, r.fail(ctx, cfg, "cannot re-encrypt SensitiveConfig", err)
+		}
+		// Decrypt already re-read the keyring, so the key was retired: rebuild the payload from source.
+		log.Info("payload key retired, resolving again", "keyID", existing.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
+	}
+
 	configHash, err := cfg.Spec.GetHash()
 	if err != nil {
-		return ctrl.Result{Requeue: true},
-			pkgerrors.Wrap(r.handleError(ctx, cfg, "cannot hash config", err), errUpdateStatus)
+		return ctrl.Result{}, r.fail(ctx, cfg, "cannot hash config", err)
 	}
-
-	out, err := r.resolveConfig(ctx, cfg, fetched)
+	out, err := r.resolveConfig(ctx, cfg, secrets)
 	if err != nil {
-		// A referenced variable is undefined or unresolved, interpolation was
-		// attempted, or encryption failed. Report it and keep the last good
-		// SensitiveConfig.
-		if serr := r.handleError(ctx, cfg, "cannot resolve config", err); serr != nil {
-			return ctrl.Result{}, pkgerrors.Wrap(serr, errUpdateStatus)
+		if serr := r.report(ctx, cfg, "cannot resolve config", err); serr != nil {
+			return ctrl.Result{}, serr
 		}
 		return ctrl.Result{RequeueAfter: requeueOnResolutionFailure}, nil
 	}
 
-	if err := r.save(ctx, cfg, out, configHash, change, existingSC, hasExistingSC); err != nil {
-		return ctrl.Result{Requeue: true},
-			pkgerrors.Wrap(r.handleError(ctx, cfg, "cannot save SensitiveConfig", err), errUpdateStatus)
-	}
-
-	return ctrl.Result{}, pkgerrors.Wrap(r.handleSuccess(ctx, cfg), errUpdateStatus)
-}
-
-// cleanup handles a Config without vars: it deletes a SensitiveConfig left by
-// an earlier generation and removes the resolver condition.
-func (r *reconciler) cleanup(ctx context.Context, cfg *configv1.Config, sc *configv1.SensitiveConfig, hasSC bool) error {
-	if hasSC && metav1.IsControlledBy(sc, cfg) {
-		if err := r.client.Delete(ctx, sc); resource.IgnoreNotFound(err) != nil {
-			return pkgerrors.Wrap(err, "cannot delete SensitiveConfig")
-		}
-	}
-	if !cfg.Status.HasCondition(configv1.ConditionTypeConfigResolverReady) {
-		return nil
-	}
-	// An apply that omits the condition removes it, since this field manager
-	// is its only owner.
-	return r.client.Status().Apply(ctx,
-		configv1apply.Config(cfg.Name, cfg.Namespace).WithStatus(configv1apply.ConfigStatus()),
-		&client.SubResourceApplyOptions{ApplyOptions: client.ApplyOptions{FieldManager: reconcilerName}},
-	)
-}
-
-// ── save ──────────────────────────────────────────────────────────────────────
-
-// save creates or updates the SensitiveConfig with the resolution result.
-func (r *reconciler) save(
-	ctx context.Context,
-	cfg *configv1.Config,
-	out resolveOutput,
-	configHash string,
-	change changeResult,
-	existing *configv1.SensitiveConfig,
-	hasExisting bool,
-) error {
-	labels := map[string]string{
-		config.TargetNameKey: cfg.Labels[config.TargetNameKey],
-		// Which key encrypted this payload. Makes key retirement checkable:
-		//   kubectl get sensitiveconfigs -A -l config.sdcio.dev/keyid=<old-id>
-		config.EncryptionKeyIDKey: out.payload.KeyID,
-	}
-	annotations := map[string]string{
-		config.AnnotationConfigChanged:  strconv.FormatBool(change.configChanged),
-		config.AnnotationSecretChanged:  strconv.FormatBool(change.secretChanged),
-		config.AnnotationKeyringChanged: strconv.FormatBool(change.keyringChanged),
-	}
 	spec := configv1.SensitiveConfigSpec{
 		Lifecycle:       cfg.Spec.Lifecycle,
 		Priority:        int64(cfg.Spec.Priority),
@@ -294,8 +217,71 @@ func (r *reconciler) save(
 		Payload:         out.payload,
 		SensitivePaths:  out.sensitivePaths,
 	}
+	if err := r.persist(ctx, cfg, existing, spec, d.why); err != nil {
+		if errors.Is(err, errNotOwned) {
+			if serr := r.report(ctx, cfg, "cannot save SensitiveConfig", err); serr != nil {
+				return ctrl.Result{}, serr
+			}
+			return ctrl.Result{RequeueAfter: requeueOnResolutionFailure}, nil
+		}
+		return ctrl.Result{}, r.fail(ctx, cfg, "cannot save SensitiveConfig", err)
+	}
+	return ctrl.Result{}, r.succeed(ctx, cfg)
+}
 
-	if !hasExisting {
+// getSensitiveConfig returns the SensitiveConfig named key, nil if there is
+// none, or the read error.
+func (r *reconciler) getSensitiveConfig(ctx context.Context, key types.NamespacedName) (*configv1.SensitiveConfig, error) {
+	sc := &configv1.SensitiveConfig{}
+	if err := r.client.Get(ctx, key, sc); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return sc, nil
+}
+
+// cleanup handles a Config without vars: it deletes the SensitiveConfig it
+// controls, if any, and removes the resolver condition. A SensitiveConfig it
+// does not control is left alone.
+func (r *reconciler) cleanup(ctx context.Context, cfg *configv1.Config, existing *configv1.SensitiveConfig) error {
+	if existing != nil && metav1.IsControlledBy(existing, cfg) {
+		if err := r.client.Delete(ctx, existing); client.IgnoreNotFound(err) != nil {
+			return fmt.Errorf("delete SensitiveConfig: %w", err)
+		}
+	}
+	if !cfg.Status.HasCondition(configv1.ConditionTypeConfigResolverReady) {
+		return nil
+	}
+	// This field manager is the condition's only owner, so applying without it removes it.
+	return r.client.Status().Apply(ctx,
+		configv1apply.Config(cfg.Name, cfg.Namespace).WithStatus(configv1apply.ConfigStatus()),
+		&client.SubResourceApplyOptions{ApplyOptions: client.ApplyOptions{FieldManager: reconcilerName}},
+	)
+}
+
+// ── Persistence ───────────────────────────────────────────────────────────────
+
+// persist is the only place a SensitiveConfig is written. It creates it with a
+// controller reference to cfg, or updates the existing one in place, keeping
+// finalizers and labels other controllers set. It refuses (errNotOwned) to
+// update a SensitiveConfig that cfg does not control.
+//
+// The keyid label makes key retirement checkable with a label selector; the
+// change annotations record what triggered the write.
+func (r *reconciler) persist(ctx context.Context, cfg *configv1.Config, existing *configv1.SensitiveConfig, spec configv1.SensitiveConfigSpec, why reasons) error {
+	labels := map[string]string{
+		config.TargetNameKey:      cfg.Labels[config.TargetNameKey],
+		config.EncryptionKeyIDKey: spec.Payload.KeyID,
+	}
+	annotations := map[string]string{
+		config.AnnotationConfigChanged:  strconv.FormatBool(why.config),
+		config.AnnotationSecretChanged:  strconv.FormatBool(why.secret),
+		config.AnnotationKeyringChanged: strconv.FormatBool(why.keyring),
+	}
+
+	if existing == nil {
 		return r.client.Create(ctx, &configv1.SensitiveConfig{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        cfg.Name,
@@ -310,8 +296,9 @@ func (r *reconciler) save(
 		})
 	}
 
-	// Update in place: keeps resourceVersion, finalizers held by consumers,
-	// and the owner reference.
+	if !metav1.IsControlledBy(existing, cfg) {
+		return fmt.Errorf("%w: %s", errNotOwned, client.ObjectKeyFromObject(existing))
+	}
 	for k, v := range labels {
 		metav1.SetMetaDataLabel(&existing.ObjectMeta, k, v)
 	}
@@ -324,14 +311,16 @@ func (r *reconciler) save(
 
 // ── Conditions ────────────────────────────────────────────────────────────────
 
-func (r *reconciler) handleSuccess(ctx context.Context, cfg *configv1.Config) error {
+// succeed reports ConfigResolverReady=True for the Config's generation.
+func (r *reconciler) succeed(ctx context.Context, cfg *configv1.Config) error {
 	return r.setResolverCondition(ctx, cfg, configv1.ConfigResolverReady(cfg.Generation))
 }
 
-func (r *reconciler) handleError(ctx context.Context, cfg *configv1.Config, msg string, err error) error {
-	if err != nil {
-		msg = fmt.Sprintf("%s: %s", msg, err.Error())
-	}
+// report records a failure that needs a change to the Config or its Secrets:
+// a Warning event and ConfigResolverReady=False. It returns only the error of
+// writing the condition, so the caller decides how to retry.
+func (r *reconciler) report(ctx context.Context, cfg *configv1.Config, msg string, err error) error {
+	msg = fmt.Sprintf("%s: %s", msg, err)
 	log.FromContext(ctx).Warn("config resolution failed", "msg", msg)
 	if r.recorder != nil {
 		reconcilers.RecordEvent(r.recorder, cfg, corev1.EventTypeWarning, "ResolveFailed", msg)
@@ -339,13 +328,17 @@ func (r *reconciler) handleError(ctx context.Context, cfg *configv1.Config, msg 
 	return r.setResolverCondition(ctx, cfg, configv1.ConfigResolverFailed(cfg.Generation, msg))
 }
 
+// fail reports a transient failure like report, and returns the failure itself
+// (joined with any error writing the condition) so the request is retried
+// with backoff.
+func (r *reconciler) fail(ctx context.Context, cfg *configv1.Config, msg string, err error) error {
+	return errors.Join(fmt.Errorf("%s: %w", msg, err), r.report(ctx, cfg, msg, err))
+}
+
 // setResolverCondition applies only the ConfigResolverReady condition, with
-// this reconciler's field manager. The Ready and ConfigReady conditions belong
-// to other controllers and are left alone.
-//
-// It skips the write when the Config already carries the same condition for
-// this generation: every write bumps lastTransitionTime, and Secret or
-// SensitiveConfig events would otherwise rewrite the status each time.
+// this reconciler's field manager; Ready and ConfigReady belong to other
+// controllers. It skips the write when the Config already carries the same
+// condition for this generation, since every write bumps lastTransitionTime.
 func (r *reconciler) setResolverCondition(ctx context.Context, cfg *configv1.Config, cond condv1.Condition) error {
 	if conditionUnchanged(cfg.GetCondition(configv1.ConditionTypeConfigResolverReady), cond) {
 		return nil
@@ -379,13 +372,10 @@ func (r *reconciler) allNeedingReencryption(ctx context.Context, _ client.Object
 		log.Error("cannot list SensitiveConfigs for rotation sweep", "err", err)
 		return nil
 	}
-
 	reqs := make([]reconcile.Request, 0, len(scList.Items))
 	for i := range scList.Items {
 		if r.keyring.NeedsReencryption(scList.Items[i].Spec.Payload) {
-			reqs = append(reqs, reconcile.Request{
-				NamespacedName: client.ObjectKeyFromObject(&scList.Items[i]),
-			})
+			reqs = append(reqs, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&scList.Items[i])})
 		}
 	}
 	log.Info("keyring rotation sweep", "primary", r.keyring.PrimaryID(), "enqueued", len(reqs))
