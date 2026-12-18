@@ -23,13 +23,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// The identity rules are tested in TestValidateNamedAfterTarget; this only
+// checks that admission applies them.
 func TestTargetSnapshotValidateCreate(t *testing.T) {
 	mk := func(name, target string) *TargetSnapshot {
-		ts := &TargetSnapshot{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
-		if target != "" {
-			ts.Labels = map[string]string{TargetNameKey: target}
-		}
-		return ts
+		return &TargetSnapshot{ObjectMeta: metav1.ObjectMeta{
+			Name: name, Namespace: "default", Labels: map[string]string{TargetNameKey: target},
+		}}
 	}
 	ctx := context.Background()
 	if errs := (&TargetSnapshot{}).ValidateCreate(ctx, mk("dev1", "dev1")); len(errs) != 0 {
@@ -38,11 +38,11 @@ func TestTargetSnapshotValidateCreate(t *testing.T) {
 	if errs := (&TargetSnapshot{}).ValidateCreate(ctx, mk("dev1", "dev2")); len(errs) == 0 {
 		t.Fatal("snapshot not named after its target accepted")
 	}
-	if errs := (&TargetSnapshot{}).ValidateCreate(ctx, mk("dev1", "")); len(errs) == 0 {
-		t.Fatal("snapshot without target label accepted")
-	}
-	// The table view must not panic on a snapshot without a schema.
-	if got := mk("dev1", "dev1").SchemaString(); got != "" {
+}
+
+// The table view must not panic on a snapshot without a schema.
+func TestTargetSnapshotSchemaStringNil(t *testing.T) {
+	if got := (&TargetSnapshot{}).SchemaString(); got != "" {
 		t.Fatalf("SchemaString = %q, want empty", got)
 	}
 }

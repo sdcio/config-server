@@ -14,33 +14,15 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package keyring holds the AES keys used to encrypt and decrypt SensitiveConfig
-// and TargetSnapshot payloads.
-//
-// The keyring is sourced from a projected Secret volume rather than read through
-// the Kubernetes API. That keeps reading the keyring Secret out of the
-// controller's RBAC and removes any dependency on manager start ordering.
-//
-// The mount is optional. A missing keyring is not an error at load time; the
-// reconcilers that need one assert it during SetupWithManager (see
-// ctrlconfig.ControllerConfig.RequireKeyRing), so the failure names the
-// reconciler instead of surfacing as a nil keyring on the first Encrypt.
-//
-// Rotation is driven by FileWatcher (watcher.go), which reloads the keyring in
-// place when kubelet republishes the volume.
 package v1
 
 import (
-	"crypto/sha1"
-	"encoding/json"
-	"fmt"
 	"reflect"
 
 	"github.com/sdcio/config-server/apis/config"
 	"github.com/sdcio/config-server/pkg/testhelper"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func (r *TargetSnapshot) GetNamespacedName() types.NamespacedName {
@@ -70,26 +52,9 @@ func BuildTargetSnapshot(meta metav1.ObjectMeta, spec TargetSnapshotSpec) *Targe
 	}
 }
 
-// BuildEmptyTargetSnapshot returns an empty TargetSnapshot
-func BuildEmptyTargetSnapshot() *TargetSnapshot {
-	return &TargetSnapshot{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: SchemeGroupVersion.Identifier(),
-			Kind:       TargetSnapshotKind,
-		},
-	}
-}
-
-// Validate checks the target label and that the snapshot is named after it.
+// Validate checks the snapshot's identity; see config.ValidateNamedAfterTarget.
 func (r *TargetSnapshot) Validate() error {
-	key, err := config.GetTargetKey(r)
-	if err != nil {
-		return err
-	}
-	if r.Name != key.Name {
-		return fmt.Errorf("a TargetSnapshot must be named after its target %q, got %q", key.Name, r.Name)
-	}
-	return nil
+	return config.ValidateNamedAfterTarget(r)
 }
 
 // GetTargetSnapshotFromFile is a helper for tests to use the
@@ -102,28 +67,4 @@ func GetTargetSnapshotFromFile(path string) (*TargetSnapshot, error) {
 		return nil, err
 	}
 	return obj, nil
-}
-
-// ConvertTargetSnapshotFieldSelector is the schema conversion function for normalizing the FieldSelector for TargetSnapshot
-func ConvertTargetSnapshotFieldSelector(label, value string) (internalLabel, internalValue string, err error) {
-	switch label {
-	case "metadata.name":
-		return label, value, nil
-	case "metadata.namespace":
-		return label, value, nil
-	default:
-		return "", "", fmt.Errorf("%q is not a known field selector", label)
-	}
-}
-
-func (r *TargetSnapshot) CalculateHash() ([sha1.Size]byte, error) {
-	jsonData, err := json.Marshal(r)
-	if err != nil {
-		return [sha1.Size]byte{}, err
-	}
-	return sha1.Sum(jsonData), nil
-}
-
-func (r *TargetSnapshot) DeepObjectCopy() client.Object {
-	return r.DeepCopy()
 }

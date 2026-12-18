@@ -37,19 +37,18 @@ func (TargetSnapshot) GetGroupVersionResource() schema.GroupVersionResource {
 	}
 }
 
-// IsStorageVersion returns true -- TargetSnapshot is used as the internal version.
+// IsStorageVersion returns false: the internal config.TargetSnapshot is the storage version.
 // IsStorageVersion implements resource.Object
 func (TargetSnapshot) IsStorageVersion() bool {
 	return false
 }
 
-// NamespaceScoped returns true to indicate Fortune is a namespaced resource.
+// NamespaceScoped returns true: a TargetSnapshot lives in its Target's namespace.
 // NamespaceScoped implements resource.Object
 func (TargetSnapshot) NamespaceScoped() bool {
 	return true
 }
 
-// GetObjectMeta implements resource.Object
 // GetObjectMeta implements resource.Object
 func (r *TargetSnapshot) GetObjectMeta() *metav1.ObjectMeta {
 	return &r.ObjectMeta
