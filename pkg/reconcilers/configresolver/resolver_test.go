@@ -21,18 +21,22 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/sdcio/config-server/apis/config"
+	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
+	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/keyring"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 // ── test helpers ────────────────────────────────────────────────────────────────
@@ -372,10 +376,9 @@ func Test_keylessXPath(t *testing.T) {
 
 const testNS = "default"
 
-// newTestKeyRing builds a real *keyring.KeyRing from in-memory JSON. The actual
-// key bytes are irrelevant to detectChange — only the primary ID matters for
-// NeedsReencryption — but they must be a valid AES key length so the
-// resolveConfig round-trip (Encrypt/Decrypt) works.
+// newTestKeyRing builds a real *keyring.KeyRing from in-memory JSON. The key
+// bytes do not matter for change detection (only the primary ID does), but
+// they must be valid AES-256 keys for the Encrypt/Decrypt round trips.
 func newTestKeyRing(t *testing.T, primary string, keyIDs ...string) *keyring.KeyRing {
 	t.Helper()
 	keys := make(map[string]string, len(keyIDs))
@@ -425,11 +428,20 @@ func mkConfig(vars []configv1.ConfigVar, blobs ...configv1.ConfigBlob) *configv1
 	}
 }
 
-// newTestReconciler wires both apiReader and client to the same fake, so tests
-// that touch SensitiveConfig (save, reencrypt, allNeedingReencryption) work
-// alongside the Secret-only ones.
+// newTestReconciler wires both apiReader and client to the same fake, so
+// SensitiveConfig, Config status and Secret reads all see one cluster.
 func newTestReconciler(t *testing.T, kr *keyring.KeyRing, objs ...client.Object) *reconciler {
 	t.Helper()
+	return newTestReconcilerWithFuncs(t, kr, interceptor.Funcs{}, objs...)
+}
+
+// newTestReconcilerWithFuncs is newTestReconciler with client calls
+// intercepted, to inject API errors.
+func newTestReconcilerWithFuncs(t *testing.T, kr *keyring.KeyRing, funcs interceptor.Funcs, objs ...client.Object) *reconciler {
+	t.Helper()
+	if funcs.SubResourceApply == nil {
+		funcs.SubResourceApply = applyResolverStatus
+	}
 	sch := runtime.NewScheme()
 	if err := corev1.AddToScheme(sch); err != nil {
 		t.Fatalf("add corev1 to scheme: %v", err)
@@ -444,456 +456,389 @@ func newTestReconciler(t *testing.T, kr *keyring.KeyRing, objs ...client.Object)
 		WithIndex(&configv1.Config{}, secretRefIndex, func(o client.Object) []string {
 			return referencedSecretNames(o.(*configv1.Config))
 		}).
+		WithInterceptorFuncs(funcs).
 		Build()
 	return &reconciler{keyring: kr, apiReader: c, client: c}
 }
 
-// ── buildLeafResolver ────────────────────────────────────────────────────────────
+// applyResolverStatus stands in for server-side apply of Config status, which
+// the fake client rejects with a conflict for these aggregated types. For the
+// one condition this field manager owns it does what SSA does: the applied
+// ConfigResolverReady replaces the stored one, and applying without it removes
+// it. Conditions owned by other controllers are kept.
+func applyResolverStatus(ctx context.Context, c client.Client, subResource string, obj runtime.ApplyConfiguration, _ ...client.SubResourceApplyOption) error {
+	ac, ok := obj.(*configv1apply.ConfigApplyConfiguration)
+	if !ok || subResource != "status" {
+		return fmt.Errorf("unexpected status apply of %T on %q", obj, subResource)
+	}
+	cfg := &configv1.Config{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: *ac.GetNamespace(), Name: *ac.GetName()}, cfg); err != nil {
+		return err
+	}
+	var conds []condv1.Condition
+	for _, cond := range cfg.Status.Conditions {
+		if cond.Type != string(configv1.ConditionTypeConfigResolverReady) {
+			conds = append(conds, cond)
+		}
+	}
+	if ac.Status != nil {
+		conds = append(conds, ac.Status.Conditions...)
+	}
+	cfg.Status.Conditions = conds
+	return c.Status().Update(ctx, cfg)
+}
+
+// ── secretKey / secretLoader ──────────────────────────────────────────────────
+
+func Test_secretKey(t *testing.T) {
+	sk := secretKey{secret: "creds", key: "password"}
+	if sk.String() != "creds/password" {
+		t.Fatalf("String = %q", sk.String())
+	}
+	got, err := parseSecretKey(sk.String())
+	if err != nil || got != sk {
+		t.Fatalf("parseSecretKey(String()) = %+v, %v", got, err)
+	}
+	// A key may contain "/" in principle; the first "/" is the separator.
+	got, err = parseSecretKey("creds/a/b")
+	if err != nil || got != (secretKey{secret: "creds", key: "a/b"}) {
+		t.Fatalf("parseSecretKey(creds/a/b) = %+v, %v", got, err)
+	}
+	for _, bad := range []string{"", "nokey", "/k", "s/"} {
+		if _, err := parseSecretKey(bad); err == nil {
+			t.Errorf("parseSecretKey(%q) accepted", bad)
+		}
+	}
+}
+
+func Test_secretLoaderReadsEachSecretOnce(t *testing.T) {
+	ctx := context.Background()
+	r := newTestReconciler(t, nil, mkSecret("s", map[string]string{"k": "v"}))
+	reads := 0
+	counting := readerFunc(func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		reads++
+		return r.apiReader.Get(ctx, key, obj, opts...)
+	})
+	l := newSecretLoader(counting, testNS)
+
+	for i := 0; i < 3; i++ {
+		if _, err := l.get(ctx, "s"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.get(ctx, "missing"); !apierrors.IsNotFound(err) {
+			t.Fatalf("missing: err = %v, want NotFound", err)
+		}
+	}
+	if reads != 2 {
+		t.Fatalf("reads = %d, want 2 (one per Secret, hits and misses cached)", reads)
+	}
+}
+
+// readerFunc adapts a Get function to client.Reader.
+type readerFunc func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error
+
+func (f readerFunc) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return f(ctx, key, obj, opts...)
+}
+
+func (f readerFunc) List(context.Context, client.ObjectList, ...client.ListOption) error {
+	return errors.New("not implemented")
+}
+
+// ── buildLeafResolver ─────────────────────────────────────────────────────────
 
 func Test_buildLeafResolver(t *testing.T) {
 	ctx := context.Background()
-
-	t.Run("nil fetched map is initialized", func(t *testing.T) {
-		r := newTestReconciler(t, nil, mkSecret("mysecret", map[string]string{"key0": "val0"}))
-		cfg := mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")})
-
-		lr, _, err := r.buildLeafResolver(ctx, cfg, nil)
+	build := func(t *testing.T, cfg *configv1.Config, objs ...client.Object) (*leafResolver, map[string]string) {
+		t.Helper()
+		r := newTestReconciler(t, nil, objs...)
+		lr, hashes, err := buildLeafResolver(ctx, cfg, newSecretLoader(r.apiReader, testNS))
 		if err != nil {
-			t.Fatalf("err: %v", err)
+			t.Fatalf("buildLeafResolver: %v", err)
 		}
-		if lr.values["pw"] != "val0" {
-			t.Errorf("values[pw] = %q, want val0", lr.values["pw"])
-		}
-	})
+		return lr, hashes
+	}
 
 	t.Run("resolved var: value and hash recorded", func(t *testing.T) {
-		r := newTestReconciler(t, nil, mkSecret("mysecret", map[string]string{"key0": "val0"}))
-		cfg := mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")})
-
-		lr, hashes, err := r.buildLeafResolver(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("err: %v", err)
+		lr, hashes := build(t, mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")}),
+			mkSecret("mysecret", map[string]string{"key0": "val0"}))
+		if lr.values["pw"] != "val0" || len(lr.unresolved) != 0 {
+			t.Fatalf("values = %v, unresolved = %v", lr.values, lr.unresolved)
 		}
-		if lr.values["pw"] != "val0" {
-			t.Errorf("values[pw] = %q, want val0", lr.values["pw"])
-		}
-		if len(lr.unresolved) != 0 {
-			t.Errorf("unresolved should be empty, got %v", lr.unresolved)
-		}
-		if hashes["mysecret/key0"] != sha256hex([]byte("val0")) {
-			t.Errorf("hash mismatch: %v", hashes)
+		if hashes["mysecret/key0"] != configv1.Fingerprint([]byte("val0")) {
+			t.Errorf("hashes = %v", hashes)
 		}
 	})
 
-	t.Run("missing secret is tolerated (recorded, not fatal)", func(t *testing.T) {
-		r := newTestReconciler(t, nil) // no secrets in cluster
-		cfg := mkConfig([]configv1.ConfigVar{mkVar("pw", "nosuch", "key0")})
-
-		lr, hashes, err := r.buildLeafResolver(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("missing secret must not be fatal, got: %v", err)
-		}
-		if _, ok := lr.unresolved["pw"]; !ok {
-			t.Errorf("expected pw recorded as unresolved")
-		}
-		if _, ok := lr.values["pw"]; ok {
-			t.Errorf("pw must not be in values")
-		}
-		if len(hashes) != 0 {
-			t.Errorf("no hashes expected, got %v", hashes)
+	t.Run("missing secret is recorded, not fatal", func(t *testing.T) {
+		lr, hashes := build(t, mkConfig([]configv1.ConfigVar{mkVar("pw", "nosuch", "key0")}))
+		if _, ok := lr.unresolved["pw"]; !ok || len(hashes) != 0 {
+			t.Fatalf("unresolved = %v, hashes = %v", lr.unresolved, hashes)
 		}
 	})
 
-	t.Run("present secret, missing key is tolerated", func(t *testing.T) {
-		r := newTestReconciler(t, nil, mkSecret("mysecret", map[string]string{"other": "x"}))
-		cfg := mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")})
-
-		lr, _, err := r.buildLeafResolver(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("missing key must not be fatal, got: %v", err)
-		}
+	t.Run("missing key is recorded, not fatal", func(t *testing.T) {
+		lr, _ := build(t, mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")}),
+			mkSecret("mysecret", map[string]string{"other": "x"}))
 		if _, ok := lr.unresolved["pw"]; !ok {
-			t.Errorf("expected pw recorded as unresolved (missing key)")
+			t.Fatal("pw not recorded as unresolved")
 		}
 	})
 
 	t.Run("nil secretRef is recorded as unresolved", func(t *testing.T) {
-		r := newTestReconciler(t, nil)
-		cfg := mkConfig([]configv1.ConfigVar{{Name: "pw"}}) // SecretRef nil
-
-		lr, _, err := r.buildLeafResolver(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("err: %v", err)
-		}
+		lr, _ := build(t, mkConfig([]configv1.ConfigVar{{Name: "pw"}}))
 		if _, ok := lr.unresolved["pw"]; !ok {
-			t.Errorf("expected pw recorded as unresolved (no secretRef)")
+			t.Fatal("pw not recorded as unresolved")
 		}
 	})
 
 	t.Run("two vars share a secret: both keys hashed", func(t *testing.T) {
-		r := newTestReconciler(t, nil, mkSecret("s", map[string]string{"k1": "v1", "k2": "v2"}))
-		cfg := mkConfig([]configv1.ConfigVar{mkVar("a", "s", "k1"), mkVar("b", "s", "k2")})
-
-		lr, hashes, err := r.buildLeafResolver(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("err: %v", err)
-		}
-		if lr.values["a"] != "v1" || lr.values["b"] != "v2" {
-			t.Errorf("values = %#v", lr.values)
-		}
-		if len(hashes) != 2 {
-			t.Errorf("want 2 hashes, got %#v", hashes)
+		lr, hashes := build(t, mkConfig([]configv1.ConfigVar{mkVar("a", "s", "k1"), mkVar("b", "s", "k2")}),
+			mkSecret("s", map[string]string{"k1": "v1", "k2": "v2"}))
+		if lr.values["a"] != "v1" || lr.values["b"] != "v2" || len(hashes) != 2 {
+			t.Fatalf("values = %v, hashes = %v", lr.values, hashes)
 		}
 	})
 }
 
-// ── resolveConfig (end-to-end fetch + walk + encrypt) ────────────────────────────
+// ── resolveConfig ─────────────────────────────────────────────────────────────
+
+func decryptBlobs(t *testing.T, kr *keyring.KeyRing, p configv1.EncryptedPayload) []configv1.ConfigBlob {
+	t.Helper()
+	plain, err := kr.Decrypt(p)
+	if err != nil {
+		t.Fatalf("decrypt: %v", err)
+	}
+	if p.PlainHash != configv1.Fingerprint(plain) {
+		t.Fatal("PlainHash does not match the decrypted payload")
+	}
+	var blobs []configv1.ConfigBlob
+	if err := json.Unmarshal(plain, &blobs); err != nil {
+		t.Fatalf("unmarshal payload: %v", err)
+	}
+	return blobs
+}
 
 func Test_resolveConfig(t *testing.T) {
 	ctx := context.Background()
 	kr := newTestKeyRing(t, "v1", "v1")
+	resolve := func(t *testing.T, cfg *configv1.Config, objs ...client.Object) (resolveOutput, error) {
+		t.Helper()
+		r := newTestReconciler(t, kr, objs...)
+		return r.resolveConfig(ctx, cfg, newSecretLoader(r.apiReader, testNS))
+	}
 
-	t.Run("referenced var: substituted, encrypted, path + hash captured", func(t *testing.T) {
-		r := newTestReconciler(t, kr, mkSecret("mysecret", map[string]string{"key0": "topsecret"}))
-		cfg := mkConfig(
+	t.Run("referenced var: substituted, encrypted, path and hash captured", func(t *testing.T) {
+		out, err := resolve(t, mkConfig(
 			[]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")},
 			blob("/system", `{"auth":{"admin":{"password":"${vars.pw}"}}}`),
-		)
-
-		out, err := r.resolveConfig(ctx, cfg, map[string]*corev1.Secret{})
+		), mkSecret("mysecret", map[string]string{"key0": "topsecret"}))
 		if err != nil {
 			t.Fatalf("resolveConfig: %v", err)
 		}
 		if !reflect.DeepEqual(out.sensitivePaths, []string{"/system/auth/admin/password"}) {
 			t.Errorf("sensitivePaths = %#v", out.sensitivePaths)
 		}
-		if out.secretKeyHashes["mysecret/key0"] != sha256hex([]byte("topsecret")) {
+		if out.secretKeyHashes["mysecret/key0"] != configv1.Fingerprint([]byte("topsecret")) {
 			t.Errorf("secretKeyHashes = %#v", out.secretKeyHashes)
 		}
-		// The keyid label written by save() comes from this field; if it is
-		// empty the retirement gate has nothing to select on.
 		if out.payload.KeyID != "v1" {
 			t.Errorf("payload.KeyID = %q, want v1", out.payload.KeyID)
 		}
-
-		// Decrypt and confirm the placeholder is gone and the value substituted.
-		plain, err := kr.Decrypt(out.payload)
-		if err != nil {
-			t.Fatalf("decrypt: %v", err)
-		}
-		if out.payload.PlainHash != sha256hex(plain) {
-			t.Errorf("PlainHash does not match decrypted payload")
-		}
-		var blobs []configv1.ConfigBlob
-		if err := json.Unmarshal(plain, &blobs); err != nil {
-			t.Fatalf("unmarshal payload: %v", err)
-		}
-		if strings.Contains(string(blobs[0].Value.Raw), "${vars.") {
-			t.Errorf("placeholder survived into encrypted payload: %s", blobs[0].Value.Raw)
-		}
+		blobs := decryptBlobs(t, kr, out.payload)
 		mustJSONEqual(t, blobs[0].Value.Raw, `{"auth":{"admin":{"password":"topsecret"}}}`)
 	})
 
-	t.Run("no variables: payload self-contained, no paths or hashes", func(t *testing.T) {
-		r := newTestReconciler(t, kr)
-		cfg := mkConfig(nil, blob("/system", `{"hostname":"router1"}`))
-
-		out, err := r.resolveConfig(ctx, cfg, map[string]*corev1.Secret{})
+	// Review #583 item 2: decoding into any turned numbers into float64.
+	t.Run("large integers in other leaves are kept exactly", func(t *testing.T) {
+		out, err := resolve(t, mkConfig(
+			[]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")},
+			blob("/system", `{"id":9007199254740993,"neg":-9223372036854775808,"ratio":0.1,"pw":"${vars.pw}"}`),
+		), mkSecret("mysecret", map[string]string{"key0": "x"}))
 		if err != nil {
 			t.Fatalf("resolveConfig: %v", err)
 		}
-		if len(out.sensitivePaths) != 0 {
-			t.Errorf("want no paths, got %#v", out.sensitivePaths)
+		raw := string(decryptBlobs(t, kr, out.payload)[0].Value.Raw)
+		for _, want := range []string{`9007199254740993`, `-9223372036854775808`, `0.1`} {
+			if !strings.Contains(raw, want) {
+				t.Errorf("payload %s lost %s", raw, want)
+			}
 		}
-		if len(out.secretKeyHashes) != 0 {
-			t.Errorf("want no hashes, got %#v", out.secretKeyHashes)
-		}
-		plain, err := kr.Decrypt(out.payload)
-		if err != nil {
-			t.Fatalf("decrypt: %v", err)
-		}
-		var blobs []configv1.ConfigBlob
-		if err := json.Unmarshal(plain, &blobs); err != nil {
-			t.Fatalf("unmarshal payload: %v", err)
-		}
-		mustJSONEqual(t, blobs[0].Value.Raw, `{"hostname":"router1"}`)
 	})
 
 	t.Run("undefined referenced var fails resolution", func(t *testing.T) {
-		r := newTestReconciler(t, kr)
-		cfg := mkConfig(nil, blob("/", `{"x":"${vars.ghost}"}`))
-
-		if _, err := r.resolveConfig(ctx, cfg, map[string]*corev1.Secret{}); err == nil {
-			t.Fatal("expected error for undefined variable")
+		if _, err := resolve(t, mkConfig(nil, blob("/", `{"x":"${vars.ghost}"}`))); err == nil {
+			t.Fatal("expected an error for an undefined variable")
 		}
 	})
 
-	t.Run("unused broken var does not block an otherwise-clean config", func(t *testing.T) {
-		r := newTestReconciler(t, kr) // 'nosuch' secret absent
-		cfg := mkConfig(
+	t.Run("unused broken var does not block resolution", func(t *testing.T) {
+		out, err := resolve(t, mkConfig(
 			[]configv1.ConfigVar{mkVar("unused", "nosuch", "k")},
 			blob("/system", `{"hostname":"router1"}`),
-		)
-
-		out, err := r.resolveConfig(ctx, cfg, map[string]*corev1.Secret{})
-		if err != nil {
-			t.Fatalf("unused broken var must not block resolution: %v", err)
-		}
-		if len(out.sensitivePaths) != 0 {
-			t.Errorf("want no paths, got %#v", out.sensitivePaths)
+		))
+		if err != nil || len(out.sensitivePaths) != 0 {
+			t.Fatalf("out = %+v, err = %v", out, err)
 		}
 	})
 }
 
-// ── reencrypt ───────────────────────────────────────────────────────────────────
+// ── reencrypt ─────────────────────────────────────────────────────────────────
 
 func Test_reencrypt(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("rewraps under the new primary and updates the keyid label", func(t *testing.T) {
-		// Encrypt under v1, then rotate to v2 with v1 retained.
+	t.Run("rewraps under the new primary, keeps PlainHash, writes nothing", func(t *testing.T) {
 		krOld := newTestKeyRing(t, "v1", "v1")
 		payload, err := krOld.Encrypt([]byte(`[{"path":"/","value":{}}]`))
 		if err != nil {
-			t.Fatalf("seed encrypt: %v", err)
+			t.Fatal(err)
 		}
 		payload.PlainHash = "SEEDHASH"
 
-		sc := &configv1.SensitiveConfig{
-			ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "cfg1"},
-			Spec:       configv1.SensitiveConfigSpec{Payload: payload},
-		}
-
 		krNew := newTestKeyRing(t, "v2", "v1", "v2")
-		r := newTestReconciler(t, krNew, sc)
-
-		if err := r.reencrypt(ctx, sc); err != nil {
+		r := &reconciler{keyring: krNew} // no client: reencrypt must not write
+		got, err := r.reencrypt(payload)
+		if err != nil {
 			t.Fatalf("reencrypt: %v", err)
 		}
-		if sc.Spec.Payload.KeyID != "v2" {
-			t.Errorf("KeyID = %q, want v2", sc.Spec.Payload.KeyID)
+		if got.KeyID != "v2" || got.PlainHash != "SEEDHASH" {
+			t.Errorf("payload = %+v", got)
 		}
-		if sc.Labels[config.EncryptionKeyIDKey] != "v2" {
-			t.Errorf("keyid label = %q, want v2 — the retirement gate depends on it",
-				sc.Labels[config.EncryptionKeyIDKey])
-		}
-		// Rotation rewraps content; it must not restate it.
-		if sc.Spec.Payload.PlainHash != "SEEDHASH" {
-			t.Errorf("PlainHash changed during rotation: %q", sc.Spec.Payload.PlainHash)
-		}
-		if _, err := krNew.Decrypt(sc.Spec.Payload); err != nil {
-			t.Errorf("payload not decryptable under new primary: %v", err)
+		if _, err := krNew.Decrypt(got); err != nil {
+			t.Errorf("not decryptable under the new primary: %v", err)
 		}
 	})
 
-	// A payload encrypted under a key that has since been removed from the ring
-	// must surface ErrUnknownKeyID so Reconcile falls back to full resolution
-	// rather than requeueing forever on a key that no longer exists. This is what
-	// makes key retirement expensive rather than irreversible.
-	t.Run("retired key surfaces ErrUnknownKeyID for the resolution fallback", func(t *testing.T) {
-		kr := newTestKeyRing(t, "v2", "v2") // v1 retired
-		r := newTestReconciler(t, kr)
-		sc := &configv1.SensitiveConfig{
-			ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "cfg1"},
-			Spec: configv1.SensitiveConfigSpec{
-				Payload: configv1.EncryptedPayload{KeyID: "v1", Data: []byte("stale")},
-			},
-		}
-		err := r.reencrypt(ctx, sc)
+	t.Run("retired key surfaces ErrUnknownKeyID", func(t *testing.T) {
+		r := &reconciler{keyring: newTestKeyRing(t, "v2", "v2")}
+		_, err := r.reencrypt(configv1.EncryptedPayload{KeyID: "v1", PlainHash: "h", Data: []byte("stale")})
 		if !errors.Is(err, keyring.ErrUnknownKeyID) {
-			t.Fatalf("want ErrUnknownKeyID, got %v", err)
-		}
-	})
-
-	t.Run("empty payload is a no-op", func(t *testing.T) {
-		kr := newTestKeyRing(t, "v1", "v1")
-		r := newTestReconciler(t, kr)
-		sc := &configv1.SensitiveConfig{
-			ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "cfg1"},
-		}
-		if err := r.reencrypt(ctx, sc); err != nil {
-			t.Fatalf("empty payload must be a no-op, got: %v", err)
+			t.Fatalf("err = %v, want ErrUnknownKeyID", err)
 		}
 	})
 }
 
-// ── detectChange ────────────────────────────────────────────────────────────────
+// ── decide ────────────────────────────────────────────────────────────────────
 
-func Test_detectChange(t *testing.T) {
-	// Keyed lists (not leaf-lists), single and multiple entries — now in the
-	// ${vars.<name>} model with a declared Vars block.
+func Test_decide(t *testing.T) {
 	singleEntry := mkConfig(
 		[]configv1.ConfigVar{mkVar("key0", "mysecret", "key0")},
 		blob("/", `{"interface":[{"name":"eth0","auth":{"hash":"${vars.key0}"}}]}`),
 	)
-	multiEntry := mkConfig(
-		[]configv1.ConfigVar{mkVar("key0", "mysecret", "key0"), mkVar("key1", "mysecret", "key1")},
-		blob("/", `{"interface":[
-			{"name":"eth0","auth":{"hash":"${vars.key0}"}},
-			{"name":"eth1","auth":{"hash":"${vars.key1}"}}
-		]}`),
-	)
-
 	hashOf := func(c *configv1.Config) string {
 		h, err := c.Spec.GetHash()
 		if err != nil {
-			t.Fatalf("GetHash: %v", err)
+			t.Fatal(err)
 		}
 		return h
 	}
-
-	// Real keyring, primary "v1". Payload KeyID "v1" is current; anything else
-	// (or empty) reads as needing re-encryption.
+	fp := func(v string) string { return configv1.Fingerprint([]byte(v)) }
+	current := configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("ct")}
 	kr := newTestKeyRing(t, "v1", "v1")
 
 	cases := []struct {
-		name string
-		cfg  *configv1.Config
-
-		hasExisting     bool
-		existingHash    string            // ConfigHash stored on the existing SC
-		storedKeyHashes map[string]string // SecretKeyHashes stored on the existing SC
-		payloadKeyID    string            // KeyID stored on the existing payload
-
-		secrets []client.Object // Secrets present in the cluster
-
-		want changeResult
+		name     string
+		existing *configv1.SensitiveConfigSpec // nil: no SensitiveConfig
+		secrets  []client.Object
+		want     decision
 	}{
 		{
-			name:        "no existing SC -> configChanged",
-			cfg:         singleEntry,
-			hasExisting: false,
-			want:        changeResult{configChanged: true},
+			name: "no SensitiveConfig -> resolve",
+			want: decision{action: actionResolve, why: reasons{config: true}},
 		},
 		{
-			name:            "single entry, nothing changed",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    hashOf(singleEntry),
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "v1",
-			secrets:         []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
-			want:            changeResult{},
+			name:     "nothing changed -> none",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: current},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
+			want:     decision{action: actionNone},
 		},
 		{
-			name:            "config hash differs -> configChanged short-circuits secret check",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    "STALE_HASH",
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "v1",
-			// The secret value also differs, but secretChanged stays false: the
-			// secret check is skipped when configChanged is already true. So a
-			// false secretChanged here means "not checked", not "unchanged".
-			secrets: []client.Object{mkSecret("mysecret", map[string]string{"key0": "CHANGED"})},
-			want:    changeResult{configChanged: true},
+			name:     "config changed -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: "STALE", SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: current},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
+			want:     decision{action: actionResolve, why: reasons{config: true}},
 		},
 		{
-			name:            "secret value changed",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    hashOf(singleEntry),
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "v1",
-			secrets:         []client.Object{mkSecret("mysecret", map[string]string{"key0": "NEWVAL"})},
-			want:            changeResult{secretChanged: true},
+			name:     "secret value changed -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: current},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "NEW"})},
+			want:     decision{action: actionResolve, why: reasons{secret: true}},
 		},
 		{
-			name:         "multiple entries, one secret changed",
-			cfg:          multiEntry,
-			hasExisting:  true,
-			existingHash: hashOf(multiEntry),
-			storedKeyHashes: map[string]string{
-				"mysecret/key0": sha256hex([]byte("val0")),
-				"mysecret/key1": sha256hex([]byte("val1")),
-			},
-			payloadKeyID: "v1",
-			secrets: []client.Object{mkSecret("mysecret", map[string]string{
-				"key0": "val0",    // unchanged
-				"key1": "CHANGED", // changed
-			})},
-			want: changeResult{secretChanged: true},
+			name:     "secret deleted -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: current},
+			want:     decision{action: actionResolve, why: reasons{secret: true}},
 		},
 		{
-			name:         "multiple entries, all secrets unchanged",
-			cfg:          multiEntry,
-			hasExisting:  true,
-			existingHash: hashOf(multiEntry),
-			storedKeyHashes: map[string]string{
-				"mysecret/key0": sha256hex([]byte("val0")),
-				"mysecret/key1": sha256hex([]byte("val1")),
-			},
-			payloadKeyID: "v1",
-			secrets: []client.Object{mkSecret("mysecret", map[string]string{
-				"key0": "val0",
-				"key1": "val1",
-			})},
-			want: changeResult{},
+			// Review #583 item 6: an absent key used to hash like an empty value.
+			name:     "empty-valued key removed -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("")}, Payload: current},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"other": "x"})},
+			want:     decision{action: actionResolve, why: reasons{secret: true}},
 		},
 		{
-			name:            "secret deleted -> secretChanged",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    hashOf(singleEntry),
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "v1",
-			secrets:         nil, // secret absent from the cluster
-			want:            changeResult{secretChanged: true},
+			name:     "keyring rotated only -> reencrypt",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: configv1.EncryptedPayload{KeyID: "v0", PlainHash: "ph", Data: []byte("ct")}},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
+			want:     decision{action: actionReencrypt, why: reasons{keyring: true}},
 		},
 		{
-			name:            "keyring rotated only",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    hashOf(singleEntry),
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "v0", // not the current primary
-			secrets:         []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
-			want:            changeResult{keyringChanged: true},
+			name:     "config changed and keyring rotated -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: "STALE", Payload: configv1.EncryptedPayload{KeyID: "v0", PlainHash: "ph", Data: []byte("ct")}},
+			want:     decision{action: actionResolve, why: reasons{config: true}},
+		},
+		// Review #583 item 1: incomplete payloads used to be skipped or requeued forever.
+		{
+			name:     "empty payload -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry)},
+			want:     decision{action: actionResolve, why: reasons{keyring: true}},
 		},
 		{
-			name:            "empty payload KeyID reads as keyring change",
-			cfg:             singleEntry,
-			hasExisting:     true,
-			existingHash:    hashOf(singleEntry),
-			storedKeyHashes: map[string]string{"mysecret/key0": sha256hex([]byte("val0"))},
-			payloadKeyID:    "", // old/always-encrypt-migration payload
-			secrets:         []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
-			want:            changeResult{keyringChanged: true},
+			name:     "payload without key ID -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), Payload: configv1.EncryptedPayload{PlainHash: "ph", Data: []byte("ct")}},
+			want:     decision{action: actionResolve, why: reasons{keyring: true}},
 		},
 		{
-			name:         "config changed AND keyring rotated",
-			cfg:          multiEntry,
-			hasExisting:  true,
-			existingHash: "STALE_HASH",
-			storedKeyHashes: map[string]string{
-				"mysecret/key0": sha256hex([]byte("val0")),
-				"mysecret/key1": sha256hex([]byte("val1")),
-			},
-			payloadKeyID: "v0",
-			secrets:      []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0", "key1": "val1"})},
-			want:         changeResult{configChanged: true, keyringChanged: true},
+			name:     "payload without plain hash -> resolve",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), Payload: configv1.EncryptedPayload{KeyID: "v1", Data: []byte("ct")}},
+			want:     decision{action: actionResolve, why: reasons{keyring: true}},
 		},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newTestReconciler(t, kr, tt.secrets...)
-
-			existing := &configv1.SensitiveConfig{
-				Spec: configv1.SensitiveConfigSpec{
-					ConfigHash:      tt.existingHash,
-					SecretKeyHashes: tt.storedKeyHashes,
-					Payload:         configv1.EncryptedPayload{KeyID: tt.payloadKeyID},
-				},
+			var existing *configv1.SensitiveConfig
+			if tt.existing != nil {
+				existing = &configv1.SensitiveConfig{Spec: *tt.existing}
 			}
-
-			got, _, err := r.detectChange(context.Background(), tt.cfg, existing, tt.hasExisting)
+			got, err := r.decide(context.Background(), singleEntry, existing, newSecretLoader(r.apiReader, testNS))
 			if err != nil {
-				t.Fatalf("detectChange: %v", err)
+				t.Fatalf("decide: %v", err)
 			}
 			if got != tt.want {
-				t.Errorf("got %+v, want %+v", got, tt.want)
+				t.Errorf("got %+v (%s), want %+v (%s)", got, got.action, tt.want, tt.want.action)
 			}
 		})
+	}
+}
+
+func Test_decideTransientSecretError(t *testing.T) {
+	kr := newTestKeyRing(t, "v1", "v1")
+	cfg := mkConfig([]configv1.ConfigVar{mkVar("pw", "mysecret", "key0")}, blob("/", `{"a":"${vars.pw}"}`))
+	h, err := cfg.Spec.GetHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing := &configv1.SensitiveConfig{Spec: configv1.SensitiveConfigSpec{
+		ConfigHash:      h,
+		SecretKeyHashes: map[string]string{"mysecret/key0": "h"},
+		Payload:         configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("ct")},
+	}}
+	failing := readerFunc(func(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
+		return errors.New("apiserver unavailable")
+	})
+	r := &reconciler{keyring: kr}
+	if _, err := r.decide(context.Background(), cfg, existing, newSecretLoader(failing, testNS)); err == nil {
+		t.Fatal("a transient Secret read error was treated as a change instead of returned")
 	}
 }

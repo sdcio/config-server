@@ -18,6 +18,7 @@ package configresolver
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sort"
 	"testing"
@@ -25,11 +26,12 @@ import (
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
-	"github.com/sdcio/config-server/pkg/reconcilers/resource"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 // withMeta sets the fields the reconciler relies on beyond mkConfig.
@@ -103,26 +105,60 @@ func Test_conditionUnchanged(t *testing.T) {
 	}
 }
 
-func Test_save(t *testing.T) {
+func ownedSC(cfg *configv1.Config, spec configv1.SensitiveConfigSpec) *configv1.SensitiveConfig {
+	return &configv1.SensitiveConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: cfg.Name, Namespace: cfg.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				*metav1.NewControllerRef(cfg, configv1.SchemeGroupVersion.WithKind(configv1.ConfigKind)),
+			},
+		},
+		Spec: spec,
+	}
+}
+
+func getSC(t *testing.T, r *reconciler, key client.ObjectKey) *configv1.SensitiveConfig {
+	t.Helper()
+	sc := &configv1.SensitiveConfig{}
+	if err := r.client.Get(context.Background(), key, sc); err != nil {
+		t.Fatalf("get SensitiveConfig: %v", err)
+	}
+	return sc
+}
+
+// resolverCondition returns the Config's ConfigResolverReady condition and
+// whether it is set. GetCondition alone cannot tell: for a missing type it
+// returns a placeholder with Status False.
+func resolverCondition(t *testing.T, r *reconciler, key client.ObjectKey) (condv1.Condition, bool) {
+	t.Helper()
+	cfg := &configv1.Config{}
+	if err := r.client.Get(context.Background(), key, cfg); err != nil {
+		t.Fatalf("get Config: %v", err)
+	}
+	return cfg.GetCondition(configv1.ConditionTypeConfigResolverReady),
+		cfg.Status.HasCondition(configv1.ConditionTypeConfigResolverReady)
+}
+
+func Test_persist(t *testing.T) {
 	ctx := context.Background()
 	kr := newTestKeyRing(t, "v1", "v1")
 	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
 		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
-	out := resolveOutput{
-		payload:         configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("x")},
-		secretKeyHashes: map[string]string{"creds/password": "h"},
-		sensitivePaths:  []string{"/system/password"},
+	spec := configv1.SensitiveConfigSpec{
+		Priority:        10,
+		Generation:      3,
+		ConfigHash:      "cfghash",
+		SecretKeyHashes: map[string]string{"creds/password": "h"},
+		Payload:         configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("x")},
+		SensitivePaths:  []string{"/system/password"},
 	}
 
 	t.Run("create sets owner, labels, annotations and spec", func(t *testing.T) {
 		r := newTestReconciler(t, kr, cfg)
-		if err := r.save(ctx, cfg, out, "cfghash", changeResult{configChanged: true}, nil, false); err != nil {
-			t.Fatalf("save: %v", err)
+		if err := r.persist(ctx, cfg, nil, spec, reasons{config: true}); err != nil {
+			t.Fatalf("persist: %v", err)
 		}
-		sc := &configv1.SensitiveConfig{}
-		if err := r.client.Get(ctx, client.ObjectKeyFromObject(cfg), sc); err != nil {
-			t.Fatalf("get: %v", err)
-		}
+		sc := getSC(t, r, client.ObjectKeyFromObject(cfg))
 		if !metav1.IsControlledBy(sc, cfg) {
 			t.Error("SensitiveConfig is not controlled by the Config")
 		}
@@ -132,48 +168,45 @@ func Test_save(t *testing.T) {
 		if sc.Annotations[config.AnnotationConfigChanged] != "true" || sc.Annotations[config.AnnotationSecretChanged] != "false" {
 			t.Errorf("annotations = %v", sc.Annotations)
 		}
-		want := configv1.SensitiveConfigSpec{
-			Priority:        10,
-			Generation:      3,
-			ConfigHash:      "cfghash",
-			SecretKeyHashes: out.secretKeyHashes,
-			Payload:         out.payload,
-			SensitivePaths:  out.sensitivePaths,
-		}
-		if !reflect.DeepEqual(sc.Spec, want) {
-			t.Errorf("spec = %+v\nwant %+v", sc.Spec, want)
+		if !reflect.DeepEqual(sc.Spec, spec) {
+			t.Errorf("spec = %+v\nwant %+v", sc.Spec, spec)
 		}
 	})
 
 	t.Run("update keeps finalizers and foreign labels", func(t *testing.T) {
-		existing := &configv1.SensitiveConfig{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: cfg.Name, Namespace: cfg.Namespace,
-				Labels:     map[string]string{"keep": "me", config.EncryptionKeyIDKey: "v0"},
-				Finalizers: []string{"targetconfig.config.sdcio.dev/finalizer"},
-			},
-			Spec: configv1.SensitiveConfigSpec{ConfigHash: "old"},
-		}
+		existing := ownedSC(cfg, configv1.SensitiveConfigSpec{ConfigHash: "old"})
+		existing.Labels = map[string]string{"keep": "me", config.EncryptionKeyIDKey: "v0"}
+		existing.Finalizers = []string{"targetconfig.config.sdcio.dev/finalizer"}
 		r := newTestReconciler(t, kr, cfg, existing)
-		cur := &configv1.SensitiveConfig{}
-		if err := r.client.Get(ctx, client.ObjectKeyFromObject(existing), cur); err != nil {
-			t.Fatal(err)
+
+		cur := getSC(t, r, client.ObjectKeyFromObject(existing))
+		if err := r.persist(ctx, cfg, cur, spec, reasons{secret: true}); err != nil {
+			t.Fatalf("persist: %v", err)
 		}
-		if err := r.save(ctx, cfg, out, "cfghash", changeResult{secretChanged: true}, cur, true); err != nil {
-			t.Fatalf("save: %v", err)
-		}
-		got := &configv1.SensitiveConfig{}
-		if err := r.client.Get(ctx, client.ObjectKeyFromObject(existing), got); err != nil {
-			t.Fatal(err)
-		}
+		got := getSC(t, r, client.ObjectKeyFromObject(existing))
 		if got.Spec.ConfigHash != "cfghash" || got.Labels[config.EncryptionKeyIDKey] != "v1" {
 			t.Errorf("not updated: hash=%q keyid=%q", got.Spec.ConfigHash, got.Labels[config.EncryptionKeyIDKey])
 		}
-		if got.Labels["keep"] != "me" {
-			t.Error("foreign label dropped")
+		if got.Labels["keep"] != "me" || len(got.Finalizers) != 1 {
+			t.Errorf("labels = %v, finalizers = %v", got.Labels, got.Finalizers)
 		}
-		if len(got.Finalizers) != 1 {
-			t.Errorf("finalizers = %v, want the consumer's finalizer kept", got.Finalizers)
+	})
+
+	// Review #583 item 5: save used to overwrite a SensitiveConfig it did not own.
+	t.Run("refuses to update a SensitiveConfig it does not control", func(t *testing.T) {
+		foreign := &configv1.SensitiveConfig{
+			ObjectMeta: metav1.ObjectMeta{Name: cfg.Name, Namespace: cfg.Namespace},
+			Spec:       configv1.SensitiveConfigSpec{ConfigHash: "foreign"},
+		}
+		r := newTestReconciler(t, kr, cfg, foreign)
+		cur := getSC(t, r, client.ObjectKeyFromObject(foreign))
+
+		err := r.persist(ctx, cfg, cur, spec, reasons{config: true})
+		if !errors.Is(err, errNotOwned) {
+			t.Fatalf("err = %v, want errNotOwned", err)
+		}
+		if got := getSC(t, r, client.ObjectKeyFromObject(foreign)); got.Spec.ConfigHash != "foreign" {
+			t.Fatal("unowned SensitiveConfig was overwritten")
 		}
 	})
 }
@@ -181,36 +214,39 @@ func Test_save(t *testing.T) {
 func Test_cleanup(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("deletes the SensitiveConfig it owns", func(t *testing.T) {
+	t.Run("deletes the SensitiveConfig it controls", func(t *testing.T) {
 		cfg := withMeta(mkConfig(nil), "cfg1")
-		sc := &configv1.SensitiveConfig{ObjectMeta: metav1.ObjectMeta{
-			Name: cfg.Name, Namespace: cfg.Namespace,
-			OwnerReferences: []metav1.OwnerReference{
-				*metav1.NewControllerRef(cfg, configv1.SchemeGroupVersion.WithKind(configv1.ConfigKind)),
-			},
-		}}
+		sc := ownedSC(cfg, configv1.SensitiveConfigSpec{})
 		r := newTestReconciler(t, nil, cfg, sc)
-		if err := r.cleanup(ctx, cfg, sc, true); err != nil {
+		if err := r.cleanup(ctx, cfg, sc); err != nil {
 			t.Fatalf("cleanup: %v", err)
 		}
 		err := r.client.Get(ctx, client.ObjectKeyFromObject(sc), &configv1.SensitiveConfig{})
-		if resource.IgnoreNotFound(err) != nil || err == nil {
+		if !apierrors.IsNotFound(err) {
 			t.Fatalf("SensitiveConfig still present (err=%v)", err)
 		}
 	})
 
-	t.Run("leaves a SensitiveConfig it does not own", func(t *testing.T) {
+	t.Run("leaves a SensitiveConfig it does not control", func(t *testing.T) {
 		cfg := withMeta(mkConfig(nil), "cfg1")
 		sc := &configv1.SensitiveConfig{ObjectMeta: metav1.ObjectMeta{Name: cfg.Name, Namespace: cfg.Namespace}}
 		r := newTestReconciler(t, nil, cfg, sc)
-		if err := r.cleanup(ctx, cfg, sc, true); err != nil {
+		if err := r.cleanup(ctx, cfg, sc); err != nil {
 			t.Fatalf("cleanup: %v", err)
 		}
-		if err := r.client.Get(ctx, client.ObjectKeyFromObject(sc), &configv1.SensitiveConfig{}); err != nil {
-			t.Fatalf("unowned SensitiveConfig was deleted: %v", err)
+		getSC(t, r, client.ObjectKeyFromObject(sc))
+	})
+
+	t.Run("no SensitiveConfig, no condition: nothing to do", func(t *testing.T) {
+		cfg := withMeta(mkConfig(nil), "cfg1")
+		r := newTestReconciler(t, nil, cfg)
+		if err := r.cleanup(ctx, cfg, nil); err != nil {
+			t.Fatalf("cleanup: %v", err)
 		}
 	})
 }
+
+// ── Reconcile ─────────────────────────────────────────────────────────────────
 
 // A Config without vars, never resolved: Reconcile writes nothing at all. This
 // is the path every existing Config takes if the resolver is enabled.
@@ -240,6 +276,124 @@ func Test_Reconcile_configWithoutVarsIsNoop(t *testing.T) {
 	}
 	if len(scs.Items) != 0 {
 		t.Errorf("SensitiveConfigs created: %d", len(scs.Items))
+	}
+}
+
+func Test_Reconcile_firstResolution(t *testing.T) {
+	ctx := context.Background()
+	kr := newTestKeyRing(t, "v1", "v1")
+	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+	r := newTestReconciler(t, kr, cfg, mkSecret("creds", map[string]string{"password": "s3cret"}))
+	key := client.ObjectKeyFromObject(cfg)
+
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	sc := getSC(t, r, key)
+	mustJSONEqual(t, decryptBlobs(t, kr, sc.Spec.Payload)[0].Value.Raw, `{"password":"s3cret"}`)
+	if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionTrue || cond.ObservedGeneration != cfg.Generation {
+		t.Fatalf("condition = %+v, want True for generation %d", cond, cfg.Generation)
+	}
+}
+
+// Review #583 test request: a payload on a retired key goes through Reconcile
+// to full resolution under the current primary.
+func Test_Reconcile_retiredKeyFallsBackToResolution(t *testing.T) {
+	ctx := context.Background()
+	kr := newTestKeyRing(t, "v2", "v2") // v1 is retired
+	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+	configHash, err := cfg.Spec.GetHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Up to date in every way except the key: decide picks re-encryption.
+	existing := ownedSC(cfg, configv1.SensitiveConfigSpec{
+		Generation:      cfg.Generation,
+		ConfigHash:      configHash,
+		SecretKeyHashes: map[string]string{"creds/password": configv1.Fingerprint([]byte("s3cret"))},
+		Payload:         configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("undecryptable")},
+	})
+	r := newTestReconciler(t, kr, cfg, existing, mkSecret("creds", map[string]string{"password": "s3cret"}))
+	key := client.ObjectKeyFromObject(cfg)
+
+	res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	if err != nil || res != (ctrl.Result{}) {
+		t.Fatalf("Reconcile = %+v, %v", res, err)
+	}
+	sc := getSC(t, r, key)
+	if sc.Spec.Payload.KeyID != "v2" || sc.Labels[config.EncryptionKeyIDKey] != "v2" {
+		t.Fatalf("payload key = %q, label = %q; want v2", sc.Spec.Payload.KeyID, sc.Labels[config.EncryptionKeyIDKey])
+	}
+	mustJSONEqual(t, decryptBlobs(t, kr, sc.Spec.Payload)[0].Value.Raw, `{"password":"s3cret"}`)
+	if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionTrue {
+		t.Fatalf("condition = %+v, want True", cond)
+	}
+}
+
+// Review #583 items 3 and 4: a SensitiveConfig read error is retried, and only
+// Configs with vars get a resolver condition.
+func Test_Reconcile_sensitiveConfigReadError(t *testing.T) {
+	ctx := context.Background()
+	failSCGet := interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*configv1.SensitiveConfig); ok {
+				return errors.New("apiserver unavailable")
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	}
+
+	t.Run("config with vars: error returned and condition False", func(t *testing.T) {
+		cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+			blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+		r := newTestReconcilerWithFuncs(t, newTestKeyRing(t, "v1", "v1"), failSCGet, cfg)
+		key := client.ObjectKeyFromObject(cfg)
+
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err == nil {
+			t.Fatal("Reconcile swallowed a transient error; the request would not be retried")
+		}
+		if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionFalse {
+			t.Fatalf("condition = %+v, want False", cond)
+		}
+	})
+
+	t.Run("config without vars: error returned, no condition", func(t *testing.T) {
+		cfg := withMeta(mkConfig(nil, blob("/system", `{"hostname":"r1"}`)), "plain")
+		r := newTestReconcilerWithFuncs(t, newTestKeyRing(t, "v1", "v1"), failSCGet, cfg)
+		key := client.ObjectKeyFromObject(cfg)
+
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err == nil {
+			t.Fatal("Reconcile swallowed a transient error")
+		}
+		if cond, ok := resolverCondition(t, r, key); ok {
+			t.Fatalf("Config without vars got a resolver condition: %+v", cond)
+		}
+	})
+}
+
+func Test_Reconcile_unownedSensitiveConfigIsReported(t *testing.T) {
+	ctx := context.Background()
+	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+	foreign := &configv1.SensitiveConfig{
+		ObjectMeta: metav1.ObjectMeta{Name: cfg.Name, Namespace: cfg.Namespace},
+		Spec:       configv1.SensitiveConfigSpec{ConfigHash: "foreign"},
+	}
+	r := newTestReconciler(t, newTestKeyRing(t, "v1", "v1"), cfg, foreign,
+		mkSecret("creds", map[string]string{"password": "s3cret"}))
+	key := client.ObjectKeyFromObject(cfg)
+
+	res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	if err != nil || res.RequeueAfter != requeueOnResolutionFailure {
+		t.Fatalf("Reconcile = %+v, %v; want RequeueAfter %s", res, err, requeueOnResolutionFailure)
+	}
+	if got := getSC(t, r, key); got.Spec.ConfigHash != "foreign" {
+		t.Fatal("unowned SensitiveConfig was overwritten")
+	}
+	if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionFalse {
+		t.Fatalf("condition = %+v, want False", cond)
 	}
 }
 
