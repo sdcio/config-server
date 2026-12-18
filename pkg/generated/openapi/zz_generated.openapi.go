@@ -53,6 +53,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/sdcio/config-server/apis/config/v1.DeviationSpec":                     schema_config_server_apis_config_v1_DeviationSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.DeviationStatus":                   schema_config_server_apis_config_v1_DeviationStatus(ref),
 		"github.com/sdcio/config-server/apis/config/v1.DiscoveryInfo":                     schema_config_server_apis_config_v1_DiscoveryInfo(ref),
+		"github.com/sdcio/config-server/apis/config/v1.EncryptedPayload":                  schema_config_server_apis_config_v1_EncryptedPayload(ref),
 		"github.com/sdcio/config-server/apis/config/v1.Lifecycle":                         schema_config_server_apis_config_v1_Lifecycle(ref),
 		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfig":                   schema_config_server_apis_config_v1_SensitiveConfig(ref),
 		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData":               schema_config_server_apis_config_v1_SensitiveConfigData(ref),
@@ -1401,6 +1402,43 @@ func schema_config_server_apis_config_v1_DiscoveryInfo(ref common.ReferenceCallb
 						},
 					},
 				},
+			},
+		},
+	}
+}
+
+func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "EncryptedPayload is the encrypted envelope shared by SensitiveConfig and TargetSnapshot. It is produced and consumed by pkg/keyring.\n\nOnly the ciphertext is secret. KeyID and PlainHash are stored in clear so that key rotation and change detection work without decrypting.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"keyID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "KeyID identifies which key in the keyring was used for encryption. Used to detect key rotation without decryption.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"plainHash": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PlainHash is a SHA-256 hash of the plaintext before encryption. Stored in clear for efficient change detection without decryption.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"data": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Data contains the AES-GCM encrypted, JSON-marshaled payload.",
+							Type:        []string{"string"},
+							Format:      "byte",
+						},
+					},
+				},
+				Required: []string{"keyID", "plainHash", "data"},
 			},
 		},
 	}
