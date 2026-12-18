@@ -85,6 +85,9 @@ spec:
         #  mountPath: /schemas
         - name: workspace-store
           mountPath: /workspace
+        - name: keyring
+          mountPath: /etc/sdc/keyring # directory: NOT subPath, or rotation stops working
+          readOnly: true
       volumes:
       #- name: schema-store # yang file from git
       #  persistentVolumeClaim:
@@ -92,3 +95,10 @@ spec:
       - name: workspace-store # git workspace
         persistentVolumeClaim:
           claimName: pvc-workspace-store
+      - name: keyring # optional: AES keys for sensitive config, see hack/keyring-secret.sh
+        secret:
+          secretName: config-keyring
+          # 0440: group-readable, so the non-root user can read it through
+          # fsGroup without relying on kubelet adjusting the mode.
+          defaultMode: 0440
+          optional: true

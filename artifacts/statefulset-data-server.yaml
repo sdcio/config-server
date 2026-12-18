@@ -69,6 +69,9 @@ spec:
         volumeMounts:
         - name: schema-store
           mountPath: /schemas
+        - name: keyring
+          mountPath: /etc/sdc/keyring # directory: NOT subPath, or rotation stops working
+          readOnly: true
       - name: data-server
         image: input.context[0].data.dataServerImage
         imagePullPolicy: Always
@@ -101,4 +104,10 @@ spec:
       - name: schema-store # yang file from git
         persistentVolumeClaim:
           claimName: pvc-schema-store
-
+      - name: keyring # optional: AES keys for sensitive config, see hack/keyring-secret.sh
+        secret:
+          secretName: config-keyring
+          # 0440: group-readable, so the non-root user can read it through
+          # fsGroup without relying on kubelet adjusting the mode.
+          defaultMode: 0440
+          optional: true
