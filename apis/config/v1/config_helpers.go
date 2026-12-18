@@ -19,7 +19,6 @@ package v1
 import (
 	"crypto/sha1"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -150,18 +149,6 @@ func GetConfigFromFile(path string) (*Config, error) {
 // applied through a resolved SensitiveConfig rather than as written.
 func (r *ConfigSpec) HasVars() bool {
 	return len(r.Vars) > 0
-}
-
-// ConvertConfigFieldSelector is the schema conversion function for normalizing the FieldSelector for Config
-func ConvertConfigFieldSelector(label, value string) (internalLabel, internalValue string, err error) {
-	switch label {
-	case "metadata.name":
-		return label, value, nil
-	case "metadata.namespace":
-		return label, value, nil
-	default:
-		return "", "", fmt.Errorf("%q is not a known field selector", label)
-	}
 }
 
 func (r *Config) CalculateHash() ([sha1.Size]byte, error) {
