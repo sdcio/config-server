@@ -17,10 +17,7 @@ limitations under the License.
 package v1
 
 import (
-	"context"
 	"crypto/sha1"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -28,7 +25,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/henderiw/logger/log"
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	"github.com/sdcio/config-server/pkg/testhelper"
@@ -148,29 +144,6 @@ func GetConfigFromFile(path string) (*Config, error) {
 		return nil, err
 	}
 	return obj, nil
-}
-
-// GetShaSum calculates the shasum of the confgiSpec
-func (r *ConfigSpec) GetShaSum(ctx context.Context) [20]byte {
-	log := log.FromContext(ctx)
-	appliedSpec, err := json.Marshal(r)
-	if err != nil {
-		log.Error("cannot marshal appliedConfig", "error", err)
-		return [20]byte{}
-	}
-	return sha1.Sum(appliedSpec)
-}
-
-// GetHash returns the SHA-256 (hex) of the whole spec, Vars included. The
-// resolver records it on the SensitiveConfig to detect that the Config changed;
-// any spec input that affects the resolved output must be part of this hash.
-func (r *ConfigSpec) GetHash() (string, error) {
-	raw, err := json.Marshal(r)
-	if err != nil {
-		return "", fmt.Errorf("marshal config spec: %w", err)
-	}
-	h := sha256.Sum256(raw)
-	return hex.EncodeToString(h[:]), nil
 }
 
 // HasVars reports whether the spec declares any variables, i.e. whether it is

@@ -19,10 +19,7 @@ package config
 import (
 	"context"
 	"crypto/sha1"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,24 +144,6 @@ func (r *ConfigSpec) GetShaSum(ctx context.Context) [20]byte {
 		return [20]byte{}
 	}
 	return sha1.Sum(appliedSpec)
-}
-
-// GetHash returns the SHA-256 (hex) of the whole spec, Vars included. The
-// resolver records it on the SensitiveConfig to detect that the Config changed;
-// any spec input that affects the resolved output must be part of this hash.
-func (r *ConfigSpec) GetHash() (string, error) {
-	raw, err := json.Marshal(r)
-	if err != nil {
-		return "", fmt.Errorf("marshal config spec: %w", err)
-	}
-	h := sha256.Sum256(raw)
-	return hex.EncodeToString(h[:]), nil
-}
-
-// HasVars reports whether the spec declares any variables, i.e. whether it is
-// applied through a resolved SensitiveConfig rather than as written.
-func (r *ConfigSpec) HasVars() bool {
-	return len(r.Vars) > 0
 }
 
 func (r *Config) GetOwnerReference() metav1.OwnerReference {

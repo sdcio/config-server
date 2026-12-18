@@ -17,7 +17,6 @@ limitations under the License.
 package v1
 
 import (
-	"encoding/json"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -56,80 +55,5 @@ func varSpec(secretKey string) ConfigSpec {
 				Key:                  secretKey,
 			},
 		}},
-	}
-}
-
-func TestConfigSpecGetHash(t *testing.T) {
-	a, b := varSpec("password"), varSpec("password")
-	ha, err := a.GetHash()
-	if err != nil {
-		t.Fatal(err)
-	}
-	hb, err := b.GetHash()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ha != hb {
-		t.Fatal("equal specs hash differently")
-	}
-	if len(ha) != 64 {
-		t.Fatalf("hash %q is not hex SHA-256", ha)
-	}
-
-	// Vars are an input to the resolved output, so they must be in the hash:
-	// pointing a variable at another Secret key must change it.
-	c := varSpec("other-key")
-	hc, err := c.GetHash()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hc == ha {
-		t.Fatal("changing a var's secretRef did not change the hash")
-	}
-
-	d := varSpec("password")
-	d.Vars = nil
-	hd, err := d.GetHash()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hd == ha {
-		t.Fatal("removing vars did not change the hash")
-	}
-	if d.HasVars() {
-		t.Fatal("HasVars = true for a spec without vars")
-	}
-}
-
-// A Config without vars must serialize exactly as before vars existed, so
-// GetShaSum and stored appliedConfig comparisons are unaffected on upgrade.
-func TestConfigSpecWithoutVarsOmitsField(t *testing.T) {
-	spec := varSpec("password")
-	spec.Vars = nil
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Check the top-level keys, not the raw string: blob values may contain
-	// ${vars.<name>} references.
-	fields := map[string]json.RawMessage{}
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := fields["vars"]; ok {
-		t.Fatalf("spec without vars marshals a vars field: %s", raw)
-	}
-
-	// And with vars set, the field is present.
-	raw, err = json.Marshal(varSpec("password"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields = map[string]json.RawMessage{}
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := fields["vars"]; !ok {
-		t.Fatalf("spec with vars does not marshal a vars field: %s", raw)
 	}
 }

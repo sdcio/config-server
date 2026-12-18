@@ -322,12 +322,16 @@ func (r *Config) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) 
 
 func (r *Config) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
 	allErrs := ValidateTargetKey(obj)
-	if obj.(*Config).Spec.Priority < 2 {
+	cfg := obj.(*Config)
+	if cfg.Spec.Priority < 2 {
 		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "priority"), obj, "priority should be bigger 2"))
 	}
+	allErrs = append(allErrs, ValidateConfigVars(cfg.Spec.Vars, field.NewPath("spec", "vars"))...)
 	return allErrs
 }
 
 func (r *Config) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
-	return ValidateTargetKeyUpdate(obj, old)
+	allErrs := ValidateTargetKeyUpdate(obj, old)
+	allErrs = append(allErrs, ValidateConfigVars(obj.(*Config).Spec.Vars, field.NewPath("spec", "vars"))...)
+	return allErrs
 }
