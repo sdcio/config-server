@@ -25,6 +25,10 @@ import (
 const (
 	// Config related conditions, see below
 	ConditionTypeConfigReady condv1.ConditionType = "ConfigReady"
+	// ConditionTypeConfigResolverReady reports whether the Config's vars were
+	// resolved into its SensitiveConfig. Only set on Configs with spec.vars,
+	// by the resolver.
+	ConditionTypeConfigResolverReady condv1.ConditionType = "ConfigResolverReady"
 
 	// Target relation conditions
 	ConditionTypeTargetDiscoveryReady condv1.ConditionType = "TargetDiscoveryReady"
@@ -231,4 +235,21 @@ var LegacyTargetConditionTypes = []condv1.ConditionType{
 	ConditionTypeTargetDatastoreReady,
 	ConditionTypeTargetConnectionReady,
 	ConditionTypeTargetConfigRecoveryReady,
+}
+
+// ConfigResolverReady returns the ConfigResolverReady=True condition: the vars
+// of the given Config generation are resolved into its SensitiveConfig.
+func ConfigResolverReady(generation int64) condv1.Condition {
+	c := condv1.NewCondition(ConditionTypeConfigResolverReady, metav1.ConditionTrue, condv1.ConditionReasonReady, "")
+	c.ObservedGeneration = generation
+	return c
+}
+
+// ConfigResolverFailed returns the ConfigResolverReady=False condition: the
+// vars of the given generation could not be resolved, for the reason in msg.
+// The last successfully resolved SensitiveConfig is kept.
+func ConfigResolverFailed(generation int64, msg string) condv1.Condition {
+	c := condv1.NewCondition(ConditionTypeConfigResolverReady, metav1.ConditionFalse, condv1.ConditionReasonFailed, msg)
+	c.ObservedGeneration = generation
+	return c
 }
