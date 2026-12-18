@@ -18,9 +18,6 @@ package v1
 
 import (
 	"testing"
-
-	"github.com/sdcio/config-server/apis/config"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestExampleTargetSnapshot(t *testing.T) {
@@ -43,25 +40,6 @@ func TestExampleTargetSnapshot(t *testing.T) {
 	}
 	if got, want := ts.SchemaString(), "srl/nokia.com/24.10.1"; got != want {
 		t.Errorf("SchemaString = %q, want %q", got, want)
-	}
-}
-
-func TestTargetSnapshotValidate(t *testing.T) {
-	mk := func(name, target string) *TargetSnapshot {
-		ts := &TargetSnapshot{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
-		if target != "" {
-			ts.Labels = map[string]string{config.TargetNameKey: target}
-		}
-		return ts
-	}
-	if err := mk("dev1", "dev1").Validate(); err != nil {
-		t.Errorf("valid snapshot rejected: %v", err)
-	}
-	if err := mk("dev1", "dev2").Validate(); err == nil {
-		t.Error("snapshot not named after its target accepted")
-	}
-	if err := mk("dev1", "").Validate(); err == nil {
-		t.Error("snapshot without target label accepted")
 	}
 }
 

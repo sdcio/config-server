@@ -14,20 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package keyring holds the AES keys used to encrypt and decrypt SensitiveConfig
-// and TargetSnapshot payloads.
-//
-// The keyring is sourced from a projected Secret volume rather than read through
-// the Kubernetes API. That keeps reading the keyring Secret out of the
-// controller's RBAC and removes any dependency on manager start ordering.
-//
-// The mount is optional. A missing keyring is not an error at load time; the
-// reconcilers that need one assert it during SetupWithManager (see
-// ctrlconfig.ControllerConfig.RequireKeyRing), so the failure names the
-// reconciler instead of surfacing as a nil keyring on the first Encrypt.
-//
-// Rotation is driven by FileWatcher (watcher.go), which reloads the keyring in
-// place when kubelet republishes the volume.
 package v1
 
 import (

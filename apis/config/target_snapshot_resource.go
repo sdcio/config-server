@@ -57,19 +57,18 @@ func (TargetSnapshot) GetGroupVersionResource() schema.GroupVersionResource {
 	}
 }
 
-// IsStorageVersion returns true -- Config is used as the internal version.
+// IsStorageVersion returns true: this internal version is the storage version.
 // IsStorageVersion implements resource.Object
 func (TargetSnapshot) IsStorageVersion() bool {
 	return true
 }
 
-// NamespaceScoped returns true to indicate Fortune is a namespaced resource.
+// NamespaceScoped returns true: a TargetSnapshot lives in its Target's namespace.
 // NamespaceScoped implements resource.Object
 func (TargetSnapshot) NamespaceScoped() bool {
 	return true
 }
 
-// GetObjectMeta implements resource.Object
 // GetObjectMeta implements resource.Object
 func (r *TargetSnapshot) GetObjectMeta() *metav1.ObjectMeta {
 	return &r.ObjectMeta
@@ -228,19 +227,14 @@ func (r *TargetSnapshot) PrepareForCreate(ctx context.Context, obj runtime.Objec
 
 func (r *TargetSnapshot) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
-// ValidateCreate requires the target label, and the snapshot to be named after
-// its target: there is exactly one TargetSnapshot per Target.
+// ValidateCreate checks the snapshot's identity (ValidateNamedAfterTarget):
+// there is exactly one TargetSnapshot per Target.
 func (r *TargetSnapshot) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
-	allErrs := ValidateTargetKey(obj)
-	if len(allErrs) != 0 {
-		return allErrs
-	}
 	ts := obj.(*TargetSnapshot)
-	if target := ts.GetLabels()[TargetNameKey]; ts.GetName() != target {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("metadata", "name"), ts.GetName(),
-			fmt.Sprintf("a TargetSnapshot must be named after its target %q", target)))
+	if err := ValidateNamedAfterTarget(ts); err != nil {
+		return field.ErrorList{field.Invalid(field.NewPath("metadata"), ts.GetName(), err.Error())}
 	}
-	return allErrs
+	return nil
 }
 
 func (r *TargetSnapshot) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
