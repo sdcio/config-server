@@ -18,6 +18,7 @@ package ctrlconfig
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -44,13 +45,15 @@ func (f *fakeAdder) Add(r manager.Runnable) error {
 	return nil
 }
 
-// writeRing writes a keyring file whose keys are all 32 bytes.
+// writeRing writes a keyring file whose keys are all 32 bytes. Each key is
+// derived from its ID, so an ID keeps the same key material across writes: the
+// keyring rejects a reload that changes the key behind an existing ID.
 func writeRing(t *testing.T, path, primary string, ids ...string) {
 	t.Helper()
 	keys := make([]string, 0, len(ids))
-	for i, id := range ids {
-		k := strings.Repeat(string(rune('a'+i)), 32)
-		keys = append(keys, fmt.Sprintf("%q:%q", id, base64.StdEncoding.EncodeToString([]byte(k))))
+	for _, id := range ids {
+		k := sha256.Sum256([]byte(id))
+		keys = append(keys, fmt.Sprintf("%q:%q", id, base64.StdEncoding.EncodeToString(k[:])))
 	}
 	raw := fmt.Sprintf(`{"primary":%q,"keys":{%s}}`, primary, strings.Join(keys, ","))
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
