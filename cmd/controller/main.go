@@ -117,6 +117,9 @@ func main() {
 	mgr_options := ctrl.Options{
 		Scheme:  runScheme,
 		Metrics: metricsServerOptions,
+		// Secrets are cached without kubectl's last-applied annotation, which
+		// can hold their values; see ctrlconfig.CacheOptions.
+		Cache: ctrlconfig.CacheOptions(),
 		Controller: config.Controller{
 			MaxConcurrentReconciles: 16,
 		},

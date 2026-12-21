@@ -86,7 +86,10 @@ type reconciler struct {
 // SetupWithManager requires a keyring, indexes Configs by the Secrets they
 // reference, and watches Configs (generation changes only, so the resolver's
 // own status writes do not re-trigger it), owned SensitiveConfigs, keyring
-// rotations and Secret metadata. Secrets themselves are read uncached.
+// rotations and Secret metadata. Secrets themselves are read uncached, and the
+// manager caches Secret metadata without kubectl's last-applied annotation (see
+// ctrlconfig.CacheOptions), so the values of a Secret applied client-side do
+// not end up in the cache either.
 func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c any) (map[schema.GroupVersionKind]chan event.GenericEvent, error) {
 	cfg, ok := c.(*ctrlconfig.ControllerConfig)
 	if !ok {
