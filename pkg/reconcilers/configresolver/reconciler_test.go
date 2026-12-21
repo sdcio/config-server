@@ -332,6 +332,42 @@ func Test_Reconcile_retiredKeyFallsBackToResolution(t *testing.T) {
 	}
 }
 
+// #579 follow-up: a payload written with key material that has since been
+// replaced under the same key ID cannot be re-encrypted, so Reconcile resolves
+// it again under the current key.
+func Test_Reconcile_replacedKeyFallsBackToResolution(t *testing.T) {
+	ctx := context.Background()
+	kr := newTestKeyRing(t, "v1", "v1")
+	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+	configHash, err := cfg.Spec.GetHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := currentPayload(t, newTestKeyRingWithKeyByte(t, "v1", 0x7f))
+	existing := ownedSC(cfg, configv1.SensitiveConfigSpec{
+		Generation:      cfg.Generation,
+		ConfigHash:      configHash,
+		SecretKeyHashes: map[string]string{"creds/password": configv1.Fingerprint([]byte("s3cret"))},
+		Payload:         stale,
+	})
+	r := newTestReconciler(t, kr, cfg, existing, mkSecret("creds", map[string]string{"password": "s3cret"}))
+	key := client.ObjectKeyFromObject(cfg)
+
+	res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	if err != nil || res != (ctrl.Result{}) {
+		t.Fatalf("Reconcile = %+v, %v", res, err)
+	}
+	sc := getSC(t, r, key)
+	if kr.NeedsReencryption(sc.Spec.Payload) {
+		t.Fatal("payload still needs re-encryption after Reconcile")
+	}
+	mustJSONEqual(t, decryptBlobs(t, kr, sc.Spec.Payload)[0].Value.Raw, `{"password":"s3cret"}`)
+	if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionTrue {
+		t.Fatalf("condition = %+v, want True", cond)
+	}
+}
+
 // Review #583 items 3 and 4: a SensitiveConfig read error is retried, and only
 // Configs with vars get a resolver condition.
 func Test_Reconcile_sensitiveConfigReadError(t *testing.T) {
@@ -399,13 +435,18 @@ func Test_Reconcile_unownedSensitiveConfigIsReported(t *testing.T) {
 
 func Test_allNeedingReencryption(t *testing.T) {
 	kr := newTestKeyRing(t, "v2", "v1", "v2")
-	mk := func(name, keyID string) *configv1.SensitiveConfig {
+	mk := func(name string, p configv1.EncryptedPayload) *configv1.SensitiveConfig {
 		return &configv1.SensitiveConfig{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS},
-			Spec:       configv1.SensitiveConfigSpec{Payload: configv1.EncryptedPayload{KeyID: keyID, Data: []byte("x")}},
+			Spec:       configv1.SensitiveConfigSpec{Payload: p},
 		}
 	}
-	r := newTestReconciler(t, kr, mk("old", "v1"), mk("current", "v2"), mk("unlabelled", ""))
+	r := newTestReconciler(t, kr,
+		mk("old", configv1.EncryptedPayload{KeyID: "v1", Data: []byte("x")}),
+		mk("current", currentPayload(t, kr)),
+		mk("unlabelled", configv1.EncryptedPayload{Data: []byte("x")}),
+		mk("replaced", currentPayload(t, newTestKeyRingWithKeyByte(t, "v2", 0x7f))),
+	)
 
 	got := r.allNeedingReencryption(context.Background(), nil)
 	var names []string
@@ -413,7 +454,7 @@ func Test_allNeedingReencryption(t *testing.T) {
 		names = append(names, req.Name)
 	}
 	sort.Strings(names)
-	if want := []string{"old", "unlabelled"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"old", "replaced", "unlabelled"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("enqueued %v, want %v", names, want)
 	}
 }

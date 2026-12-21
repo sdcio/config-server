@@ -216,8 +216,9 @@ func parseSecretKey(s string) (secretKey, error) {
 
 // reencrypt rewraps p under the current primary key and returns the new
 // payload; it writes nothing. The plaintext hash is carried over, since only
-// the wrapping key changed. A retired key surfaces as keyring.ErrUnknownKeyID,
-// which the caller handles by resolving again.
+// the wrapping key changed. A retired key surfaces as keyring.ErrUnknownKeyID
+// and a key replaced under the same ID as keyring.ErrKeyChanged; the caller
+// handles both by resolving again.
 func (r *reconciler) reencrypt(p configv1.EncryptedPayload) (configv1.EncryptedPayload, error) {
 	plain, err := r.keyring.Decrypt(p)
 	if err != nil {

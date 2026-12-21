@@ -188,11 +188,17 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			}
 			return ctrl.Result{}, r.succeed(ctx, cfg)
 		}
-		if !errors.Is(err, keyring.ErrUnknownKeyID) {
+		switch {
+		case errors.Is(err, keyring.ErrUnknownKeyID):
+			// Decrypt already re-read the keyring, so the key was retired.
+			log.Info("payload key retired, resolving again", "keyID", existing.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
+		case errors.Is(err, keyring.ErrKeyChanged):
+			// The key was replaced under the same ID; the payload cannot be decrypted.
+			log.Info("payload key material replaced, resolving again", "keyID", existing.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
+		default:
 			return ctrl.Result{}, r.fail(ctx, cfg, "cannot re-encrypt SensitiveConfig", err)
 		}
-		// Decrypt already re-read the keyring, so the key was retired: rebuild the payload from source.
-		log.Info("payload key retired, resolving again", "keyID", existing.Spec.Payload.KeyID, "primary", r.keyring.PrimaryID())
+		// Either way the payload cannot be rewrapped: rebuild it from source.
 	}
 
 	configHash, err := cfg.Spec.GetHash()

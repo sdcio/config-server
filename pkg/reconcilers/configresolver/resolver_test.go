@@ -17,6 +17,7 @@ limitations under the License.
 package configresolver
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -400,6 +401,37 @@ func newTestKeyRing(t *testing.T, primary string, keyIDs ...string) *keyring.Key
 	return kr
 }
 
+// newTestKeyRingWithKeyByte is a one-key ring whose key is b repeated: with a
+// b other than newTestKeyRing's bytes, the same key ID has other key material.
+func newTestKeyRingWithKeyByte(t *testing.T, keyID string, b byte) *keyring.KeyRing {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"primary": keyID,
+		"keys":    map[string]string{keyID: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))},
+	})
+	if err != nil {
+		t.Fatalf("marshal keyring: %v", err)
+	}
+	kr, err := keyring.NewFromBytes(raw)
+	if err != nil {
+		t.Fatalf("NewFromBytes: %v", err)
+	}
+	return kr
+}
+
+// currentPayload is a payload kr considers current: encrypted under its
+// primary, so the header carries the current version and the primary's
+// fingerprint. Its plaintext is irrelevant to change detection.
+func currentPayload(t *testing.T, kr *keyring.KeyRing) configv1.EncryptedPayload {
+	t.Helper()
+	p, err := kr.Encrypt([]byte("{}"))
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	p.PlainHash = "ph"
+	return p
+}
+
 func mkSecret(name string, data map[string]string) *corev1.Secret {
 	d := make(map[string][]byte, len(data))
 	for k, v := range data {
@@ -732,8 +764,9 @@ func Test_decide(t *testing.T) {
 		return h
 	}
 	fp := func(v string) string { return configv1.Fingerprint([]byte(v)) }
-	current := configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("ct")}
 	kr := newTestKeyRing(t, "v1", "v1")
+	current := currentPayload(t, kr)
+	replaced := currentPayload(t, newTestKeyRingWithKeyByte(t, "v1", 0x7f)) // same ID, other key
 
 	cases := []struct {
 		name     string
@@ -778,6 +811,13 @@ func Test_decide(t *testing.T) {
 		{
 			name:     "keyring rotated only -> reencrypt",
 			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: configv1.EncryptedPayload{KeyID: "v0", PlainHash: "ph", Data: []byte("ct")}},
+			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
+			want:     decision{action: actionReencrypt, why: reasons{keyring: true}},
+		},
+		{
+			// #579 follow-up: the header shows the key was replaced under the primary ID.
+			name:     "key replaced under the primary ID -> reencrypt",
+			existing: &configv1.SensitiveConfigSpec{ConfigHash: hashOf(singleEntry), SecretKeyHashes: map[string]string{"mysecret/key0": fp("val0")}, Payload: replaced},
 			secrets:  []client.Object{mkSecret("mysecret", map[string]string{"key0": "val0"})},
 			want:     decision{action: actionReencrypt, why: reasons{keyring: true}},
 		},
