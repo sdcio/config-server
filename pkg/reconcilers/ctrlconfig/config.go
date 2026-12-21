@@ -25,7 +25,6 @@ import (
 	targetmanager "github.com/sdcio/config-server/pkg/sdc/target/manager"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/discovery"
-	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 )
 
@@ -37,11 +36,11 @@ type ControllerConfig struct {
 	DataServerManager *dsmanager.DSConnManager
 	TargetManager     *targetmanager.TargetManager
 
-	// The keyring and its rotation channel are unexported: they are installed
+	// The keyring and its rotation fan-out are unexported: they are installed
 	// by SetupKeyRing and read through RequireKeyRing and KeyRotationEvents.
 	// See keyring.go in this package.
 	keyRing     *keyring.KeyRing
-	keyRotation chan event.GenericEvent
+	keyRotation *rotationFanout
 }
 
 func InitContext(ctx context.Context, controllerName string, req types.NamespacedName) context.Context {

@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/sdcio/config-server/pkg/keyring"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 )
 
@@ -184,5 +185,66 @@ func TestSetupKeyRingLoadsAndWiresRotation(t *testing.T) {
 	case <-events:
 	default:
 		t.Fatal("no event for a rotation after the sweep drained the channel")
+	}
+}
+
+// Fabian's #580 review: each caller gets its own channel, and every one of them
+// receives every rotation. With a single shared channel, two consumers would
+// split the rotations between them.
+func TestKeyRotationEventsPerCaller(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), keyring.DataKey)
+	writeRing(t, path, "key-1", "key-1")
+	c := &ControllerConfig{}
+	if err := c.SetupKeyRing(ctx, &fakeAdder{}, path); err != nil {
+		t.Fatalf("SetupKeyRing: %v", err)
+	}
+	kr, err := c.RequireKeyRing("resolver")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resolver, snapshots := c.KeyRotationEvents(), c.KeyRotationEvents()
+	if resolver == snapshots {
+		t.Fatal("two callers got the same channel")
+	}
+
+	received := func(ch <-chan event.GenericEvent) bool {
+		select {
+		case <-ch:
+			return true
+		default:
+			return false
+		}
+	}
+
+	writeRing(t, path, "key-2", "key-1", "key-2")
+	if err := kr.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !received(resolver) || !received(snapshots) {
+		t.Fatal("a rotation did not reach every subscriber")
+	}
+
+	// A subscriber that has not drained its event does not hold up the others.
+	writeRing(t, path, "key-3", "key-2", "key-3")
+	if err := kr.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !received(resolver) {
+		t.Fatal("resolver missed the second rotation")
+	}
+	writeRing(t, path, "key-4", "key-3", "key-4")
+	if err := kr.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !received(resolver) {
+		t.Fatal("resolver missed the third rotation while snapshots was behind")
+	}
+	if !received(snapshots) {
+		t.Fatal("snapshots lost its pending rotation")
+	}
+	if received(snapshots) {
+		t.Fatal("snapshots got two events; rotations should coalesce while one is pending")
 	}
 }

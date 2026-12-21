@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/henderiw/logger/log"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
@@ -55,15 +56,9 @@ func (c *ControllerConfig) SetupKeyRing(ctx context.Context, mgr RunnableAdder, 
 	}
 	log.Info("keyring loaded", "path", path, "primary", kr.PrimaryID(), "keys", kr.KeyIDs())
 
-	// Buffered depth 1: a rotation is never lost, and a sweep that has not run
-	// yet absorbs any further rotations that land before it does.
-	rotation := make(chan event.GenericEvent, 1)
+	rotation := &rotationFanout{}
 	kr.OnRotate(func(oldPrimary, newPrimary string) {
-		select {
-		case rotation <- rotationEvent():
-		default:
-			log.Info("keyring rotation sweep already pending", "from", oldPrimary, "to", newPrimary)
-		}
+		rotation.notify(ctx, oldPrimary, newPrimary)
 	})
 
 	// Interval left zero — FileWatcher falls back to its default poll interval.
@@ -73,6 +68,40 @@ func (c *ControllerConfig) SetupKeyRing(ctx context.Context, mgr RunnableAdder, 
 
 	c.keyRing, c.keyRotation = kr, rotation
 	return nil
+}
+
+// rotationFanout delivers each rotation to every subscriber. A channel hands
+// each value to exactly one receiver, so one shared channel would let only one
+// of several consumers (the resolver, a snapshot re-encryption sweep) see a
+// rotation; each subscriber gets its own.
+type rotationFanout struct {
+	mu   sync.Mutex
+	subs []chan event.GenericEvent
+}
+
+// subscribe returns a new channel that receives every rotation from now on.
+// Buffered depth 1: a rotation is never lost, and a sweep that has not run yet
+// absorbs any further rotations that land before it does.
+func (f *rotationFanout) subscribe() <-chan event.GenericEvent {
+	ch := make(chan event.GenericEvent, 1)
+	f.mu.Lock()
+	f.subs = append(f.subs, ch)
+	f.mu.Unlock()
+	return ch
+}
+
+// notify sends a rotation to every subscriber without blocking: a subscriber
+// that still has one pending keeps it.
+func (f *rotationFanout) notify(ctx context.Context, oldPrimary, newPrimary string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, ch := range f.subs {
+		select {
+		case ch <- rotationEvent():
+		default:
+			log.FromContext(ctx).Info("keyring rotation sweep already pending", "subscriber", i, "from", oldPrimary, "to", newPrimary)
+		}
+	}
 }
 
 // rotationEvent is what a rotation sends. The object is a non-nil placeholder:
@@ -98,9 +127,15 @@ func (c *ControllerConfig) RequireKeyRing(reconcilerName string) (*keyring.KeyRi
 	return c.keyRing, nil
 }
 
-// KeyRotationEvents receives an event each time the keyring primary changes,
-// coalesced while one is pending. Consume it with source.Channel. It is nil
-// when no keyring is loaded.
+// KeyRotationEvents returns a channel that receives an event each time the
+// keyring primary changes, coalesced while one is pending. Consume it with
+// source.Channel. It is nil when no keyring is loaded.
+//
+// Every call returns a new channel that gets every rotation, so each consumer
+// must call it once for itself, during setup, and not share the result.
 func (c *ControllerConfig) KeyRotationEvents() <-chan event.GenericEvent {
-	return c.keyRotation
+	if c.keyRotation == nil {
+		return nil
+	}
+	return c.keyRotation.subscribe()
 }

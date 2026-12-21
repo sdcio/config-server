@@ -19,6 +19,7 @@ package keyring
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -56,6 +57,39 @@ func TestLoad(t *testing.T) {
 		kr, err := Load(filepath.Join(dir, "missing", DataKey))
 		if err != nil || kr != nil {
 			t.Fatalf("Load = %v, %v; want nil, nil", kr, err)
+		}
+	})
+
+	t.Run("empty mount", func(t *testing.T) {
+		// What kubelet mounts for the optional volume when the Secret is
+		// missing: an empty directory, apart from its own dot entries.
+		mount := filepath.Join(dir, "empty")
+		if err := os.MkdirAll(filepath.Join(mount, "..2026_12_21_10_00_00.123"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("..2026_12_21_10_00_00.123", filepath.Join(mount, "..data")); err != nil {
+			t.Fatal(err)
+		}
+		kr, err := Load(filepath.Join(mount, DataKey))
+		if err != nil || kr != nil {
+			t.Fatalf("Load = %v, %v; want nil, nil", kr, err)
+		}
+	})
+
+	t.Run("secret with the wrong key", func(t *testing.T) {
+		mount := filepath.Join(dir, "wrongkey")
+		if err := os.MkdirAll(mount, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mount, "keyring.yaml"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kr, err := Load(filepath.Join(mount, DataKey))
+		if err == nil || kr != nil {
+			t.Fatalf("Load = %v, %v; want nil, error", kr, err)
+		}
+		if !strings.Contains(err.Error(), "keyring.yaml") || !strings.Contains(err.Error(), DataKey) {
+			t.Fatalf("error %q should name the entry found and the one expected", err)
 		}
 	})
 

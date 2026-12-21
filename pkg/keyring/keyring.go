@@ -455,18 +455,38 @@ func (kr *KeyRing) Has(keyID string) bool {
 	return ok
 }
 
-// NeedsReencryption reports whether the payload was encrypted with a key that is
-// no longer primary — i.e. it should be re-encrypted. Safe to call without
-// decrypting.
+// NeedsReencryption reports whether the payload is not in the form Encrypt
+// would write now, so it should be rewritten. It reads only the payload's key
+// ID and header and never decrypts, so it is cheap enough to run over every
+// stored payload. It returns true when:
+//
+//   - the key ID is empty (an incomplete payload);
+//   - the key ID is not the current primary (the primary rotated);
+//   - the header is missing or has an older (or unknown) format version;
+//   - the header's fingerprint does not match the primary's key material, i.e.
+//     the key was replaced under the same ID.
+//
+// Not every such payload can be re-encrypted: one written with replaced key
+// material cannot be decrypted, and Decrypt reports it with ErrKeyChanged. The
+// caller then has to rebuild the payload from its source.
 func (kr *KeyRing) NeedsReencryption(payload configv1.EncryptedPayload) bool {
 	if payload.KeyID == "" {
-		// Empty KeyID = old payload with data: null. Force re-resolution so the
-		// Resolver writes a proper encrypted payload.
 		return true
 	}
 	kr.mu.RLock()
 	defer kr.mu.RUnlock()
-	return payload.KeyID != kr.primary
+	if payload.KeyID != kr.primary {
+		return true
+	}
+	return !headerIsCurrent(payload.Data, kr.keys[kr.primary])
+}
+
+// headerIsCurrent reports whether data starts with the header sealPayload
+// writes for e: the current format version and e's fingerprint.
+func headerIsCurrent(data []byte, e keyEntry) bool {
+	return len(data) >= headerSize &&
+		data[0] == payloadV1 &&
+		hmac.Equal(data[1:headerSize], e.fp[:])
 }
 
 // Encrypt encrypts plaintext with the current primary key using AES-GCM and
