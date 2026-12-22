@@ -173,7 +173,9 @@ func main() {
 		ctrlCfg.DataServerManager = dsConnMgr
 		// mgr.Add -> calls dsConnMgr.Start(ctx)
 
-		tm := targetmanager.NewTargetManager(dsConnMgr, mgr.GetClient())
+		// Recovery replays the TargetSnapshot when a keyring is mounted, the
+		// Configs' appliedConfig otherwise.
+		tm := targetmanager.NewTargetManager(dsConnMgr, mgr.GetClient(), targetmanager.WithKeyRing(ctrlCfg.KeyRing()))
 		ctrlCfg.TargetManager = tm
 
 		promserver := prometheusserver.NewServer(&prometheusserver.Config{
