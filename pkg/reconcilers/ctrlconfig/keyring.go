@@ -127,6 +127,15 @@ func (c *ControllerConfig) RequireKeyRing(reconcilerName string) (*keyring.KeyRi
 	return c.keyRing, nil
 }
 
+// KeyRing returns the keyring, or nil when none is mounted. It is for a
+// reconciler that works without one and only does less (the targetconfig
+// transactor holds Configs with vars and keeps no TargetSnapshot); a
+// reconciler that cannot work without a keyring uses RequireKeyRing, which
+// fails its setup instead.
+func (c *ControllerConfig) KeyRing() *keyring.KeyRing {
+	return c.keyRing
+}
+
 // KeyRotationEvents returns a channel that receives an event each time the
 // keyring primary changes, coalesced while one is pending. Consume it with
 // source.Channel. It is nil when no keyring is loaded.

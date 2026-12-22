@@ -103,7 +103,9 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 	)
 	r.targetMgr = cfg.TargetManager
 	r.recorder = mgr.GetEventRecorder(reconcilerName)
-	r.transactor = targetmanager.NewTransactor(r.client)
+	// The keyring is optional here: without one, Configs with vars are held
+	// (Pending) and no TargetSnapshot is kept, see targetmanager/desired.go.
+	r.transactor = targetmanager.NewTransactor(r.client, targetmanager.WithKeyRing(cfg.KeyRing()))
 	r.notConnectedBackoff = newNotConnectedBackoff()
 
 	return nil, ctrl.NewControllerManagedBy(mgr).
@@ -126,6 +128,15 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 				EventSource:    "config-event",
 			},
 			builder.WithPredicates(configChanged)).
+		// A Config with vars is transacted from its SensitiveConfig, which the
+		// resolver writes after the Config changed: its writes trigger the
+		// transaction. It carries the target label of its Config.
+		Watches(&configv1.SensitiveConfig{},
+			&eventhandler.TargetLabelEventHandler{
+				Client:         mgr.GetClient(),
+				ControllerName: reconcilerName,
+				EventSource:    "sensitiveconfig-event",
+			}).
 		Complete(r)
 }
 

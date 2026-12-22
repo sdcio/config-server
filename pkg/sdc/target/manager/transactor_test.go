@@ -138,6 +138,7 @@ func toInternalConfig(t *testing.T, in *configv1.Config) *internalconfig.Config 
 type fakeDataServer struct {
 	dsclient.Client
 	calls []sets.Set[string]
+	reqs  []*sdcpb.TransactionSetRequest // every request, in order
 	onSet func()
 	fail  sets.Set[string] // intents that are FAILED with "rejected"
 	abort string           // every intent is ABORTED with this reason
@@ -159,6 +160,7 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 		intents.Insert(i.GetIntent())
 	}
 	f.calls = append(f.calls, intents)
+	f.reqs = append(f.reqs, req)
 	if f.err != nil {
 		return nil, f.err
 	}

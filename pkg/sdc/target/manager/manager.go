@@ -63,11 +63,14 @@ type TargetManager struct {
 	targets map[storebackend.Key]*TargetRuntime
 }
 
-func NewTargetManager(ds *dsmanager.DSConnManager, k8s client.Client) *TargetManager {
+// NewTargetManager returns the manager of the target runtimes. opts configure
+// the transactor the runtimes recover configs with (WithKeyRing, to recover
+// from the TargetSnapshot).
+func NewTargetManager(ds *dsmanager.DSConnManager, k8s client.Client, opts ...TransactorOption) *TargetManager {
 	return &TargetManager{
 		ds:         ds,
 		k8s:        k8s,
-		transactor: NewTransactor(k8s),
+		transactor: NewTransactor(k8s, opts...),
 		events:     make(chan event.GenericEvent, runtimeEventBuffer),
 		targets:    make(map[storebackend.Key]*TargetRuntime),
 	}
