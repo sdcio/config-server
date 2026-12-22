@@ -58,19 +58,18 @@ spec:
           value: "8081"
         - name: REVERTIVE
           value: "true"
-        # serves the TargetSnapshot to the data-server: "true" needs cache.type
-        # config-server in the data-server config
+        # Serves the TargetSnapshot to the data-server, whose cache.type must
+        # then be config-server.
         - name: ENABLE_CONFIG_SNAPSHOT
-          value: "false"
+          value: "true"
         - name: ENABLE_SUBSCRIPTION
           value: "true"
         - name: ENABLE_TARGETDATASTORE
           value: "true"
         - name: ENABLE_TARGETCONFIG
           value: "true"
-        # Resolves Configs with spec.vars into SensitiveConfigs. Needs the
-        # config-keyring Secret mounted. Not enabled until targetconfig
-        # consumes SensitiveConfigs.
+        # Resolves Configs with spec.vars into SensitiveConfigs. Runs in the
+        # controller Deployment.
         #- name: ENABLE_RESOLVER
         #  value: "true"
         - name: ENABLE_SCHEMA
@@ -113,7 +112,7 @@ spec:
       - name: schema-store # yang file from git
         persistentVolumeClaim:
           claimName: pvc-schema-store
-      - name: keyring # optional: AES keys for sensitive config, see hack/keyring-secret.sh
+      - name: keyring # AES keys for the TargetSnapshot and sensitive config, see hack/keyring-secret.sh
         secret:
           secretName: config-keyring
           # 0440: group-readable, so the non-root user can read it through
