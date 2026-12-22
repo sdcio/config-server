@@ -58,6 +58,10 @@ spec:
           value: "8081"
         - name: REVERTIVE
           value: "true"
+        # serves the TargetSnapshot to the data-server: "true" needs cache.type
+        # config-server in the data-server config
+        - name: ENABLE_CONFIG_SNAPSHOT
+          value: "false"
         - name: ENABLE_SUBSCRIPTION
           value: "true"
         - name: ENABLE_TARGETDATASTORE

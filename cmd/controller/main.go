@@ -39,6 +39,7 @@ import (
 	"github.com/sdcio/config-server/pkg/reconcilers"
 	_ "github.com/sdcio/config-server/pkg/reconcilers/all"
 	"github.com/sdcio/config-server/pkg/reconcilers/ctrlconfig"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	dsmanager "github.com/sdcio/config-server/pkg/sdc/dataserver/manager"
 	targetmanager "github.com/sdcio/config-server/pkg/sdc/target/manager"
@@ -173,9 +174,25 @@ func main() {
 		ctrlCfg.DataServerManager = dsConnMgr
 		// mgr.Add -> calls dsConnMgr.Start(ctx)
 
-		// Recovery replays the TargetSnapshot when a keyring is mounted, the
-		// Configs' appliedConfig otherwise.
-		tm := targetmanager.NewTargetManager(dsConnMgr, mgr.GetClient(), targetmanager.WithKeyRing(ctrlCfg.KeyRing()))
+		// The data-server in this pod keeps its intents in the TargetSnapshot
+		// through this service when its cache type is config-server.
+		if IsConfigSnapshotEnabled() {
+			store, err := configsnapshot.NewStore(mgr.GetClient(), mgr.GetAPIReader(), ctrlCfg.KeyRing())
+			if err != nil {
+				log.Error("cannot set up config snapshot service", "err", err)
+				os.Exit(1)
+			}
+			if err := configsnapshot.NewServer(configsnapshot.Address(), store).AddToManager(mgr); err != nil {
+				log.Error("cannot add config snapshot service", "err", err)
+				os.Exit(1)
+			}
+			ctrlCfg.Snapshots = store
+		}
+
+		// Recovery replays the TargetSnapshot.
+		tm := targetmanager.NewTargetManager(dsConnMgr, mgr.GetClient(),
+			targetmanager.WithKeyRing(ctrlCfg.KeyRing()),
+			targetmanager.WithSnapshots(ctrlCfg.Snapshots))
 		ctrlCfg.TargetManager = tm
 
 		promserver := prometheusserver.NewServer(&prometheusserver.Config{
@@ -237,6 +254,13 @@ func IsReconcilerEnabled(reconcilerName string) bool {
 		}
 	}
 	return false
+}
+
+// IsConfigSnapshotEnabled reports whether the config snapshot service runs. It
+// must match the cache type of the data-server: config-server needs it, and
+// with any other type the controller writes the TargetSnapshot itself.
+func IsConfigSnapshotEnabled() bool {
+	return strings.EqualFold(os.Getenv("ENABLE_CONFIG_SNAPSHOT"), "true")
 }
 
 func IsLocalDataServerEnabled() bool {

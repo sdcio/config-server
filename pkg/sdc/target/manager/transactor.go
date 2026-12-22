@@ -33,6 +33,7 @@ import (
 	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
 	"github.com/sdcio/config-server/pkg/keyring"
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -63,6 +64,9 @@ type Transactor struct {
 	// keyring reads SensitiveConfigs and encrypts the TargetSnapshot entries;
 	// nil when no keyring is mounted, see desired.go
 	keyring *keyring.KeyRing
+	// snapshots is the store of the config snapshot service, which then writes
+	// the TargetSnapshot; nil when the service is not enabled
+	snapshots *configsnapshot.Store
 	// failed is, per Config with vars that failed unrecoverably, the
 	// fingerprint of what failed, see retryUnrecoverable
 	mu     sync.Mutex
@@ -96,7 +100,9 @@ func NewTransactor(c client.Client, opts ...TransactorOption) *Transactor {
 // itself: once, for both the replay and the status.
 //
 // What is replayed is the TargetSnapshot and nothing else (see desired.go):
-// a Config without an entry is transacted once the target is recovered.
+// a Config without an entry is transacted once the target is recovered. With
+// the config snapshot service, a snapshot with entries that cannot be opened is
+// returned as an error before anything is sent.
 func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target, dsctx *DatastoreHandle) (*string, error) {
 	log := log.FromContext(ctx)
 	log.Debug("RecoverConfigs")
@@ -118,6 +124,11 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 	if err != nil {
 		return nil, err
 	}
+	if r.snapshots != nil {
+		if err := r.adoptApplied(ctx, state, configList.Items); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.saveSnapshot(ctx, target, state, schemaIfNew(state, dsctx)); err != nil {
 		return nil, err
 	}
@@ -137,7 +148,9 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 
 	log.Info("recovering target config", "count", len(configs))
 	targetKey := storebackend.KeyFromNSN(target.GetNamespacedName())
+	withdraw := r.announce(target, state.entries, dsctx.Schema)
 	msg, results, err := r.recoverIntents(ctx, dsctx, targetKey, configs, intents)
+	withdraw()
 	if errors.Is(err, ErrTargetNotConnected) {
 		// nothing was committed: the configs keep their last outcome
 		return nil, err
@@ -265,6 +278,11 @@ func (r *Transactor) recoverIntents(
 // ConfigReasonTargetNotConnected, whatever the outcome; the caller requeues
 // so a reconnect is noticed. Otherwise Ready follows the outcome: the one
 // just written, or the last one as listed.
+//
+// With the config snapshot service, a TargetSnapshot with entries that cannot
+// be opened blocks every config of the target: nothing is sent, and every config
+// is not ready with ConfigReasonSnapshotUnreadable until the key is back or the
+// snapshot is deleted.
 func (r *Transactor) Transact(
 	ctx context.Context,
 	target *configv1.Target,
@@ -278,6 +296,16 @@ func (r *Transactor) Transact(
 			return true, errors.Join(err, serr)
 		}
 		return false, err
+	}
+	if errors.Is(err, configsnapshot.ErrUnreadable) {
+		// nothing was sent: no outcome, ConfigReady is kept. Recovery needs the
+		// snapshot too: back in recovery, the Target shows the same error until
+		// the snapshot is readable again.
+		if dsctx.MarkRecovered != nil {
+			dsctx.MarkRecovered(false)
+		}
+		return true, errors.Join(err, r.UpdateConfigsReady(ctx, cfgs,
+			NotReady(configv1.ConfigReasonSnapshotUnreadable, err.Error())))
 	}
 	outcomes, serr := r.writeStatus(ctx, cfgs, results)
 	ready := readyFromOutcomes(outcomes)
@@ -381,8 +409,14 @@ func (r *Transactor) transact(
 
 	uuid := uuid.New()
 
+	entries, err := r.sentEntries(state, configsToUpdate)
+	if err != nil {
+		return nil, true, err
+	}
+
 	// deleting configs are sent as delete intents with their deletion policy
 	// (Orphan); the dataserver decides what an orphan delete does on the device
+	withdraw := r.announce(target, entries, dsctx.Schema)
 	rsp, err := r.setIntents(
 		ctx,
 		dsctx,
@@ -392,6 +426,7 @@ func (r *Transactor) transact(
 		configsToDelete,
 		state,
 		false)
+	withdraw()
 	if err == nil {
 		for _, w := range rsp.GetWarnings() {
 			log.Warn("transaction warning", "warning", w)
