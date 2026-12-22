@@ -367,6 +367,15 @@ func configSpecToApply(s *configv1.ConfigSpec) *configv1apply.ConfigSpecApplyCon
 	for i := range s.Config {
 		a.WithConfig(configBlobToApply(&s.Config[i]))
 	}
+	// the vars too: appliedConfig is the spec that was applied, and recovery
+	// must see that its blobs hold references, not values
+	for i := range s.Vars {
+		v := configv1apply.ConfigVar().WithName(s.Vars[i].Name)
+		if s.Vars[i].SecretRef != nil {
+			v.WithSecretRef(*s.Vars[i].SecretRef)
+		}
+		a.WithVars(v)
+	}
 	return a
 }
 

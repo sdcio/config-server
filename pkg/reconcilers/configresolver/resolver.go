@@ -216,21 +216,12 @@ func parseSecretKey(s string) (secretKey, error) {
 // ── Re-encryption ─────────────────────────────────────────────────────────────
 
 // reencrypt rewraps p under the current primary key and returns the new
-// payload; it writes nothing. The plaintext hash is carried over, since only
-// the wrapping key changed. A retired key surfaces as keyring.ErrUnknownKeyID
-// and a key replaced under the same ID as keyring.ErrKeyChanged; the caller
-// handles both by resolving again.
+// payload; it writes nothing. See keyring.Reencrypt: the plaintext hash is
+// carried over, a retired key surfaces as keyring.ErrUnknownKeyID and a key
+// replaced under the same ID as keyring.ErrKeyChanged; the caller handles both
+// by resolving again.
 func (r *reconciler) reencrypt(p configv1.EncryptedPayload) (configv1.EncryptedPayload, error) {
-	plain, err := r.keyring.Decrypt(p)
-	if err != nil {
-		return configv1.EncryptedPayload{}, fmt.Errorf("decrypt: %w", err)
-	}
-	out, err := r.keyring.Encrypt(plain)
-	if err != nil {
-		return configv1.EncryptedPayload{}, fmt.Errorf("encrypt: %w", err)
-	}
-	out.PlainHash = p.PlainHash
-	return out, nil
+	return r.keyring.Reencrypt(p)
 }
 
 // ── Resolution ────────────────────────────────────────────────────────────────
@@ -257,11 +248,11 @@ func (r *reconciler) resolveConfig(ctx context.Context, cfg *configv1.Config, se
 	if err != nil {
 		return resolveOutput{}, err
 	}
+	// Encrypt sets PlainHash, the fingerprint change detection compares
 	payload, err := r.keyring.Encrypt(data)
 	if err != nil {
 		return resolveOutput{}, err
 	}
-	payload.PlainHash = r.keyring.Fingerprint(data)
 	return resolveOutput{payload: payload, secretKeyHashes: secretKeyHashes, sensitivePaths: sensitivePaths}, nil
 }
 

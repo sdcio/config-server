@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/henderiw/apiserver-store/pkg/storebackend"
@@ -59,9 +60,13 @@ type Transactor struct {
 	finalizer *resource.APIFinalizer
 	// status writes every Config status field, see configstatus.go
 	status *configStatus
-	// keyring reads SensitiveConfigs and keeps the TargetSnapshot; nil when
-	// no keyring is mounted, see desired.go
+	// keyring reads SensitiveConfigs and encrypts the TargetSnapshot entries;
+	// nil when no keyring is mounted, see desired.go
 	keyring *keyring.KeyRing
+	// failed is, per Config with vars that failed unrecoverably, the
+	// fingerprint of what failed, see retryUnrecoverable
+	mu     sync.Mutex
+	failed map[string]string
 }
 
 func NewTransactor(c client.Client, opts ...TransactorOption) *Transactor {
@@ -77,6 +82,7 @@ func NewTransactor(c client.Client, opts ...TransactorOption) *Transactor {
 			},
 		),
 		status: newConfigStatus(c),
+		failed: map[string]string{},
 	}
 	for _, opt := range opts {
 		opt(t)
@@ -89,8 +95,8 @@ func NewTransactor(c client.Client, opts ...TransactorOption) *Transactor {
 // target runtime, when the datastore needs recovery, so it lists the Configs
 // itself: once, for both the replay and the status.
 //
-// What is replayed comes from the TargetSnapshot (see desired.go); a Config
-// without vars that has no snapshot entry falls back on its appliedConfig.
+// What is replayed is the TargetSnapshot and nothing else (see desired.go):
+// a Config without an entry is transacted once the target is recovered.
 func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target, dsctx *DatastoreHandle) (*string, error) {
 	log := log.FromContext(ctx)
 	log.Debug("RecoverConfigs")
@@ -105,21 +111,22 @@ func (r *Transactor) RecoverConfigs(ctx context.Context, target *configv1.Target
 	if err := configv1.Convert_v1_ConfigList_To_config_ConfigList(cfgs.DeepCopy(), configList, nil); err != nil {
 		return nil, err
 	}
-	var snap *configv1.TargetSnapshot
-	if r.keyring != nil {
-		if snap, err = r.getSnapshot(ctx, target.GetNamespacedName()); err != nil {
-			return nil, err
-		}
+	// what was last applied: the snapshot, brought up to date (applied
+	// Configs without an entry are adopted) and saved first, so what is
+	// replayed is what is recorded
+	state, err := r.loadDesired(ctx, target, cfgs, configList.Items)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.saveSnapshot(ctx, target, state, schemaIfNew(state, dsctx)); err != nil {
+		return nil, err
 	}
 	configs := []*config.Config{}
 	intents := []*sdcpb.TransactionIntent{}
 	replayed := sets.New[string]()
 	for i := range configList.Items {
 		cfg := &configList.Items[i]
-		intent, ok, err := r.replayIntent(ctx, snap, cfg)
-		if err != nil {
-			return nil, err
-		}
+		intent, ok := r.replayIntent(ctx, state, cfg)
 		if !ok {
 			continue
 		}
@@ -314,7 +321,7 @@ func (r *Transactor) transact(
 	// what every config asks for: its spec, or its SensitiveConfig. A config
 	// whose SensitiveConfig is not there yet is held: not part of the
 	// transaction, ConfigReady=Pending.
-	state, err := r.loadDesired(ctx, target, cfgs)
+	state, err := r.loadDesired(ctx, target, cfgs, configList.Items)
 	if err != nil {
 		return nil, true, err
 	}
@@ -328,7 +335,10 @@ func (r *Transactor) transact(
 		}
 		configList.Items = kept
 	}
+	// withHeld notes the outcomes (see retryUnrecoverable) and adds the held
+	// configs to them
 	withHeld := func(results map[string]txResult) map[string]txResult {
+		r.noteOutcomes(state, results)
 		if len(state.held) == 0 {
 			return results
 		}
@@ -342,11 +352,17 @@ func (r *Transactor) transact(
 	}
 
 	// determine change
-	changed := func(cfg *config.Config) bool { return state.changed(ctx, cfg) }
-	configsToUpdate, configsToDelete := getConfigsToTransact(ctx, configList, changed)
+	changed := func(cfg *config.Config) bool { return state.changed(cfg) }
+	retry := func(cfg *config.Config) bool { return r.retryUnrecoverable(state, cfg) }
+	configsToUpdate, configsToDelete := getConfigsToTransact(ctx, configList, changed, retry)
 
 	if len(configsToUpdate) == 0 && len(configsToDelete) == 0 {
 		log.Info("Transact skip, nothing to update")
+		// the snapshot is still brought up to date: adopted entries, entries
+		// that could not be opened, a rotated key
+		if err := r.saveSnapshot(ctx, target, state, schemaIfNew(state, dsctx)); err != nil {
+			return withHeld(nil), true, err
+		}
 		return withHeld(nil), false, nil
 	}
 
@@ -425,9 +441,12 @@ func (r *Transactor) transact(
 		if err := configv1.Convert_config_ConfigSpec_To_v1_ConfigSpec(&cfg.Spec, applied, nil); err != nil {
 			return results, false, err
 		}
-		// a config sent unchanged with the others keeps its applied time
+		// a config sent unchanged with the others keeps its applied time.
+		// New content is what changed against the snapshot, or what the
+		// status does not show as applied yet: a status write that failed
+		// after the snapshot was written.
 		lastApplied := cfg.Status.LastAppliedTime
-		if changed(cfg) {
+		if changed(cfg) || hasNewContent(ctx, cfg) {
 			lastApplied = &now
 		}
 		results[key] = txResult{
@@ -447,8 +466,53 @@ func (r *Transactor) transact(
 	if err := r.releaseConfigs(ctx, cfgs, sets.KeySet(configsToDelete)); err != nil {
 		return withHeld(results), true, err
 	}
+	r.forgetFailures(sets.KeySet(configsToDelete))
 
 	return withHeld(results), false, nil
+}
+
+// retryUnrecoverable reports whether a Config with vars that failed
+// unrecoverably is sent again although its generation did not change: what it
+// asks for now is not what failed, i.e. a Secret it uses was corrected. Only
+// the fingerprint is kept, in memory: after a restart such a Config is
+// retried once, and its failure is noted again.
+func (r *Transactor) retryUnrecoverable(state *desiredState, cfg *config.Config) bool {
+	d, ok := state.byKey[config.GetGVKNSN(cfg)]
+	if !ok || d.resolved == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	failed, seen := r.failed[config.GetGVKNSN(cfg)]
+	return !seen || failed != d.plainHash
+}
+
+// noteOutcomes keeps, for retryUnrecoverable, the fingerprint of every Config
+// with vars that failed unrecoverably, and forgets it once one is ready.
+func (r *Transactor) noteOutcomes(state *desiredState, results map[string]txResult) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key, res := range results {
+		d, ok := state.byKey[key]
+		if !ok || d.resolved == nil {
+			continue
+		}
+		switch {
+		case res.configReady.Reason == string(condv1.ConditionReasonUnrecoverable):
+			r.failed[key] = d.plainHash
+		case res.configReady.Status == metav1.ConditionTrue:
+			delete(r.failed, key)
+		}
+	}
+}
+
+// forgetFailures drops what noteOutcomes kept for the released configs.
+func (r *Transactor) forgetFailures(keys sets.Set[string]) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key := range keys {
+		delete(r.failed, key)
+	}
 }
 
 // ReleaseDeletingConfigs lets every deleting Config of the target go,
@@ -515,33 +579,21 @@ func (r *Transactor) setIntents(
 		}
 		log.Info("Transaction intent update", "config", key, "revertive", cfg.IsRevertive(),
 			"resolved", d.resolved != nil, "sensitivePaths", len(d.sensitivePaths))
-		update, err := intentUpdate(d.blobs)
+		intent, err := config.BuildIntent(config.IntentApply, d.intentSource(cfg))
 		if err != nil {
 			log.Error("Transaction intent update config", "error", err)
 			return nil, err
 		}
-		paths, err := sensitivePaths(d.sensitivePaths)
-		if err != nil {
-			return nil, fmt.Errorf("config %s: %w", key, err)
-		}
-		intents = append(intents, &sdcpb.TransactionIntent{
-			Intent:         config.GetGVKNSN(cfg),
-			Priority:       int32(cfg.Spec.Priority),
-			Update:         update,
-			NonRevertive:   !cfg.IsRevertive(),
-			SensitivePaths: paths,
-		})
+		intents = append(intents, intent)
 	}
 	for key, cfg := range configsToDelete {
 		configsToDeleteSet.Insert(key)
 		log.Info("Transaction intent delete", "config", key, "revertive", cfg.IsRevertive())
-		intents = append(intents, &sdcpb.TransactionIntent{
-			Intent:              config.GetGVKNSN(cfg),
-			Delete:              true,
-			DeleteIgnoreNoExist: true,
-			Orphan:              cfg.Orphan(),
-			// Dont set priority, dont set non revertive
-		})
+		intent, err := config.BuildIntent(config.IntentDelete, config.SpecIntentSource(cfg))
+		if err != nil {
+			return nil, err
+		}
+		intents = append(intents, intent)
 	}
 
 	log.Info("Transaction",
@@ -606,11 +658,18 @@ func (r *Transactor) applyDeviation(ctx context.Context, config *config.Config) 
 }
 
 // getConfigsToTransact classifies the configs; changed reports whether a
-// config asks for something other than what was last applied.
+// config asks for something other than what was last applied, retry whether
+// an unrecoverable config is sent again although its generation did not
+// change (see retryUnrecoverable).
+//
+// A config whose ConfigReady is not true for its current generation is sent
+// again even when it did not change: e.g. the snapshot was written after the
+// transaction but the status write failed, so only the status is behind.
 func getConfigsToTransact(
 	ctx context.Context,
 	configList *config.ConfigList,
 	changed func(cfg *config.Config) bool,
+	retry func(cfg *config.Config) bool,
 ) (
 	map[string]*config.Config,
 	map[string]*config.Config,
@@ -633,10 +692,10 @@ func getConfigsToTransact(
 		case cfg.GetDeletionTimestamp() != nil:
 			configsToDelete[key] = cfg
 
-		case !cfg.IsRecoverable(ctx):
+		case !cfg.IsRecoverable(ctx) && !retry(cfg):
 			nonRecoverable[key] = cfg
 
-		case !cfg.IsConfigConditionReady():
+		case !cfg.IsConfigConditionReady(), !readyForGeneration(cfg):
 			configsToUpdate[key] = cfg
 
 		case !changed(cfg):
@@ -683,9 +742,28 @@ func getConfigsToTransact(
 	return configsToUpdate, configsToDelete
 }
 
+// schemaIfNew is the schema a snapshot is created with outside a
+// transaction: the datastore's. An existing snapshot keeps its own.
+func schemaIfNew(state *desiredState, dsctx *DatastoreHandle) *configv1.ConfigStatusLastKnownGoodSchema {
+	if state.snapshot != nil || dsctx == nil {
+		return nil
+	}
+	return dsctx.Schema
+}
+
+// readyForGeneration reports whether ConfigReady was written for the current
+// generation. A condition without an observed generation (written before it
+// was recorded) counts as current, so an upgrade does not resend every config.
+func readyForGeneration(cfg *config.Config) bool {
+	c := cfg.GetCondition(config.ConditionTypeConfigReady)
+	return c.ObservedGeneration == 0 || c.ObservedGeneration == cfg.GetGeneration()
+}
+
 // hasNewContent reports whether the spec of cfg differs from its
-// appliedConfig: never applied, or a different shasum. It is the change
-// detection without a TargetSnapshot entry, see desiredState.changed.
+// appliedConfig: never applied, or a different shasum. It is not change
+// detection (that is the snapshot, see desiredState.changed): it decides
+// whether a Config can be adopted into the snapshot and whether its
+// lastAppliedTime moves.
 func hasNewContent(ctx context.Context, cfg *config.Config) bool {
 	return cfg.Status.AppliedConfig == nil ||
 		cfg.Spec.GetShaSum(ctx) != cfg.Status.AppliedConfig.GetShaSum(ctx)

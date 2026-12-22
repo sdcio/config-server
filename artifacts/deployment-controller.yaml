@@ -77,9 +77,10 @@ spec:
         - name: ENABLE_CONFIGSET
           value: "true"
         # Resolves Configs with spec.vars into SensitiveConfigs, which
-        # targetconfig transacts. Needs the config-keyring Secret mounted (see
-        # hack/keyring-secret.sh): without it the controller does not start.
-        # Set to "false" to run without sensitive config.
+        # targetconfig transacts. Off by default: it needs the config-keyring
+        # Secret mounted (see hack/keyring-secret.sh), without it the
+        # controller does not start. While off, Configs with spec.vars stay
+        # Pending (ConfigReady=False) and say so.
         - name: ENABLE_RESOLVER
           value: "false"
         - name: ENABLE_WORKSPACE
