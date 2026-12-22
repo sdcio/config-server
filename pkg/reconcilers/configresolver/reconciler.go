@@ -179,6 +179,17 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	switch d.action {
 	case actionNone:
+		// The content is what was resolved, but the generation may have moved:
+		// a spec reverted to one that resolved (3 resolves, 4 fails, 5 is 3
+		// again). The transactor only uses a SensitiveConfig resolved for the
+		// Config's current generation, so record it.
+		if existing.Spec.Generation != cfg.Generation {
+			spec := existing.Spec
+			spec.Generation = cfg.Generation
+			if err := r.persist(ctx, cfg, existing, spec, reasons{config: true}); err != nil {
+				return ctrl.Result{}, r.fail(ctx, cfg, "cannot save SensitiveConfig", err)
+			}
+		}
 		return ctrl.Result{}, r.succeed(ctx, cfg)
 
 	case actionReencrypt:
@@ -186,6 +197,8 @@ func (r *reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		if err == nil {
 			spec := existing.Spec
 			spec.Payload = payload
+			// the content is current (see decide), so is the generation
+			spec.Generation = cfg.Generation
 			if err := r.persist(ctx, cfg, existing, spec, d.why); err != nil {
 				return ctrl.Result{}, r.fail(ctx, cfg, "cannot save SensitiveConfig", err)
 			}

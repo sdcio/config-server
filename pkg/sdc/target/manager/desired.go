@@ -25,26 +25,48 @@ package targetmanager
 // redacted northbound. Until the resolver has resolved the Config's current
 // generation, the Config is held: not transacted, ConfigReady=Pending.
 //
-// After a confirmed transaction the TargetSnapshot of the target records, per
-// Config, what was applied: the SensitiveConfig spec for a Config with vars,
-// the encrypted spec for the others. It is what change detection compares
-// against and what recovery replays. Config.status.appliedConfig is still
-// written, as the user's view of the applied spec (for a Config with vars it
-// has the references, not the values); recovery only falls back on it for a
-// Config without vars that has no snapshot entry yet, e.g. right after an
-// upgrade.
+// The TargetSnapshot of the target is the one record of what was last
+// applied, per Config: the SensitiveConfig spec for a Config with vars, the
+// spec for the others. Change detection compares against it and recovery
+// replays it, nothing else. Config.status.appliedConfig is still written, as
+// the user's view of the applied spec (for a Config with vars it has the
+// references, not the values), but neither reads it.
 //
-// All of this needs the keyring: it decrypts SensitiveConfigs and encrypts
-// snapshot entries. Without one (no config-keyring Secret mounted) the
-// transactor works as it did before TargetSnapshot existed, and Configs with
-// vars stay Pending.
+// The snapshot is written after every confirmed transaction, and brought up
+// to date whenever it is loaded (by a transaction or a recovery):
+//   - an applied Config that has no entry is adopted: a Config without vars
+//     whose ConfigReady is true and whose appliedConfig is its spec gets an
+//     entry from its spec, without being sent. This fills the snapshot after
+//     an upgrade, and after a failed snapshot write.
+//   - an entry that cannot be opened (encrypted with a key that is not held,
+//     or with no keyring mounted) counts as absent: its Config is sent again
+//     and gets a new entry.
+//   - every entry ends up in the current form: encrypted with the primary
+//     key when a keyring is mounted, in clear (an empty keyID) without one.
+//
+// Without a keyring the entries are not encrypted. That reveals nothing: a
+// Config with vars needs the keyring to be read, so it is held and never has
+// an entry, and the others hold the spec of a Config. Their fingerprint is
+// then a plain SHA-256; with a keyring it is the keyed fingerprint, as the
+// resolver's. Mounting a keyring encrypts the entries kept in clear; removing
+// it leaves the encrypted ones unreadable, and their Configs without vars are
+// adopted again in clear. Neither resends a Config.
+//
+// The resolver may run in another pod, so whether it runs is not known here.
+// A Config with vars that has no ConfigResolverReady condition has not been
+// seen by any resolver, and its Pending message says so.
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/henderiw/logger/log"
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
@@ -62,7 +84,8 @@ import (
 type TransactorOption func(*Transactor)
 
 // WithKeyRing gives the transactor the keyring, to read SensitiveConfigs and
-// to keep the TargetSnapshot. nil means no keyring is mounted.
+// to encrypt the TargetSnapshot entries. nil means no keyring is mounted:
+// Configs with vars are held, and the entries are kept in clear.
 func WithKeyRing(kr *keyring.KeyRing) TransactorOption {
 	return func(t *Transactor) { t.keyring = kr }
 }
@@ -83,32 +106,28 @@ type desired struct {
 }
 
 // desiredState is what the Configs of one target ask for, and the TargetSnapshot
-// of what was last applied. snapshot is nil when there is no keyring (then it
-// is not used at all) or no snapshot yet.
+// of what was last applied. snapshot is the stored one, nil when there is
+// none yet.
 type desiredState struct {
 	byKey map[string]desired
 	// held are the Configs that cannot be transacted yet, with their outcome.
 	held     map[string]condv1.Condition
 	snapshot *configv1.TargetSnapshot
-	// useSnapshot is false without a keyring.
-	useSnapshot bool
+	// entries are what was last applied, by Config name: the entries of
+	// snapshot that can be opened, in the current form, plus the adopted
+	// ones (see loadApplied). Change detection, recovery and the snapshot
+	// writes only look at these. They are written by saveSnapshot.
+	entries map[string]configv1.SensitiveConfigSpec
 }
 
 // loadDesired works out what every listed Config that is not being deleted
-// asks for. A Config with vars needs its SensitiveConfig, resolved for its
-// current generation and decryptable; otherwise it is held.
-func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, cfgs *configv1.ConfigList) (*desiredState, error) {
+// asks for, and what was last applied (see loadApplied). A Config with vars
+// needs its SensitiveConfig, resolved for its current generation and
+// decryptable; otherwise it is held. cfgs and internal are the same Configs.
+func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, cfgs *configv1.ConfigList, internal []config.Config) (*desiredState, error) {
 	state := &desiredState{
-		byKey:       make(map[string]desired, len(cfgs.Items)),
-		held:        map[string]condv1.Condition{},
-		useSnapshot: r.keyring != nil,
-	}
-	if state.useSnapshot {
-		snap, err := r.getSnapshot(ctx, target.GetNamespacedName())
-		if err != nil {
-			return nil, err
-		}
-		state.snapshot = snap
+		byKey: make(map[string]desired, len(cfgs.Items)),
+		held:  map[string]condv1.Condition{},
 	}
 
 	var resolved map[string]*configv1.SensitiveConfig
@@ -146,23 +165,20 @@ func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, c
 		}
 		state.byKey[key] = d
 	}
+	if err := r.loadApplied(ctx, target, state, internal); err != nil {
+		return nil, err
+	}
 	return state, nil
 }
 
 // plainDesired is what a Config without vars asks for: its spec. Its
-// plainHash is the keyring's keyed fingerprint, like the resolver's for a
-// SensitiveConfig, so every snapshot entry is fingerprinted the same way.
-// Without a keyring there is no snapshot to compare with, and no plainHash.
+// plainHash is fingerprinted as the snapshot entries are, see fingerprint.
 func (r *Transactor) plainDesired(blobs []configv1.ConfigBlob) (desired, error) {
 	plain, err := json.Marshal(blobs)
 	if err != nil {
 		return desired{}, err
 	}
-	d := desired{blobs: blobs, plain: plain}
-	if r.keyring != nil {
-		d.plainHash = r.keyring.Fingerprint(plain)
-	}
-	return d, nil
+	return desired{blobs: blobs, plain: plain, plainHash: r.fingerprint(plain)}, nil
 }
 
 // resolvedDesired is what a Config with vars asks for: its SensitiveConfig,
@@ -174,6 +190,11 @@ func (r *Transactor) resolvedDesired(ctx context.Context, cfg *configv1.Config, 
 		return desired{}, &c
 	}
 	switch {
+	case (sc == nil || !metav1.IsControlledBy(sc, cfg)) && !resolverSeen(cfg):
+		// the resolver writes ConfigResolverReady on every Config with vars,
+		// so none has run for this one
+		return pending("no resolver has processed spec.vars yet: is a controller running with ENABLE_RESOLVER=true " +
+			"and the config-keyring Secret mounted?")
 	case sc == nil || !metav1.IsControlledBy(sc, cfg):
 		return pending("waiting for the resolver to resolve spec.vars, see the ConfigResolverReady condition")
 	case sc.Spec.Generation != cfg.GetGeneration():
@@ -201,6 +222,13 @@ func (r *Transactor) resolvedDesired(ctx context.Context, cfg *configv1.Config, 
 	}, nil
 }
 
+// resolverSeen reports whether a resolver has written ConfigResolverReady on
+// cfg, whatever its outcome. GetCondition returns a condition without a reason
+// when there is none.
+func resolverSeen(cfg *configv1.Config) bool {
+	return cfg.GetCondition(configv1.ConditionTypeConfigResolverReady).Reason != ""
+}
+
 // listSensitiveConfigs returns the SensitiveConfigs of the target by name.
 func (r *Transactor) listSensitiveConfigs(ctx context.Context, target *configv1.Target) (map[string]*configv1.SensitiveConfig, error) {
 	list := &configv1.SensitiveConfigList{}
@@ -218,20 +246,12 @@ func (r *Transactor) listSensitiveConfigs(ctx context.Context, target *configv1.
 }
 
 // changed reports whether cfg asks for something other than what was last
-// applied to the target. With a snapshot entry that is a comparison with the
-// entry. Without one, a Config with vars is new; a Config without vars falls
-// back to its appliedConfig, as before TargetSnapshot existed, so an upgrade
-// does not resend every config.
-func (s *desiredState) changed(ctx context.Context, cfg *config.Config) bool {
-	if s.useSnapshot && s.snapshot != nil {
-		if entry, ok := s.snapshot.Spec.Configs[cfg.GetName()]; ok {
-			return s.byKey[config.GetGVKNSN(cfg)].differsFrom(entry, cfg)
-		}
-	}
-	if len(cfg.Spec.Vars) > 0 {
-		return true
-	}
-	return hasNewContent(ctx, cfg)
+// applied to the target: what its entry recorded. A Config without an entry
+// was not applied, or not in a form that can be used again (see loadApplied),
+// so it is sent.
+func (s *desiredState) changed(cfg *config.Config) bool {
+	entry, ok := s.entries[cfg.GetName()]
+	return !ok || s.byKey[config.GetGVKNSN(cfg)].differsFrom(entry, cfg)
 }
 
 // differsFrom reports whether d, for cfg, is not what entry recorded.
@@ -250,36 +270,22 @@ func lifecycleEqual(a *configv1.Lifecycle, b *config.Lifecycle) bool {
 	return string(a.DeletionPolicy) == string(b.DeletionPolicy)
 }
 
-// intentUpdate turns blobs into the updates of an intent.
-func intentUpdate(blobs []configv1.ConfigBlob) ([]*sdcpb.Update, error) {
-	update := make([]*sdcpb.Update, 0, len(blobs))
-	for _, blob := range blobs {
-		path, err := sdcpb.ParsePath(blob.Path)
-		if err != nil {
-			return nil, err
-		}
-		update = append(update, &sdcpb.Update{
-			Path:  path,
-			Value: &sdcpb.TypedValue{Value: &sdcpb.TypedValue_JsonVal{JsonVal: blob.Value.Raw}},
-		})
-	}
-	return update, nil
+// intentSource is what cfg asks for, as d resolved it: the spec of cfg with
+// d's blobs and sensitive paths.
+func (d desired) intentSource(cfg *config.Config) config.IntentSource {
+	src := config.SpecIntentSource(cfg)
+	src.Blobs = internalBlobs(d.blobs)
+	src.SensitivePaths = d.sensitivePaths
+	return src
 }
 
-// sensitivePaths parses the keyless paths of a SensitiveConfig.
-func sensitivePaths(paths []string) ([]*sdcpb.Path, error) {
-	if len(paths) == 0 {
-		return nil, nil
+// internalBlobs converts blobs to the internal type the intent builder takes.
+func internalBlobs(blobs []configv1.ConfigBlob) []config.ConfigBlob {
+	out := make([]config.ConfigBlob, 0, len(blobs))
+	for _, b := range blobs {
+		out = append(out, config.ConfigBlob{Path: b.Path, Value: b.Value})
 	}
-	out := make([]*sdcpb.Path, 0, len(paths))
-	for _, p := range paths {
-		path, err := sdcpb.ParsePath(p)
-		if err != nil {
-			return nil, fmt.Errorf("sensitive path %q: %w", p, err)
-		}
-		out = append(out, path)
-	}
-	return out, nil
+	return out
 }
 
 // --- TargetSnapshot ---
@@ -297,12 +303,82 @@ func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) 
 	return snap, nil
 }
 
+// loadApplied reads the TargetSnapshot of target into state: entries are
+// what was last applied, by Config name.
+//
+//   - An entry that cannot be opened (encrypted with a key that is not held,
+//     or with no keyring mounted) is left out, with a warning: its Config is
+//     sent again and gets a new entry.
+//   - With a keyring, an entry kept in clear (written without one) is
+//     encrypted, with the keyed fingerprint. The plaintext is the same, so
+//     its Config is not sent again.
+//   - A Config without vars that has no entry but was applied is adopted:
+//     ConfigReady is true and appliedConfig is its spec (and holds no var
+//     references). Its entry is built from its spec, so it is not sent
+//     again, and recovery can replay it.
+//
+// Nothing is written here; see saveSnapshot.
+func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, state *desiredState, cfgs []config.Config) error {
+	log := log.FromContext(ctx)
+	snap, err := r.getSnapshot(ctx, target.GetNamespacedName())
+	if err != nil {
+		return err
+	}
+	state.snapshot = snap
+	state.entries = map[string]configv1.SensitiveConfigSpec{}
+	if snap != nil {
+		for name, entry := range snap.Spec.Configs {
+			plain, err := r.open(entry.Payload)
+			if err != nil {
+				log.Warn("ignoring a snapshot entry that cannot be opened, its config is sent again",
+					"config", name, "err", err)
+				continue
+			}
+			if r.keyring != nil && entry.Payload.KeyID == "" {
+				if entry.Payload, err = r.seal(plain); err != nil {
+					return fmt.Errorf("config %s: %w", name, err)
+				}
+			}
+			state.entries[name] = entry
+		}
+	}
+
+	var adopted []string
+	for i := range cfgs {
+		cfg := &cfgs[i]
+		if _, ok := state.entries[cfg.GetName()]; ok || !adoptable(ctx, cfg) {
+			continue
+		}
+		d, ok := state.byKey[config.GetGVKNSN(cfg)]
+		if !ok {
+			continue
+		}
+		entry, err := r.snapshotEntry(cfg, d)
+		if err != nil {
+			return fmt.Errorf("config %s: %w", config.GetGVKNSN(cfg), err)
+		}
+		state.entries[cfg.GetName()] = entry
+		adopted = append(adopted, cfg.GetName())
+	}
+	if len(adopted) > 0 {
+		log.Info("recording applied configs that have no snapshot entry", "configs", adopted)
+	}
+	return nil
+}
+
+// adoptable reports whether cfg, which has no snapshot entry, was applied as
+// it is: a Config without vars, ConfigReady true, and an appliedConfig equal
+// to its spec without var references.
+func adoptable(ctx context.Context, cfg *config.Config) bool {
+	return cfg.GetDeletionTimestamp() == nil && len(cfg.Spec.Vars) == 0 &&
+		cfg.Status.AppliedConfig != nil && !hasVarRefs(cfg.Status.AppliedConfig) &&
+		cfg.IsConfigConditionReady() && !hasNewContent(ctx, cfg)
+}
+
 // recordApplied updates the TargetSnapshot after a confirmed transaction: an
 // entry for every config that was applied, none for the released ones, and
 // the schema they were applied with. Entries are kept as they are when nothing
-// changed, so a transaction that resends configs does not rewrite them, and
-// every entry ends up on the primary key, so the snapshot carries one
-// config.sdcio.dev/keyid label. Without a keyring there is no snapshot.
+// changed, so a transaction that resends configs does not rewrite them.
 func (r *Transactor) recordApplied(
 	ctx context.Context,
 	target *configv1.Target,
@@ -311,64 +387,82 @@ func (r *Transactor) recordApplied(
 	released map[string]*config.Config,
 	schema *configv1.ConfigStatusLastKnownGoodSchema,
 ) error {
-	if !state.useSnapshot {
-		return nil
-	}
-	log := log.FromContext(ctx)
-
-	snap := state.snapshot
-	if snap == nil {
-		snap = configv1.BuildTargetSnapshot(metav1.ObjectMeta{
-			Name:            target.GetName(),
-			Namespace:       target.GetNamespace(),
-			Labels:          map[string]string{config.TargetNameKey: target.GetName()},
-			OwnerReferences: []metav1.OwnerReference{target.GetOwnerReference()},
-		}, configv1.TargetSnapshotSpec{})
-	} else {
-		snap = snap.DeepCopy()
-	}
-	if snap.Spec.Configs == nil {
-		snap.Spec.Configs = map[string]configv1.SensitiveConfigSpec{}
-	}
-
 	for key, cfg := range applied {
 		d, ok := state.byKey[key]
 		if !ok {
 			continue
 		}
-		if entry, ok := snap.Spec.Configs[cfg.GetName()]; ok && !d.differsFrom(entry, cfg) {
+		if entry, ok := state.entries[cfg.GetName()]; ok && !d.differsFrom(entry, cfg) {
 			continue
 		}
 		entry, err := r.snapshotEntry(cfg, d)
 		if err != nil {
 			return fmt.Errorf("config %s: %w", key, err)
 		}
-		snap.Spec.Configs[cfg.GetName()] = entry
+		state.entries[cfg.GetName()] = entry
 	}
 	for _, cfg := range released {
-		delete(snap.Spec.Configs, cfg.GetName())
+		delete(state.entries, cfg.GetName())
 	}
-	for name, entry := range snap.Spec.Configs {
-		if !r.keyring.NeedsReencryption(entry.Payload) {
+	return r.saveSnapshot(ctx, target, state, schema)
+}
+
+// saveSnapshot writes state.entries as the TargetSnapshot of target, when they
+// differ from the stored one. Every entry is first moved to the current
+// form: one encrypted with a key that is not the primary is re-encrypted, so
+// the snapshot carries one config.sdcio.dev/keyid label (none without a
+// keyring). schema replaces the snapshot's; nil keeps it. No snapshot is
+// created for a target with nothing applied.
+func (r *Transactor) saveSnapshot(
+	ctx context.Context,
+	target *configv1.Target,
+	state *desiredState,
+	schema *configv1.ConfigStatusLastKnownGoodSchema,
+) error {
+	log := log.FromContext(ctx)
+
+	for name, entry := range state.entries {
+		if r.keyring == nil || !r.keyring.NeedsReencryption(entry.Payload) {
 			continue
 		}
-		rewrapped, err := r.rewrap(entry.Payload)
+		rewrapped, err := r.keyring.Reencrypt(entry.Payload)
 		if err != nil {
-			// replaying it would fail too: recovery then falls back on what
-			// the Config has, and the next transaction of it writes a new one
+			// it was opened when it was loaded, so the key went in between:
+			// drop it, its config is then sent again
 			log.Warn("dropping a snapshot entry that cannot be re-encrypted", "config", name, "err", err)
-			delete(snap.Spec.Configs, name)
+			delete(state.entries, name)
 			continue
 		}
 		entry.Payload = rewrapped
-		snap.Spec.Configs[name] = entry
+		state.entries[name] = entry
 	}
-	snap.Spec.LastKnownGoodSchema = schema.DeepCopy()
+
+	snap := state.snapshot
+	if snap == nil {
+		if len(state.entries) == 0 {
+			return nil
+		}
+		snap = configv1.BuildTargetSnapshot(metav1.ObjectMeta{
+			Name:            target.GetName(),
+			Namespace:       target.GetNamespace(),
+			OwnerReferences: []metav1.OwnerReference{target.GetOwnerReference()},
+		}, configv1.TargetSnapshotSpec{})
+	} else {
+		snap = snap.DeepCopy()
+	}
+	snap.Spec.Configs = maps.Clone(state.entries)
+	if schema != nil {
+		snap.Spec.LastKnownGoodSchema = schema.DeepCopy()
+	}
 	if snap.Labels == nil {
 		snap.Labels = map[string]string{}
 	}
 	snap.Labels[config.TargetNameKey] = target.GetName()
-	snap.Labels[config.EncryptionKeyIDKey] = r.keyring.PrimaryID()
+	if r.keyring != nil {
+		snap.Labels[config.EncryptionKeyIDKey] = r.keyring.PrimaryID()
+	} else {
+		delete(snap.Labels, config.EncryptionKeyIDKey)
+	}
 
 	if state.snapshot == nil {
 		if err := r.client.Create(ctx, snap); err != nil {
@@ -384,17 +478,16 @@ func (r *Transactor) recordApplied(
 }
 
 // snapshotEntry is what the snapshot records for a config that was applied:
-// its SensitiveConfig spec for a Config with vars, its encrypted spec for the
-// others.
+// its SensitiveConfig spec for a Config with vars, its spec for the others,
+// sealed (see seal) with the fingerprint plainDesired computed for d.
 func (r *Transactor) snapshotEntry(cfg *config.Config, d desired) (configv1.SensitiveConfigSpec, error) {
 	if d.resolved != nil {
 		return *d.resolved.DeepCopy(), nil
 	}
-	payload, err := r.keyring.Encrypt(d.plain)
+	payload, err := r.seal(d.plain)
 	if err != nil {
 		return configv1.SensitiveConfigSpec{}, err
 	}
-	payload.PlainHash = d.plainHash
 
 	spec := &configv1.ConfigSpec{}
 	if err := configv1.Convert_config_ConfigSpec_To_v1_ConfigSpec(&cfg.Spec, spec, nil); err != nil {
@@ -414,56 +507,80 @@ func (r *Transactor) snapshotEntry(cfg *config.Config, d desired) (configv1.Sens
 	}, nil
 }
 
-// rewrap re-encrypts a payload under the primary key, keeping its PlainHash.
-func (r *Transactor) rewrap(p configv1.EncryptedPayload) (configv1.EncryptedPayload, error) {
-	plain, err := r.keyring.Decrypt(p)
-	if err != nil {
-		return configv1.EncryptedPayload{}, err
+// --- entry payloads ---
+
+// errNoKeyRing is why an encrypted entry cannot be opened without a keyring.
+var errNoKeyRing = errors.New("the entry is encrypted and no keyring is mounted")
+
+// seal is the payload of a snapshot entry for plain: encrypted with the
+// keyring, in clear (an empty keyID) without one. Both carry the fingerprint.
+func (r *Transactor) seal(plain []byte) (configv1.EncryptedPayload, error) {
+	if r.keyring != nil {
+		return r.keyring.Encrypt(plain)
 	}
-	out, err := r.keyring.Encrypt(plain)
-	if err != nil {
-		return configv1.EncryptedPayload{}, err
+	return configv1.EncryptedPayload{Data: plain, PlainHash: r.fingerprint(plain)}, nil
+}
+
+// open returns the plaintext of a snapshot entry payload: in clear when its
+// keyID is empty, decrypted with the keyring otherwise.
+func (r *Transactor) open(p configv1.EncryptedPayload) ([]byte, error) {
+	if p.KeyID == "" {
+		return p.Data, nil
 	}
-	out.PlainHash = p.PlainHash
-	return out, nil
+	if r.keyring == nil {
+		return nil, errNoKeyRing
+	}
+	return r.keyring.Decrypt(p)
+}
+
+// fingerprint is the fingerprint of plain that change detection compares: the
+// keyring's keyed one, as the resolver's, or a plain SHA-256 without a
+// keyring, whose entries hold nothing secret.
+func (r *Transactor) fingerprint(plain []byte) string {
+	if r.keyring != nil {
+		return r.keyring.Fingerprint(plain)
+	}
+	sum := sha256.Sum256(plain)
+	return hex.EncodeToString(sum[:])
+}
+
+// hasVarRefs reports whether spec declares vars or references one: its
+// blobs then hold ${vars.<name>}, never values, and must not be sent.
+func hasVarRefs(spec *config.ConfigSpec) bool {
+	if len(spec.Vars) > 0 {
+		return true
+	}
+	for _, blob := range spec.Config {
+		if strings.Contains(string(blob.Value.Raw), "${vars.") {
+			return true
+		}
+	}
+	return false
 }
 
 // --- recovery ---
 
-// replayIntent is the intent recovery replays for cfg: from its snapshot
-// entry when there is one that decrypts, otherwise, for a Config without vars,
-// from its appliedConfig. ok is false when there is nothing to replay: a
-// Config with vars is then transacted again once the target is recovered.
-func (r *Transactor) replayIntent(ctx context.Context, snap *configv1.TargetSnapshot, cfg *config.Config) (*sdcpb.TransactionIntent, bool, error) {
-	log := log.FromContext(ctx)
-	if r.keyring != nil && snap != nil {
-		if entry, ok := snap.Spec.Configs[cfg.GetName()]; ok {
-			intent, err := r.entryIntent(cfg, entry)
-			if err == nil {
-				return intent, true, nil
-			}
-			log.Warn("cannot replay the snapshot entry, falling back on the config", "config", cfg.GetName(), "err", err)
-		}
+// replayIntent is the intent recovery replays for cfg: from its entry in
+// the snapshot, nothing else. ok is false when there is none, or it cannot be
+// replayed: the Config is then transacted once the target is recovered.
+func (r *Transactor) replayIntent(ctx context.Context, state *desiredState, cfg *config.Config) (*sdcpb.TransactionIntent, bool) {
+	entry, ok := state.entries[cfg.GetName()]
+	if !ok {
+		return nil, false
 	}
-	if len(cfg.Spec.Vars) > 0 || cfg.Status.AppliedConfig == nil {
-		return nil, false, nil
-	}
-	update, err := config.GetIntentUpdate(cfg, false)
+	intent, err := r.entryIntent(cfg, entry)
 	if err != nil {
-		return nil, false, err
+		log.FromContext(ctx).Warn("cannot replay the snapshot entry, the config is transacted once recovered",
+			"config", cfg.GetName(), "err", err)
+		return nil, false
 	}
-	return &sdcpb.TransactionIntent{
-		Intent:            config.GetGVKNSN(cfg),
-		Priority:          int32(cfg.Spec.Priority),
-		Update:            update,
-		NonRevertive:      !cfg.IsRevertive(),
-		PreviouslyApplied: true,
-	}, true, nil
+	return intent, true
 }
 
-// entryIntent is the recovery intent of a snapshot entry.
+// entryIntent is the recovery intent of a snapshot entry: what was applied,
+// with the priority and revertive setting it was applied with.
 func (r *Transactor) entryIntent(cfg *config.Config, entry configv1.SensitiveConfigSpec) (*sdcpb.TransactionIntent, error) {
-	plain, err := r.keyring.Decrypt(entry.Payload)
+	plain, err := r.open(entry.Payload)
 	if err != nil {
 		return nil, err
 	}
@@ -471,21 +588,12 @@ func (r *Transactor) entryIntent(cfg *config.Config, entry configv1.SensitiveCon
 	if err := json.Unmarshal(plain, &blobs); err != nil {
 		return nil, err
 	}
-	update, err := intentUpdate(blobs)
-	if err != nil {
-		return nil, err
-	}
-	paths, err := sensitivePaths(entry.SensitivePaths)
-	if err != nil {
-		return nil, err
-	}
 	sc := &configv1.SensitiveConfig{Spec: entry}
-	return &sdcpb.TransactionIntent{
-		Intent:            config.GetGVKNSN(cfg),
-		Priority:          int32(entry.Priority),
-		Update:            update,
-		NonRevertive:      !sc.IsRevertive(),
-		PreviouslyApplied: true,
-		SensitivePaths:    paths,
-	}, nil
+	return config.BuildIntent(config.IntentReplay, config.IntentSource{
+		Name:           config.GetGVKNSN(cfg),
+		Priority:       int32(entry.Priority),
+		Revertive:      sc.IsRevertive(),
+		Blobs:          internalBlobs(blobs),
+		SensitivePaths: entry.SensitivePaths,
+	})
 }

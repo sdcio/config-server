@@ -120,8 +120,8 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 	if p1.KeyID != "key-1" {
 		t.Errorf("KeyID = %q, want key-1", p1.KeyID)
 	}
-	if p1.PlainHash != "" {
-		t.Errorf("PlainHash = %q, want empty (set by the caller)", p1.PlainHash)
+	if p1.PlainHash != kr.Fingerprint(plain) {
+		t.Errorf("PlainHash = %q, want Fingerprint(plaintext)", p1.PlainHash)
 	}
 	if bytes.Contains(p1.Data, []byte("s3cret")) {
 		t.Fatal("ciphertext contains plaintext")
@@ -669,5 +669,40 @@ func TestReloadRejectsChangedHashKey(t *testing.T) {
 	}
 	if kr.Fingerprint([]byte("x")) != before {
 		t.Fatal("the rejected reload changed the hashKey")
+	}
+}
+
+// Reencrypt moves a payload to the primary key and keeps its PlainHash; a
+// payload it cannot decrypt fails with the reason.
+func TestReencrypt(t *testing.T) {
+	plain := []byte(`[{"path":"/","value":{"password":"s3cret"}}]`)
+	old := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)})
+	p, err := old.Encrypt(plain)
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	p.PlainHash = "SEEDHASH"
+
+	rotated := mustRing(t, "key-2", map[string][]byte{"key-1": testKey(1, 32), "key-2": testKey(2, 32)})
+	got, err := rotated.Reencrypt(p)
+	if err != nil {
+		t.Fatalf("Reencrypt: %v", err)
+	}
+	if got.KeyID != "key-2" || got.PlainHash != "SEEDHASH" || rotated.NeedsReencryption(got) {
+		t.Fatalf("got keyID %q, plainHash %q, needs re-encryption %v; want key-2, SEEDHASH, false",
+			got.KeyID, got.PlainHash, rotated.NeedsReencryption(got))
+	}
+	back, err := rotated.Decrypt(got)
+	if err != nil || !bytes.Equal(back, plain) {
+		t.Fatalf("Decrypt = %q, %v; want the plaintext", back, err)
+	}
+
+	retired := mustRing(t, "key-2", map[string][]byte{"key-2": testKey(2, 32)})
+	if _, err := retired.Reencrypt(p); !errors.Is(err, ErrUnknownKeyID) {
+		t.Fatalf("retired key: err = %v, want ErrUnknownKeyID", err)
+	}
+	replaced := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(9, 32)})
+	if _, err := replaced.Reencrypt(p); !errors.Is(err, ErrKeyChanged) {
+		t.Fatalf("replaced key: err = %v, want ErrKeyChanged", err)
 	}
 }
