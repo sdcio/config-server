@@ -120,7 +120,7 @@ func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, c
 		}
 		key := config.GetGVKNSN(cfg)
 		if !cfg.Spec.HasVars() {
-			d, err := plainDesired(cfg.Spec.Config)
+			d, err := r.plainDesired(cfg.Spec.Config)
 			if err != nil {
 				return nil, fmt.Errorf("config %s: %w", key, err)
 			}
@@ -149,13 +149,20 @@ func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, c
 	return state, nil
 }
 
-// plainDesired is what a Config without vars asks for: its spec.
-func plainDesired(blobs []configv1.ConfigBlob) (desired, error) {
+// plainDesired is what a Config without vars asks for: its spec. Its
+// plainHash is the keyring's keyed fingerprint, like the resolver's for a
+// SensitiveConfig, so every snapshot entry is fingerprinted the same way.
+// Without a keyring there is no snapshot to compare with, and no plainHash.
+func (r *Transactor) plainDesired(blobs []configv1.ConfigBlob) (desired, error) {
 	plain, err := json.Marshal(blobs)
 	if err != nil {
 		return desired{}, err
 	}
-	return desired{blobs: blobs, plain: plain, plainHash: configv1.Fingerprint(plain)}, nil
+	d := desired{blobs: blobs, plain: plain}
+	if r.keyring != nil {
+		d.plainHash = r.keyring.Fingerprint(plain)
+	}
+	return d, nil
 }
 
 // resolvedDesired is what a Config with vars asks for: its SensitiveConfig,

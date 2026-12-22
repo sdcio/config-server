@@ -43,6 +43,7 @@ func testKeyRing(t *testing.T) *keyring.KeyRing {
 	raw, err := json.Marshal(map[string]any{
 		"primary": "k1",
 		"keys":    map[string]string{"k1": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))},
+		"hashKey": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32)),
 	})
 	require.NoError(t, err)
 	kr, err := keyring.NewFromBytes(raw)
@@ -84,7 +85,7 @@ func resolvedSC(t *testing.T, kr *keyring.KeyRing, cfg *configv1.Config, gen int
 	require.NoError(t, err)
 	payload, err := kr.Encrypt(plain)
 	require.NoError(t, err)
-	payload.PlainHash = configv1.Fingerprint(plain)
+	payload.PlainHash = kr.Fingerprint(plain)
 	return &configv1.SensitiveConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:            cfg.Name,
