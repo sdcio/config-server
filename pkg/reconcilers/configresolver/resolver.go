@@ -103,7 +103,7 @@ func (r *reconciler) decide(ctx context.Context, cfg *configv1.Config, existing 
 		return decision{action: actionResolve, why: reasons{config: true}}, nil
 	}
 
-	secretChanged, err := secretsChanged(ctx, existing.Spec.SecretKeyHashes, secrets)
+	secretChanged, err := secretsChanged(ctx, existing.Spec.SecretKeyHashes, secrets, r.keyring.Fingerprint)
 	if err != nil {
 		return decision{}, err
 	}
@@ -125,10 +125,11 @@ func payloadComplete(p configv1.EncryptedPayload) bool {
 }
 
 // secretsChanged reports whether any recorded Secret key changed: the Secret
-// or the key is gone, or its value hashes differently. A key that was removed
-// counts as changed even if its value was empty. Transient read errors are
-// returned, not treated as a change.
-func secretsChanged(ctx context.Context, stored map[string]string, secrets *secretLoader) (bool, error) {
+// or the key is gone, or its value fingerprints differently. A key that was
+// removed counts as changed even if its value was empty. Transient read errors
+// are returned, not treated as a change. fingerprint is the keyring's keyed
+// fingerprint, the one the stored hashes were made with.
+func secretsChanged(ctx context.Context, stored map[string]string, secrets *secretLoader, fingerprint func([]byte) string) (bool, error) {
 	for ref, storedHash := range stored {
 		sk, err := parseSecretKey(ref)
 		if err != nil {
@@ -142,7 +143,7 @@ func secretsChanged(ctx context.Context, stored map[string]string, secrets *secr
 			return false, err
 		}
 		val, ok := secret.Data[sk.key]
-		if !ok || configv1.Fingerprint(val) != storedHash {
+		if !ok || fingerprint(val) != storedHash {
 			return true, nil
 		}
 	}
@@ -244,7 +245,7 @@ type resolveOutput struct {
 // resolveConfig substitutes every ${vars.<name>} reference in cfg's blobs,
 // captures the keyless sensitive paths, and encrypts the result.
 func (r *reconciler) resolveConfig(ctx context.Context, cfg *configv1.Config, secrets *secretLoader) (resolveOutput, error) {
-	lr, secretKeyHashes, err := buildLeafResolver(ctx, cfg, secrets)
+	lr, secretKeyHashes, err := buildLeafResolver(ctx, cfg, secrets, r.keyring.Fingerprint)
 	if err != nil {
 		return resolveOutput{}, err
 	}
@@ -260,7 +261,7 @@ func (r *reconciler) resolveConfig(ctx context.Context, cfg *configv1.Config, se
 	if err != nil {
 		return resolveOutput{}, err
 	}
-	payload.PlainHash = configv1.Fingerprint(data)
+	payload.PlainHash = r.keyring.Fingerprint(data)
 	return resolveOutput{payload: payload, secretKeyHashes: secretKeyHashes, sensitivePaths: sensitivePaths}, nil
 }
 
@@ -270,7 +271,7 @@ func (r *reconciler) resolveConfig(ctx context.Context, cfg *configv1.Config, se
 // A missing Secret or key is recorded per variable rather than failing here:
 // an unresolved variable only fails resolution if a leaf references it. Other
 // read errors are transient and returned.
-func buildLeafResolver(ctx context.Context, cfg *configv1.Config, secrets *secretLoader) (*leafResolver, map[string]string, error) {
+func buildLeafResolver(ctx context.Context, cfg *configv1.Config, secrets *secretLoader, fingerprint func([]byte) string) (*leafResolver, map[string]string, error) {
 	lr := &leafResolver{values: map[string]string{}, unresolved: map[string]error{}}
 	secretKeyHashes := map[string]string{}
 
@@ -297,7 +298,7 @@ func buildLeafResolver(ctx context.Context, cfg *configv1.Config, secrets *secre
 			continue
 		}
 		lr.values[v.Name] = string(val)
-		secretKeyHashes[sk.String()] = configv1.Fingerprint(val)
+		secretKeyHashes[sk.String()] = fingerprint(val)
 	}
 	return lr, secretKeyHashes, nil
 }

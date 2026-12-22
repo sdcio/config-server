@@ -312,7 +312,7 @@ func Test_Reconcile_retiredKeyFallsBackToResolution(t *testing.T) {
 	existing := ownedSC(cfg, configv1.SensitiveConfigSpec{
 		Generation:      cfg.Generation,
 		ConfigHash:      configHash,
-		SecretKeyHashes: map[string]string{"creds/password": configv1.Fingerprint([]byte("s3cret"))},
+		SecretKeyHashes: map[string]string{"creds/password": kr.Fingerprint([]byte("s3cret"))},
 		Payload:         configv1.EncryptedPayload{KeyID: "v1", PlainHash: "ph", Data: []byte("undecryptable")},
 	})
 	r := newTestReconciler(t, kr, cfg, existing, mkSecret("creds", map[string]string{"password": "s3cret"}))
@@ -348,7 +348,7 @@ func Test_Reconcile_replacedKeyFallsBackToResolution(t *testing.T) {
 	existing := ownedSC(cfg, configv1.SensitiveConfigSpec{
 		Generation:      cfg.Generation,
 		ConfigHash:      configHash,
-		SecretKeyHashes: map[string]string{"creds/password": configv1.Fingerprint([]byte("s3cret"))},
+		SecretKeyHashes: map[string]string{"creds/password": kr.Fingerprint([]byte("s3cret"))},
 		Payload:         stale,
 	})
 	r := newTestReconciler(t, kr, cfg, existing, mkSecret("creds", map[string]string{"password": "s3cret"}))

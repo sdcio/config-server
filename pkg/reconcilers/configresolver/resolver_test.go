@@ -19,7 +19,9 @@ package configresolver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -380,6 +382,10 @@ const testNS = "default"
 // newTestKeyRing builds a real *keyring.KeyRing from in-memory JSON. The key
 // bytes do not matter for change detection (only the primary ID does), but
 // they must be valid AES-256 keys for the Encrypt/Decrypt round trips.
+// testHashKey is the hashKey of every test keyring, so their fingerprints
+// agree.
+var testHashKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32))
+
 func newTestKeyRing(t *testing.T, primary string, keyIDs ...string) *keyring.KeyRing {
 	t.Helper()
 	keys := make(map[string]string, len(keyIDs))
@@ -390,7 +396,7 @@ func newTestKeyRing(t *testing.T, primary string, keyIDs ...string) *keyring.Key
 		}
 		keys[id] = base64.StdEncoding.EncodeToString(k)
 	}
-	raw, err := json.Marshal(map[string]any{"primary": primary, "keys": keys})
+	raw, err := json.Marshal(map[string]any{"primary": primary, "keys": keys, "hashKey": testHashKey})
 	if err != nil {
 		t.Fatalf("marshal keyring: %v", err)
 	}
@@ -408,6 +414,7 @@ func newTestKeyRingWithKeyByte(t *testing.T, keyID string, b byte) *keyring.KeyR
 	raw, err := json.Marshal(map[string]any{
 		"primary": keyID,
 		"keys":    map[string]string{keyID: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))},
+		"hashKey": testHashKey,
 	})
 	if err != nil {
 		t.Fatalf("marshal keyring: %v", err)
@@ -581,10 +588,11 @@ func (f readerFunc) List(context.Context, client.ObjectList, ...client.ListOptio
 
 func Test_buildLeafResolver(t *testing.T) {
 	ctx := context.Background()
+	kr := newTestKeyRing(t, "v1", "v1")
 	build := func(t *testing.T, cfg *configv1.Config, objs ...client.Object) (*leafResolver, map[string]string) {
 		t.Helper()
 		r := newTestReconciler(t, nil, objs...)
-		lr, hashes, err := buildLeafResolver(ctx, cfg, newSecretLoader(r.apiReader, testNS))
+		lr, hashes, err := buildLeafResolver(ctx, cfg, newSecretLoader(r.apiReader, testNS), kr.Fingerprint)
 		if err != nil {
 			t.Fatalf("buildLeafResolver: %v", err)
 		}
@@ -597,7 +605,7 @@ func Test_buildLeafResolver(t *testing.T) {
 		if lr.values["pw"] != "val0" || len(lr.unresolved) != 0 {
 			t.Fatalf("values = %v, unresolved = %v", lr.values, lr.unresolved)
 		}
-		if hashes["mysecret/key0"] != configv1.Fingerprint([]byte("val0")) {
+		if hashes["mysecret/key0"] != kr.Fingerprint([]byte("val0")) {
 			t.Errorf("hashes = %v", hashes)
 		}
 	})
@@ -641,7 +649,7 @@ func decryptBlobs(t *testing.T, kr *keyring.KeyRing, p configv1.EncryptedPayload
 	if err != nil {
 		t.Fatalf("decrypt: %v", err)
 	}
-	if p.PlainHash != configv1.Fingerprint(plain) {
+	if p.PlainHash != kr.Fingerprint(plain) {
 		t.Fatal("PlainHash does not match the decrypted payload")
 	}
 	var blobs []configv1.ConfigBlob
@@ -671,8 +679,11 @@ func Test_resolveConfig(t *testing.T) {
 		if !reflect.DeepEqual(out.sensitivePaths, []string{"/system/auth/admin/password"}) {
 			t.Errorf("sensitivePaths = %#v", out.sensitivePaths)
 		}
-		if out.secretKeyHashes["mysecret/key0"] != configv1.Fingerprint([]byte("topsecret")) {
+		if out.secretKeyHashes["mysecret/key0"] != kr.Fingerprint([]byte("topsecret")) {
 			t.Errorf("secretKeyHashes = %#v", out.secretKeyHashes)
+		}
+		if out.secretKeyHashes["mysecret/key0"] == plainSHA256("topsecret") {
+			t.Fatal("the secret value is stored as an unkeyed SHA-256")
 		}
 		if out.payload.KeyID != "v1" {
 			t.Errorf("payload.KeyID = %q, want v1", out.payload.KeyID)
@@ -763,8 +774,8 @@ func Test_decide(t *testing.T) {
 		}
 		return h
 	}
-	fp := func(v string) string { return configv1.Fingerprint([]byte(v)) }
 	kr := newTestKeyRing(t, "v1", "v1")
+	fp := func(v string) string { return kr.Fingerprint([]byte(v)) }
 	current := currentPayload(t, kr)
 	replaced := currentPayload(t, newTestKeyRingWithKeyByte(t, "v1", 0x7f)) // same ID, other key
 
@@ -881,4 +892,10 @@ func Test_decideTransientSecretError(t *testing.T) {
 	if _, err := r.decide(context.Background(), cfg, existing, newSecretLoader(failing, testNS)); err == nil {
 		t.Fatal("a transient Secret read error was treated as a change instead of returned")
 	}
+}
+
+// plainSHA256 is what an unkeyed fingerprint of v would be.
+func plainSHA256(v string) string {
+	h := sha256.Sum256([]byte(v))
+	return hex.EncodeToString(h[:])
 }
