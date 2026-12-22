@@ -57,6 +57,8 @@ func (*DeviationStatus) ProtoMessage() {}
 
 func (*DiscoveryInfo) ProtoMessage() {}
 
+func (*EncryptedPayload) ProtoMessage() {}
+
 func (*Lifecycle) ProtoMessage() {}
 
 func (*SensitiveConfig) ProtoMessage() {}
