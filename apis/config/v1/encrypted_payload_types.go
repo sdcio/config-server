@@ -20,13 +20,16 @@ package v1
 // TargetSnapshot. It is produced and consumed by pkg/keyring.
 //
 // Only the ciphertext is secret. KeyID and PlainHash are stored in clear so
-// that key rotation and change detection work without decrypting.
+// that key rotation and change detection work without decrypting; PlainHash is
+// keyed, so storing it in clear reveals nothing about the plaintext.
 type EncryptedPayload struct {
 	// KeyID identifies which key in the keyring was used for encryption.
 	// Used to detect key rotation without decryption.
 	KeyID string `json:"keyID" protobuf:"bytes,1,opt,name=keyID"`
-	// PlainHash is a SHA-256 hash of the plaintext before encryption.
-	// Stored in clear for efficient change detection without decryption.
+	// PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's
+	// hashKey, hex) of the plaintext before encryption. Stored in clear for
+	// change detection without decryption; without the keyring it cannot be
+	// used to test guessed plaintexts.
 	PlainHash string `json:"plainHash" protobuf:"bytes,2,opt,name=plainHash"`
 	// Data contains the AES-GCM encrypted, JSON-marshaled payload.
 	Data []byte `json:"data" protobuf:"bytes,3,opt,name=data"`

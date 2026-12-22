@@ -68,7 +68,8 @@ type ConfigVar struct {
 	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_.-]+$`
 	Name string `json:"name" protobuf:"bytes,1,opt,name=name"`
 	// SecretRef resolves the value from a key of a Secret in the Config's
-	// namespace. The value is never stored in clear.
+	// namespace. The value is never stored in clear. optional is not
+	// supported (rejected at admission): a missing Secret fails resolution.
 	// +optional
 	SecretRef *corev1.SecretKeySelector `json:"secretRef,omitempty" protobuf:"bytes,2,opt,name=secretRef"`
 }

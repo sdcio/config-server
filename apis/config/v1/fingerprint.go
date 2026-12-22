@@ -29,27 +29,27 @@ import (
 
 // Fingerprints
 //
-// Everything that decides "is this stale?" for a Config and its resolved
-// SensitiveConfig is computed here, with one hash and one encoding:
+// What decides "is this stale?" for a Config and its resolved SensitiveConfig:
 //
-//   - ConfigSpec.GetHash      → SensitiveConfigSpec.ConfigHash
-//   - Fingerprint(secret key) → SensitiveConfigSpec.SecretKeyHashes[SecretKeyRef(name, key)]
-//   - Fingerprint(plaintext)  → EncryptedPayload.PlainHash
+//   - ConfigSpec.GetHash                   → SensitiveConfigSpec.ConfigHash
+//   - keyring.Fingerprint(secret key value) → SensitiveConfigSpec.SecretKeyHashes[SecretKeyRef(name, key)]
+//   - keyring.Fingerprint(plaintext)        → EncryptedPayload.PlainHash
 //
-// All three are hex-encoded SHA-256 (Fingerprint). The spec hash is taken over
-// the spec's JSON encoding, so it relies on optional fields being omitempty:
-// a field added without omitempty would change the hash of every existing
-// Config. The tests in fingerprint_test.go pin that contract.
+// The spec hash is a plain hex SHA-256: the spec holds ${vars.<name>}
+// references, never values. Everything derived from a secret value is keyed
+// instead (HMAC-SHA256 with the keyring's hashKey, see pkg/keyring): a plain
+// hash stored in clear next to the ciphertext would let anyone who can read a
+// SensitiveConfig or TargetSnapshot test guessed values offline. That is why
+// this package has no function to fingerprint a value: it has no key.
+//
+// The spec hash is taken over the spec's JSON encoding, so it relies on
+// optional fields being omitempty: a field added without omitempty would
+// change the hash of every existing Config. The tests in fingerprint_test.go
+// pin that contract.
 //
 // GetShaSum is the older SHA-1 over the same encoding, compared against
 // status.appliedConfig by the transactor. It is kept as is until appliedConfig
 // is replaced by TargetSnapshot.
-
-// Fingerprint returns the hex-encoded SHA-256 of data.
-func Fingerprint(data []byte) string {
-	h := sha256.Sum256(data)
-	return hex.EncodeToString(h[:])
-}
 
 // SecretKeyRef is the key under which a Secret key's fingerprint is stored in
 // SensitiveConfigSpec.SecretKeyHashes: "<secretName>/<key>". Secret names
@@ -66,7 +66,8 @@ func (r *ConfigSpec) GetHash() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("marshal config spec: %w", err)
 	}
-	return Fingerprint(raw), nil
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:]), nil
 }
 
 // GetShaSum calculates the SHA-1 of the config spec. Legacy: used only to

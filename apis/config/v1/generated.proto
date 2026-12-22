@@ -206,7 +206,8 @@ message ConfigVar {
   optional string name = 1;
 
   // SecretRef resolves the value from a key of a Secret in the Config's
-  // namespace. The value is never stored in clear.
+  // namespace. The value is never stored in clear. optional is not
+  // supported (rejected at admission): a missing Secret fails resolution.
   // +optional
   optional .k8s.io.api.core.v1.SecretKeySelector secretRef = 2;
 }
@@ -274,14 +275,17 @@ message DiscoveryInfo {
 // TargetSnapshot. It is produced and consumed by pkg/keyring.
 //
 // Only the ciphertext is secret. KeyID and PlainHash are stored in clear so
-// that key rotation and change detection work without decrypting.
+// that key rotation and change detection work without decrypting; PlainHash is
+// keyed, so storing it in clear reveals nothing about the plaintext.
 message EncryptedPayload {
   // KeyID identifies which key in the keyring was used for encryption.
   // Used to detect key rotation without decryption.
   optional string keyID = 1;
 
-  // PlainHash is a SHA-256 hash of the plaintext before encryption.
-  // Stored in clear for efficient change detection without decryption.
+  // PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's
+  // hashKey, hex) of the plaintext before encryption. Stored in clear for
+  // change detection without decryption; without the keyring it cannot be
+  // used to test guessed plaintexts.
   optional string plainHash = 2;
 
   // Data contains the AES-GCM encrypted, JSON-marshaled payload.
@@ -338,9 +342,11 @@ message SensitiveConfigSpec {
   // as returned by ConfigSpec.GetHash.
   optional string configHash = 6;
 
-  // SecretKeyHashes maps "secretName/keyName" to the SHA-256 (hex) of that one
-  // Secret key's value, so a change to an unrelated key of the same Secret
-  // does not trigger re-resolution.
+  // SecretKeyHashes maps "secretName/keyName" to the keyed fingerprint
+  // (HMAC-SHA256 with the keyring's hashKey, hex) of that one Secret key's
+  // value, so a change to an unrelated key of the same Secret does not
+  // trigger re-resolution. Keyed so that it cannot be used to test guessed
+  // values without the keyring.
   map<string, string> secretKeyHashes = 7;
 
   // Payload holds the encrypted, JSON-marshaled []ConfigBlob with every

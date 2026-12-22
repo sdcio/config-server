@@ -17,21 +17,12 @@ limitations under the License.
 package v1
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"testing"
 )
-
-func TestFingerprint(t *testing.T) {
-	// SHA-256 of "abc", hex-encoded: the one hash used for all fingerprints.
-	const want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-	if got := Fingerprint([]byte("abc")); got != want {
-		t.Fatalf("Fingerprint(abc) = %s, want %s", got, want)
-	}
-	if Fingerprint(nil) != Fingerprint([]byte{}) {
-		t.Fatal("nil and empty input fingerprint differently")
-	}
-}
 
 func TestSecretKeyRef(t *testing.T) {
 	if got := SecretKeyRef("creds", "password"); got != "creds/password" {
@@ -115,7 +106,7 @@ func TestConfigSpecWithoutVarsOmitsField(t *testing.T) {
 }
 
 // GetHash is the fingerprint of the JSON encoding.
-func TestConfigSpecGetHashIsFingerprintOfJSON(t *testing.T) {
+func TestConfigSpecGetHashIsSHA256OfJSON(t *testing.T) {
 	spec := varSpec("password")
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -125,8 +116,9 @@ func TestConfigSpecGetHashIsFingerprintOfJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != Fingerprint(raw) {
-		t.Fatalf("GetHash = %s, want Fingerprint(json) = %s", got, Fingerprint(raw))
+	sum := sha256.Sum256(raw)
+	if want := hex.EncodeToString(sum[:]); got != want {
+		t.Fatalf("GetHash = %s, want SHA-256(json) = %s", got, want)
 	}
 }
 

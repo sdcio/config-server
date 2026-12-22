@@ -32,7 +32,8 @@ type ConfigVarApplyConfiguration struct {
 	// Must be unique within the Config's Vars list.
 	Name *string `json:"name,omitempty"`
 	// SecretRef resolves the value from a key of a Secret in the Config's
-	// namespace. The value is never stored in clear.
+	// namespace. The value is never stored in clear. optional is not
+	// supported (rejected at admission): a missing Secret fails resolution.
 	SecretRef *corev1.SecretKeySelector `json:"secretRef,omitempty"`
 }
 

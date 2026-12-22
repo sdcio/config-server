@@ -53,6 +53,8 @@ func TestValidateConfigVars(t *testing.T) {
 		"bad secret name":  {vars: []ConfigVar{secretVar("pw", "Bad_Name", "k")}, errPath: "spec.vars[0].secretRef.name", errType: field.ErrorTypeInvalid},
 		"no secret key":    {vars: []ConfigVar{secretVar("pw", "s", "")}, errPath: "spec.vars[0].secretRef.key", errType: field.ErrorTypeRequired},
 		"bad secret key":   {vars: []ConfigVar{secretVar("pw", "s", "a/b")}, errPath: "spec.vars[0].secretRef.key", errType: field.ErrorTypeInvalid},
+		"optional":         {vars: []ConfigVar{optionalVar(true)}, errPath: "spec.vars[0].secretRef.optional", errType: field.ErrorTypeForbidden},
+		"optional false":   {vars: []ConfigVar{optionalVar(false)}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,4 +94,11 @@ func TestConfigAdmissionChecksVars(t *testing.T) {
 	if errs := (&Config{}).ValidateUpdate(ctx, bad, cfg()); len(errs) == 0 {
 		t.Fatal("update with duplicate vars accepted")
 	}
+}
+
+// optionalVar is a valid variable with secretRef.optional set.
+func optionalVar(optional bool) ConfigVar {
+	v := secretVar("pw", "s", "k")
+	v.SecretRef.Optional = &optional
+	return v
 }

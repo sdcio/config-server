@@ -40,7 +40,9 @@ const maxVarNameLength = 253
 
 // ValidateConfigVars checks spec.vars: every variable has a well-formed, unique
 // name and exactly one value source (secretRef, the only one today) with a
-// valid Secret name and key.
+// valid Secret name and key. secretRef.optional: true is rejected: what a
+// missing Secret should mean for device config (an empty value, no leaf, a
+// failure) is not decided, and allowing it later is easier than taking it back.
 func ValidateConfigVars(vars []ConfigVar, fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList
 	seen := make(map[string]struct{}, len(vars))
@@ -77,6 +79,10 @@ func ValidateConfigVars(vars []ConfigVar, fldPath *field.Path) field.ErrorList {
 			for _, msg := range validation.IsDNS1123Subdomain(v.SecretRef.Name) {
 				allErrs = append(allErrs, field.Invalid(refPath.Child("name"), v.SecretRef.Name, msg))
 			}
+		}
+		if v.SecretRef.Optional != nil && *v.SecretRef.Optional {
+			allErrs = append(allErrs, field.Forbidden(refPath.Child("optional"),
+				"optional secret references are not supported yet: a missing Secret fails resolution"))
 		}
 		if v.SecretRef.Key == "" {
 			allErrs = append(allErrs, field.Required(refPath.Child("key"), ""))

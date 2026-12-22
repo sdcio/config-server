@@ -17,6 +17,7 @@ limitations under the License.
 package ctrlconfig
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -46,6 +47,9 @@ func (f *fakeAdder) Add(r manager.Runnable) error {
 	return nil
 }
 
+// testHashKey is the hashKey of every keyring writeRing writes.
+var testHashKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32))
+
 // writeRing writes a keyring file whose keys are all 32 bytes. Each key is
 // derived from its ID, so an ID keeps the same key material across writes: the
 // keyring rejects a reload that changes the key behind an existing ID.
@@ -56,7 +60,7 @@ func writeRing(t *testing.T, path, primary string, ids ...string) {
 		k := sha256.Sum256([]byte(id))
 		keys = append(keys, fmt.Sprintf("%q:%q", id, base64.StdEncoding.EncodeToString(k[:])))
 	}
-	raw := fmt.Sprintf(`{"primary":%q,"keys":{%s}}`, primary, strings.Join(keys, ","))
+	raw := fmt.Sprintf(`{"primary":%q,"keys":{%s},"hashKey":%q}`, primary, strings.Join(keys, ","), testHashKey)
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -44,9 +44,11 @@ type SensitiveConfigSpec struct {
 	// ConfigHash is the SHA-256 (hex) of the Config spec this was resolved from,
 	// as returned by ConfigSpec.GetHash.
 	ConfigHash string `json:"configHash,omitempty" protobuf:"bytes,6,opt,name=configHash"`
-	// SecretKeyHashes maps "secretName/keyName" to the SHA-256 (hex) of that one
-	// Secret key's value, so a change to an unrelated key of the same Secret
-	// does not trigger re-resolution.
+	// SecretKeyHashes maps "secretName/keyName" to the keyed fingerprint
+	// (HMAC-SHA256 with the keyring's hashKey, hex) of that one Secret key's
+	// value, so a change to an unrelated key of the same Secret does not
+	// trigger re-resolution. Keyed so that it cannot be used to test guessed
+	// values without the keyring.
 	SecretKeyHashes map[string]string `json:"secretKeyHashes,omitempty" protobuf:"bytes,7,rep,name=secretKeyHashes"`
 	// Payload holds the encrypted, JSON-marshaled []ConfigBlob with every
 	// variable reference substituted.

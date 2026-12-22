@@ -137,11 +137,24 @@ func fingerprint(key []byte) [fingerprintSize]byte {
 //	  "keys": {
 //	    "v1": "base64-encoded-32-bytes...",
 //	    "v2": "base64-encoded-32-bytes..."
-//	  }
+//	  },
+//	  "hashKey": "base64-encoded-32-bytes..."
 //	}
+//
+// keys are the encryption keys, which rotate. hashKey keys the fingerprints
+// (see Fingerprint), which must stay the same across rotations, so it is a key
+// of its own that does not rotate.
 type keyRingData struct {
 	Primary string            `json:"primary"`
-	Keys    map[string]string `json:"keys"` // keyID → base64-encoded AES key
+	Keys    map[string]string `json:"keys"`    // keyID → base64-encoded AES key
+	HashKey string            `json:"hashKey"` // base64-encoded HMAC key
+}
+
+// parsedKeyRing is a validated keyRingData.
+type parsedKeyRing struct {
+	primary string
+	keys    map[string]keyEntry
+	hashKey []byte
 }
 
 // KeyRing holds the set of AES keys used to encrypt and decrypt SensitiveConfig
@@ -152,6 +165,9 @@ type KeyRing struct {
 	mu      sync.RWMutex
 	primary string
 	keys    map[string]keyEntry // keyID → key and its fingerprint
+	// hashKey keys Fingerprint. It never changes once loaded, see
+	// checkKeysUnchanged.
+	hashKey []byte
 	// lastHash is the SHA-256 of the bytes currently installed, so a reload of
 	// unchanged bytes is a read and a compare, not a re-parse.
 	lastHash [32]byte
@@ -316,13 +332,13 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) (*pendingRotation, e
 	}
 
 	log := log.FromContext(ctx).With("keyring", kr.path)
-	primary, keys, err := parseKeyRing(raw)
+	parsed, err := parseKeyRing(raw)
 	if err != nil {
 		recordReload(resultParseError)
 		log.Error("cannot parse keyring, keeping previous keyring", "primary", kr.PrimaryID(), "err", err)
 		return nil, err
 	}
-	if err := kr.checkKeysUnchanged(keys); err != nil {
+	if err := kr.checkKeysUnchanged(parsed); err != nil {
 		recordReload(resultKeyChanged)
 		log.Error("keyring changes the key material of an existing key ID, keeping previous keyring", "primary", kr.PrimaryID(), "err", err)
 		return nil, err
@@ -330,7 +346,8 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) (*pendingRotation, e
 
 	kr.mu.Lock()
 	oldPrimary := kr.primary
-	kr.primary, kr.keys, kr.lastHash = primary, keys, h
+	primary := parsed.primary
+	kr.primary, kr.keys, kr.hashKey, kr.lastHash = primary, parsed.keys, parsed.hashKey, h
 	onRotate := kr.onRotate
 	kr.mu.Unlock()
 
@@ -357,10 +374,18 @@ func (kr *KeyRing) install(ctx context.Context, raw []byte) (*pendingRotation, e
 // material. Payloads written with the old material would become unreadable,
 // and replicas that have and have not reloaded would disagree about what the
 // ID means. Rotating means adding a new ID and promoting it.
-func (kr *KeyRing) checkKeysUnchanged(next map[string]keyEntry) error {
+//
+// It also rejects a changed hashKey: every stored fingerprint would stop
+// matching at once, so every Config would be resolved and transacted again.
+// That is safe but heavy, so it is not something a reload does; a restart
+// with the new hashKey does it deliberately.
+func (kr *KeyRing) checkKeysUnchanged(next parsedKeyRing) error {
 	kr.mu.RLock()
 	defer kr.mu.RUnlock()
-	for id, e := range next {
+	if kr.hashKey != nil && !hmac.Equal(kr.hashKey, next.hashKey) {
+		return fmt.Errorf("%w: hashKey changed — it must not change while running; restart to change it, which re-resolves and re-applies every Config once", ErrKeyChanged)
+	}
+	for id, e := range next.keys {
 		if cur, ok := kr.keys[id]; ok && cur.fp != e.fp {
 			return fmt.Errorf(
 				"%w: keyID %q now has fingerprint %s, was %s — a key ID must never be reused for a different key; add the new key under a new ID and promote it",
@@ -373,40 +398,82 @@ func (kr *KeyRing) checkKeysUnchanged(next map[string]keyEntry) error {
 
 // parseKeyRing validates and decodes the keyring JSON. Pure: no receiver, no
 // lock, no side effects.
-func parseKeyRing(raw []byte) (string, map[string]keyEntry, error) {
+func parseKeyRing(raw []byte) (parsedKeyRing, error) {
 	var data keyRingData
 	if err := json.Unmarshal(raw, &data); err != nil {
-		return "", nil, fmt.Errorf("unmarshal keyring: %w", err)
+		return parsedKeyRing{}, fmt.Errorf("unmarshal keyring: %w", err)
 	}
 	if data.Primary == "" {
-		return "", nil, errors.New("keyring has no primary key")
+		return parsedKeyRing{}, errors.New("keyring has no primary key")
 	}
 	if len(data.Keys) == 0 {
-		return "", nil, errors.New("keyring has no keys")
+		return parsedKeyRing{}, errors.New("keyring has no keys")
 	}
 
 	keys := make(map[string]keyEntry, len(data.Keys))
 	for id, b64 := range data.Keys {
 		if errs := validation.IsValidLabelValue(id); len(errs) > 0 {
-			return "", nil, fmt.Errorf(
+			return parsedKeyRing{}, fmt.Errorf(
 				"keyID %q is not a valid label value (%s) — key IDs are recorded on objects as the %s label",
 				id, strings.Join(errs, "; "), config.EncryptionKeyIDKey,
 			)
 		}
 		key, err := base64.StdEncoding.DecodeString(b64)
 		if err != nil {
-			return "", nil, fmt.Errorf("keyID %q: base64 decode: %w", id, err)
+			return parsedKeyRing{}, fmt.Errorf("keyID %q: base64 decode: %w", id, err)
 		}
 		if len(key) != keySize {
-			return "", nil, fmt.Errorf("keyID %q: key must be %d bytes (AES-256), got %d", id, keySize, len(key))
+			return parsedKeyRing{}, fmt.Errorf("keyID %q: key must be %d bytes (AES-256), got %d", id, keySize, len(key))
 		}
 		keys[id] = keyEntry{key: key, fp: fingerprint(key)}
 	}
 
 	if _, ok := keys[data.Primary]; !ok {
-		return "", nil, fmt.Errorf("primary keyID %q not found in keys", data.Primary)
+		return parsedKeyRing{}, fmt.Errorf("primary keyID %q not found in keys", data.Primary)
 	}
-	return data.Primary, keys, nil
+
+	hashKey, err := parseHashKey(data.HashKey, keys)
+	if err != nil {
+		return parsedKeyRing{}, err
+	}
+	return parsedKeyRing{primary: data.Primary, keys: keys, hashKey: hashKey}, nil
+}
+
+// parseHashKey decodes the hashKey. It is required, and it must not be one of
+// the encryption keys: one key material, one purpose.
+func parseHashKey(b64 string, keys map[string]keyEntry) ([]byte, error) {
+	if b64 == "" {
+		return nil, errors.New("keyring has no hashKey: add one (32 random bytes, base64), see hack/keyring-secret.sh")
+	}
+	hashKey, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return nil, fmt.Errorf("hashKey: base64 decode: %w", err)
+	}
+	if len(hashKey) != keySize {
+		return nil, fmt.Errorf("hashKey must be %d bytes, got %d", keySize, len(hashKey))
+	}
+	for id, e := range keys {
+		if hmac.Equal(e.key, hashKey) {
+			return nil, fmt.Errorf("hashKey is the same as the key %q: use its own random bytes", id)
+		}
+	}
+	return hashKey, nil
+}
+
+// Fingerprint returns the keyed fingerprint of data: hex(HMAC-SHA256(hashKey,
+// data)). It is what SensitiveConfigs and TargetSnapshots store to detect
+// change (SecretKeyHashes, EncryptedPayload.PlainHash): equal inputs give equal
+// fingerprints, but without the hashKey a fingerprint cannot be computed for a
+// guess, so storing it in clear does not let anyone test candidate values (a
+// device password, say) offline.
+func (kr *KeyRing) Fingerprint(data []byte) string {
+	kr.mu.RLock()
+	key := kr.hashKey
+	kr.mu.RUnlock()
+
+	mac := hmac.New(sha256.New, key)
+	mac.Write(data)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // PrimaryID returns the current primary key ID.

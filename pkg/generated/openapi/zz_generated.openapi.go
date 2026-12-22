@@ -1191,7 +1191,7 @@ func schema_config_server_apis_config_v1_ConfigVar(ref common.ReferenceCallback)
 					},
 					"secretRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SecretRef resolves the value from a key of a Secret in the Config's namespace. The value is never stored in clear.",
+							Description: "SecretRef resolves the value from a key of a Secret in the Config's namespace. The value is never stored in clear. optional is not supported (rejected at admission): a missing Secret fails resolution.",
 							Ref:         ref(v1.SecretKeySelector{}.OpenAPIModelName()),
 						},
 					},
@@ -1462,7 +1462,7 @@ func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "EncryptedPayload is the encrypted envelope shared by SensitiveConfig and TargetSnapshot. It is produced and consumed by pkg/keyring.\n\nOnly the ciphertext is secret. KeyID and PlainHash are stored in clear so that key rotation and change detection work without decrypting.",
+				Description: "EncryptedPayload is the encrypted envelope shared by SensitiveConfig and TargetSnapshot. It is produced and consumed by pkg/keyring.\n\nOnly the ciphertext is secret. KeyID and PlainHash are stored in clear so that key rotation and change detection work without decrypting; PlainHash is keyed, so storing it in clear reveals nothing about the plaintext.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"keyID": {
@@ -1475,7 +1475,7 @@ func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCa
 					},
 					"plainHash": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PlainHash is a SHA-256 hash of the plaintext before encryption. Stored in clear for efficient change detection without decryption.",
+							Description: "PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's hashKey, hex) of the plaintext before encryption. Stored in clear for change detection without decryption; without the keyring it cannot be used to test guessed plaintexts.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -1647,7 +1647,7 @@ func schema_config_server_apis_config_v1_SensitiveConfigSpec(ref common.Referenc
 					},
 					"secretKeyHashes": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SecretKeyHashes maps \"secretName/keyName\" to the SHA-256 (hex) of that one Secret key's value, so a change to an unrelated key of the same Secret does not trigger re-resolution.",
+							Description: "SecretKeyHashes maps \"secretName/keyName\" to the keyed fingerprint (HMAC-SHA256 with the keyring's hashKey, hex) of that one Secret key's value, so a change to an unrelated key of the same Secret does not trigger re-resolution. Keyed so that it cannot be used to test guessed values without the keyring.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
