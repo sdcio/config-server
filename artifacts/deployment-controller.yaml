@@ -81,7 +81,7 @@ spec:
         # hack/keyring-secret.sh): without it the controller does not start.
         # Set to "false" to run without sensitive config.
         - name: ENABLE_RESOLVER
-          value: "true"
+          value: "false"
         - name: ENABLE_WORKSPACE
           value: "true"
         - name: ENABLE_ROLLOUT
