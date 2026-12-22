@@ -560,3 +560,51 @@ func TestOnRotateMayReenterKeyRing(t *testing.T) {
 		t.Fatalf("hook saw primary %q, want key-2", seen)
 	}
 }
+
+func TestNeedsReencryptionReadsHeader(t *testing.T) {
+	k1 := testKey(1, 32)
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": k1, "key-0": testKey(2, 32)})
+
+	current, err := kr.Encrypt([]byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same key ID, different key material: the key was replaced.
+	other := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(7, 32)})
+	replaced, err := other.Encrypt([]byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withData := func(data []byte) configv1.EncryptedPayload {
+		return configv1.EncryptedPayload{KeyID: "key-1", Data: data}
+	}
+	oldVersion := append([]byte(nil), current.Data...)
+	oldVersion[0] = 0
+
+	tests := map[string]struct {
+		p    configv1.EncryptedPayload
+		want bool
+	}{
+		"current":           {p: current, want: false},
+		"no key ID":         {p: configv1.EncryptedPayload{Data: current.Data}, want: true},
+		"other key ID":      {p: configv1.EncryptedPayload{KeyID: "key-0", Data: current.Data}, want: true},
+		"key replaced":      {p: replaced, want: true},
+		"other version":     {p: withData(oldVersion), want: true},
+		"no header":         {p: withData([]byte("ct")), want: true},
+		"no data":           {p: withData(nil), want: true},
+		"header only, kept": {p: withData(current.Data[:headerSize]), want: false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := kr.NeedsReencryption(tc.p); got != tc.want {
+				t.Errorf("NeedsReencryption() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	// The replaced payload is flagged, but it cannot be re-encrypted: decrypting
+	// it reports ErrKeyChanged, so the caller rebuilds it from source.
+	if _, err := kr.Decrypt(replaced); !errors.Is(err, ErrKeyChanged) {
+		t.Fatalf("Decrypt(replaced) err = %v, want ErrKeyChanged", err)
+	}
+}
