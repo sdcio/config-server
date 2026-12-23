@@ -100,6 +100,7 @@ const (
 	ConfigReasonTargetNotReady        condv1.ConditionReason = "TargetNotReady"
 	ConfigReasonTargetRuntimeNotReady condv1.ConditionReason = "TargetRuntimeNotReady"
 	ConfigReasonTargetNotConnected    condv1.ConditionReason = "TargetNotConnected"
+	ConfigReasonSnapshotUnreadable    condv1.ConditionReason = "SnapshotUnreadable"
 	ConfigReasonPending               condv1.ConditionReason = "Pending"
 )
 

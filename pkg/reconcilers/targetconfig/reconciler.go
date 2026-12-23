@@ -103,9 +103,12 @@ func (r *reconciler) SetupWithManager(ctx context.Context, mgr ctrl.Manager, c i
 	)
 	r.targetMgr = cfg.TargetManager
 	r.recorder = mgr.GetEventRecorder(reconcilerName)
-	// The keyring is optional here: without one, Configs with vars are held
-	// (Pending) and no TargetSnapshot is kept, see targetmanager/desired.go.
-	r.transactor = targetmanager.NewTransactor(r.client, targetmanager.WithKeyRing(cfg.KeyRing()))
+	// Both are optional: without a keyring, Configs with vars are held (Pending);
+	// without Snapshots the transactor writes the TargetSnapshot itself, see
+	// targetmanager/desired.go.
+	r.transactor = targetmanager.NewTransactor(r.client,
+		targetmanager.WithKeyRing(cfg.KeyRing()),
+		targetmanager.WithSnapshots(cfg.Snapshots))
 	r.notConnectedBackoff = newNotConnectedBackoff()
 
 	return nil, ctrl.NewControllerManagedBy(mgr).

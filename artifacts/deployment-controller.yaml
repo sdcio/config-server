@@ -82,7 +82,7 @@ spec:
         # controller does not start. While off, Configs with spec.vars stay
         # Pending (ConfigReady=False) and say so.
         - name: ENABLE_RESOLVER
-          value: "false"
+          value: "true"
         - name: ENABLE_WORKSPACE
           value: "true"
         - name: ENABLE_ROLLOUT

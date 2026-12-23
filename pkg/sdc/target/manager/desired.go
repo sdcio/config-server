@@ -32,8 +32,17 @@ package targetmanager
 // the user's view of the applied spec (for a Config with vars it has the
 // references, not the values), but neither reads it.
 //
-// The snapshot is written after every confirmed transaction, and brought up
-// to date whenever it is loaded (by a transaction or a recovery):
+// With the config snapshot service (WithSnapshots) the data-server writes the
+// snapshot, while it applies a transaction. The transactor only announces what
+// it sends, see pkg/sdc/configsnapshot, and:
+//   - an entry that cannot be opened blocks the target: the data-server loads
+//     its intents from the snapshot, and would work with an incomplete set.
+//   - an applied Config that has no entry is only adopted by a recovery, which
+//     replays it. A transaction sends it, so that the data-server has it.
+//
+// Without the service the transactor writes the snapshot itself, after every
+// confirmed transaction, and brings it up to date whenever it is loaded (by a
+// transaction or a recovery):
 //   - an applied Config that has no entry is adopted: a Config without vars
 //     whose ConfigReady is true and whose appliedConfig is its spec gets an
 //     entry from its spec, without being sent. This fills the snapshot after
@@ -64,8 +73,6 @@ package targetmanager
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,6 +86,7 @@ import (
 	"github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/pkg/keyring"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -94,6 +102,13 @@ type TransactorOption func(*Transactor)
 // Configs with vars are held, and the entries are kept in clear.
 func WithKeyRing(kr *keyring.KeyRing) TransactorOption {
 	return func(t *Transactor) { t.keyring = kr }
+}
+
+// WithSnapshots makes the data-server the writer of the TargetSnapshots, through
+// the config snapshot service that serves store. The store must have the keyring
+// of the transactor. nil means the service is not enabled.
+func WithSnapshots(store *configsnapshot.Store) TransactorOption {
+	return func(t *Transactor) { t.snapshots = store }
 }
 
 // desired is what one Config asks the data-server for.
@@ -180,6 +195,11 @@ func (r *Transactor) loadDesired(ctx context.Context, target *configv1.Target, c
 	}
 	if err := r.loadApplied(ctx, target, state, internal); err != nil {
 		return nil, err
+	}
+	if r.snapshots == nil {
+		if err := r.adoptApplied(ctx, state, internal); err != nil {
+			return nil, err
+		}
 	}
 	return state, nil
 }
@@ -306,6 +326,9 @@ func internalBlobs(blobs []configv1.ConfigBlob) []config.ConfigBlob {
 // getSnapshot returns the TargetSnapshot of the target, or nil if there is
 // none yet.
 func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) (*configv1.TargetSnapshot, error) {
+	if r.snapshots != nil {
+		return r.snapshots.Get(ctx, key)
+	}
 	snap := &configv1.TargetSnapshot{}
 	if err := r.client.Get(ctx, key, snap); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -316,22 +339,49 @@ func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) 
 	return snap, nil
 }
 
+// announce makes what is sent for target known to the snapshot, for the writes
+// of the data-server during TransactionSet. The caller calls the returned
+// function when TransactionSet returns.
+func (r *Transactor) announce(target *configv1.Target, entries map[string]configv1.TargetSnapshotEntry, schema *configv1.ConfigStatusLastKnownGoodSchema) func() {
+	if r.snapshots == nil {
+		return func() {}
+	}
+	announced := make(map[string]configv1.TargetSnapshotEntry, len(entries))
+	for name, entry := range entries {
+		// the content comes from the data-server
+		entry.Payload = configv1.EncryptedPayload{PlainHash: entry.Payload.PlainHash}
+		announced[name] = entry
+	}
+	return r.snapshots.Announce(target.GetNamespacedName(), configsnapshot.Announcement{Entries: announced, Schema: schema})
+}
+
+// sentEntries are the entries to record, by Config name, for configs that are
+// sent as state asks for.
+func (r *Transactor) sentEntries(state *desiredState, configs map[string]*config.Config) (map[string]configv1.TargetSnapshotEntry, error) {
+	entries := make(map[string]configv1.TargetSnapshotEntry, len(configs))
+	for key, cfg := range configs {
+		entry, err := r.snapshotEntry(cfg, state.byKey[key])
+		if err != nil {
+			return nil, fmt.Errorf("config %s: %w", key, err)
+		}
+		entries[cfg.GetName()] = entry
+	}
+	return entries, nil
+}
+
 // loadApplied reads the TargetSnapshot of target into state: entries are
 // what was last applied, by Config name.
 //
 //   - An entry that cannot be opened (encrypted with a key that is not held,
 //     or with no keyring mounted) is carried, with a warning: its Config is
 //     sent again and gets a new entry, and the entry is kept until then.
-//     Without a keyring the snapshot is then locked.
+//     Without a keyring the snapshot is then locked. With the config snapshot
+//     service it is an ErrUnreadable instead.
 //   - An entry of another Config than the one of that name (its UID differs:
 //     the Config was recreated), or without a UID, is left out too.
 //   - With a keyring, an entry kept in clear (written without one) is
 //     encrypted, with the keyed fingerprint. The plaintext is the same, so
 //     its Config is not sent again.
-//   - A Config without vars that has no entry but was applied is adopted:
-//     ConfigReady is true and appliedConfig is its spec (and holds no var
-//     references). Its entry is built from its spec, so it is not sent
-//     again, and recovery can replay it.
 //
 // Nothing is written here; see saveSnapshot.
 func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, state *desiredState, cfgs []config.Config) error {
@@ -356,10 +406,12 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 			}
 			plain, err := r.open(entry.Payload)
 			if err != nil {
-				log.Warn("a snapshot entry cannot be opened: it is kept, and its config is sent again",
-					"config", name, "err", err)
+				if r.snapshots == nil {
+					log.Warn("a snapshot entry cannot be opened: it is kept, and its config is sent again",
+						"config", name, "err", err)
+				}
 				state.carried[name] = entry
-				state.locked = state.locked || errors.Is(err, errNoKeyRing)
+				state.locked = state.locked || errors.Is(err, configsnapshot.ErrNoKeyRing)
 				continue
 			}
 			if r.keyring != nil && entry.Payload.KeyID == "" {
@@ -375,7 +427,17 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 			"until the keyring is back, and configs with vars are not applied", "unopened", len(state.carried))
 	}
 	recordSnapshotState(target, state)
+	if r.snapshots != nil {
+		return r.snapshots.CheckReadable(snap)
+	}
+	return nil
+}
 
+// adoptApplied adds an entry to state for every Config without vars that has
+// none but was applied: ConfigReady is true and appliedConfig is its spec (and
+// holds no var references). The entry is built from its spec, so it is not sent
+// again, and recovery can replay it.
+func (r *Transactor) adoptApplied(ctx context.Context, state *desiredState, cfgs []config.Config) error {
 	var adopted []string
 	for i := range cfgs {
 		cfg := &cfgs[i]
@@ -394,7 +456,7 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 		adopted = append(adopted, cfg.GetName())
 	}
 	if len(adopted) > 0 {
-		log.Info("recording applied configs that have no snapshot entry", "configs", adopted)
+		log.FromContext(ctx).Info("recording applied configs that have no snapshot entry", "configs", adopted)
 	}
 	return nil
 }
@@ -452,13 +514,17 @@ func (r *Transactor) recordApplied(
 //
 // A locked snapshot (encrypted entries, no keyring) is not written at all:
 // rewriting it would replace its encrypted entries, and a missing mount must
-// not erase the record of what was applied.
+// not erase the record of what was applied. With the config snapshot service
+// nothing is written: the data-server has written it already.
 func (r *Transactor) saveSnapshot(
 	ctx context.Context,
 	target *configv1.Target,
 	state *desiredState,
 	schema *configv1.ConfigStatusLastKnownGoodSchema,
 ) error {
+	if r.snapshots != nil {
+		return nil
+	}
 	log := log.FromContext(ctx)
 	if state.locked {
 		log.Debug("not writing the TargetSnapshot: it holds encrypted entries and no keyring is mounted")
@@ -581,39 +647,16 @@ func ptrCopy[T any](p *T) *T {
 
 // --- entry payloads ---
 
-// errNoKeyRing is why an encrypted entry cannot be opened without a keyring.
-var errNoKeyRing = errors.New("the entry is encrypted and no keyring is mounted")
-
-// seal is the payload of a snapshot entry for plain: encrypted with the
-// keyring, in clear (an empty keyID) without one. Both carry the fingerprint.
 func (r *Transactor) seal(plain []byte) (configv1.EncryptedPayload, error) {
-	if r.keyring != nil {
-		return r.keyring.Encrypt(plain)
-	}
-	return configv1.EncryptedPayload{Data: plain, PlainHash: r.fingerprint(plain)}, nil
+	return configsnapshot.Seal(r.keyring, plain)
 }
 
-// open returns the plaintext of a snapshot entry payload: in clear when its
-// keyID is empty, decrypted with the keyring otherwise.
 func (r *Transactor) open(p configv1.EncryptedPayload) ([]byte, error) {
-	if p.KeyID == "" {
-		return p.Data, nil
-	}
-	if r.keyring == nil {
-		return nil, errNoKeyRing
-	}
-	return r.keyring.Decrypt(p)
+	return configsnapshot.Open(r.keyring, p)
 }
 
-// fingerprint is the fingerprint of plain that change detection compares: the
-// keyring's keyed one, as the resolver's, or a plain SHA-256 without a
-// keyring, whose entries hold nothing secret.
 func (r *Transactor) fingerprint(plain []byte) string {
-	if r.keyring != nil {
-		return r.keyring.Fingerprint(plain)
-	}
-	sum := sha256.Sum256(plain)
-	return hex.EncodeToString(sum[:])
+	return configsnapshot.Fingerprint(r.keyring, plain)
 }
 
 // hasVarRefs reports whether spec declares vars or references one: its

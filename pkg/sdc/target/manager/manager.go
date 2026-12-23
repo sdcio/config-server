@@ -64,8 +64,8 @@ type TargetManager struct {
 }
 
 // NewTargetManager returns the manager of the target runtimes. opts configure
-// the transactor the runtimes recover configs with (WithKeyRing, to recover
-// from the TargetSnapshot).
+// the transactor the runtimes recover configs with (WithKeyRing and
+// WithSnapshots, to recover from the TargetSnapshot).
 func NewTargetManager(ds *dsmanager.DSConnManager, k8s client.Client, opts ...TransactorOption) *TargetManager {
 	return &TargetManager{
 		ds:         ds,

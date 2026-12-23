@@ -30,6 +30,7 @@ import (
 	internalconfig "github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	"github.com/sdcio/config-server/pkg/keyring"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -896,4 +897,155 @@ func TestTransact_UnopenedEntryIsKeptUntilReplaced(t *testing.T) {
 	snap := getSnapshot(t, c)
 	assert.Equal(t, kept, snap.Spec.Configs["secure"], "kept as it is")
 	assert.Equal(t, "k2", snap.Spec.Configs["base"].Payload.KeyID, "base: adopted again on the current key")
+}
+
+// newServiceTransactor returns a transactor with the config snapshot service on
+// c, and makes ds write to it. kr may be nil.
+func newServiceTransactor(t *testing.T, c client.Client, kr *keyring.KeyRing, ds *fakeDataServer) *Transactor {
+	t.Helper()
+	store, err := configsnapshot.NewStore(c, c, kr)
+	require.NoError(t, err)
+	ds.snapshots = configsnapshot.NewServer("", store)
+	return NewTransactor(c, WithKeyRing(kr), WithSnapshots(store))
+}
+
+// With the service the snapshot is written before TransactionSet returns, with
+// the fields of the Config, and never by the transactor: not after the confirm,
+// and not when there is nothing to send.
+func TestService_DataServerIsTheOnlyWriter(t *testing.T) {
+	for name, kr := range map[string]*keyring.KeyRing{"keyring": testKeyRing(t), "no keyring": nil} {
+		t.Run(name, func(t *testing.T) {
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			c := newFakeConfigClient(t, nil, target.DeepCopy(), newTargetConfig("base", 10))
+			ds := &fakeDataServer{}
+			tr := newServiceTransactor(t, c, kr, ds)
+			var atConfirm *configv1.TargetSnapshot
+			ds.onConfirm = func() { atConfirm = getSnapshot(t, c) }
+
+			_, err := transact(t, tr, c, target, newTestDatastore(ds))
+			require.NoError(t, err)
+			require.NotNil(t, atConfirm)
+			assert.Equal(t, atConfirm, getSnapshot(t, c), "not written after the confirm")
+
+			entry := atConfirm.Spec.Configs["base"]
+			cfg := getTargetConfig(t, c, "base")
+			hash, err := cfg.Spec.GetHash()
+			require.NoError(t, err)
+			assert.Equal(t, cfg.UID, entry.UID)
+			assert.Equal(t, hash, entry.ConfigHash)
+			assert.Equal(t, kr == nil, entry.Payload.KeyID == "", "in clear only without a keyring")
+			plain, err := configsnapshot.Open(kr, entry.Payload)
+			require.NoError(t, err)
+			assert.Contains(t, string(plain), "admin-state")
+
+			_, err = transact(t, tr, c, target, newTestDatastore(ds))
+			require.NoError(t, err)
+			assert.Len(t, ds.reqs, 1, "unchanged against the snapshot")
+			assert.Equal(t, atConfirm, getSnapshot(t, c))
+
+			deleteConfig(t, c, "base")
+			_, err = transact(t, tr, c, target, newTestDatastore(ds))
+			require.NoError(t, err)
+			assert.Empty(t, getSnapshot(t, c).Spec.Configs, "removed by the data-server")
+		})
+	}
+}
+
+// A Config with vars is recorded with its resolved content, encrypted.
+func TestService_ConfigWithVars(t *testing.T) {
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	kr := testKeyRing(t)
+	cfg := newVarsConfig("secure")
+	sc := resolvedSC(t, kr, cfg, cfg.Generation, "s3cret")
+	c := newFakeConfigClient(t, nil, target.DeepCopy(), cfg, sc)
+	ds := &fakeDataServer{}
+	tr := newServiceTransactor(t, c, kr, ds)
+
+	_, err := transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	entry := getSnapshot(t, c).Spec.Configs["secure"]
+	assert.NotContains(t, string(entry.Payload.Data), "s3cret")
+	plain, err := kr.Decrypt(entry.Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(plain), "s3cret")
+	assert.Equal(t, sc.Spec.Payload.PlainHash, entry.Payload.PlainHash)
+	assert.Equal(t, sc.Spec.SensitivePaths, entry.SensitivePaths)
+
+	_, err = transact(t, tr, c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	assert.Len(t, ds.reqs, 1, "unchanged against the snapshot")
+}
+
+// An applied Config without an entry reaches the data-server: recovery replays
+// it, and a transaction sends it. Nothing is sent again after that.
+func TestService_AppliedConfigWithoutEntryIsRecorded(t *testing.T) {
+	setup := func(t *testing.T) (client.Client, *configv1.Target, *fakeDataServer, *Transactor, *DatastoreHandle) {
+		target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+		applied := newTargetConfig("applied", 10)
+		applied.Status.AppliedConfig = applied.Spec.DeepCopy()
+		applied.SetConditions(configv1.ConfigReady(applied.GetGeneration(), ""))
+		c := newFakeConfigClient(t, nil, target.DeepCopy(), applied)
+		ds := &fakeDataServer{}
+		dsctx := newTestDatastore(ds)
+		dsctx.MarkRecovered = func(bool) {}
+		return c, target, ds, newServiceTransactor(t, c, testKeyRing(t), ds), dsctx
+	}
+	check := func(t *testing.T, c client.Client, target *configv1.Target, ds *fakeDataServer, tr *Transactor, dsctx *DatastoreHandle) {
+		require.Len(t, ds.reqs, 1)
+		assert.Contains(t, getSnapshot(t, c).Spec.Configs, "applied")
+		_, err := transact(t, tr, c, target, dsctx)
+		require.NoError(t, err)
+		assert.Len(t, ds.reqs, 1, "unchanged against the snapshot")
+	}
+	t.Run("recovery", func(t *testing.T) {
+		c, target, ds, tr, dsctx := setup(t)
+		_, err := tr.RecoverConfigs(context.Background(), target, dsctx)
+		require.NoError(t, err)
+		check(t, c, target, ds, tr, dsctx)
+	})
+	t.Run("transaction", func(t *testing.T) {
+		c, target, ds, tr, dsctx := setup(t)
+		_, err := transact(t, tr, c, target, dsctx)
+		require.NoError(t, err)
+		check(t, c, target, ds, tr, dsctx)
+	})
+}
+
+// With the service, an entry that cannot be opened (a lost key, or no keyring
+// mounted) blocks the target: nothing is sent, by a transaction or by recovery,
+// the entry stays, and the Configs name it.
+func TestService_UnreadableSnapshotBlocksTarget(t *testing.T) {
+	for name, kr := range map[string]*keyring.KeyRing{"key lost": testKeyRingKeys(t, "k2", "k2"), "no keyring": nil} {
+		t.Run(name, func(t *testing.T) {
+			target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+			c := newFakeConfigClient(t, nil, target.DeepCopy(), newTargetConfig("a", 10), newTargetConfig("b", 20))
+			ds := &fakeDataServer{}
+			dsctx := newTestDatastore(ds)
+			recovered := true
+			dsctx.MarkRecovered = func(b bool) { recovered = b }
+			_, err := transact(t, newServiceTransactor(t, c, testKeyRing(t), ds), c, target, dsctx)
+			require.NoError(t, err)
+			stored := getSnapshot(t, c)
+			deleteConfig(t, c, "a")
+
+			tr := newServiceTransactor(t, c, kr, ds)
+			retry, err := transact(t, tr, c, target, dsctx)
+			require.ErrorIs(t, err, configsnapshot.ErrUnreadable)
+			assert.True(t, retry, "retried until the key is back")
+			assert.Len(t, ds.reqs, 1, "nothing sent, not even the delete")
+			assert.False(t, recovered, "the Target reports it through recovery")
+			for _, name := range []string{"a", "b"} {
+				cfg := getTargetConfig(t, c, name)
+				ready := cfg.GetCondition(condv1.ConditionTypeReady)
+				assert.Equal(t, string(configv1.ConfigReasonSnapshotUnreadable), ready.Reason)
+				assert.Contains(t, ready.Message, `b (key "k1"`)
+				assert.True(t, cfg.GetCondition(configv1.ConditionTypeConfigReady).IsTrue(), "the last outcome is kept")
+			}
+
+			_, err = tr.RecoverConfigs(context.Background(), target, dsctx)
+			require.ErrorIs(t, err, configsnapshot.ErrUnreadable)
+			assert.Len(t, ds.reqs, 1)
+			assert.Equal(t, stored, getSnapshot(t, c), "the snapshot is kept")
+		})
+	}
 }

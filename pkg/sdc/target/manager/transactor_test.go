@@ -29,7 +29,9 @@ import (
 	internalconfig "github.com/sdcio/config-server/apis/config"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	configv1apply "github.com/sdcio/config-server/pkg/generated/applyconfiguration/config/v1"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	dsclient "github.com/sdcio/config-server/pkg/sdc/dataserver/client"
+	"github.com/sdcio/sdc-protos/config_read"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -146,12 +148,16 @@ type fakeDataServer struct {
 	// rsp, if set, replaces the scripted response
 	rsp func(intents sets.Set[string]) *sdcpb.TransactionSetResponse
 
+	// snapshots, if set, gets every committed intent before TransactionSet
+	// returns, like the config snapshot service does from the data-server
+	snapshots *configsnapshot.Server
+
 	confirms   []string // transaction IDs confirmed
 	onConfirm  func()
 	confirmErr error
 }
 
-func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.TransactionSetRequest, _ ...grpc.CallOption) (*sdcpb.TransactionSetResponse, error) {
+func (f *fakeDataServer) TransactionSet(ctx context.Context, req *sdcpb.TransactionSetRequest, _ ...grpc.CallOption) (*sdcpb.TransactionSetResponse, error) {
 	if f.onSet != nil {
 		f.onSet()
 	}
@@ -176,7 +182,43 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 	if intents.Has("default.secondary") && !intents.Has("default.base") {
 		return outcomeResponse(intents, failedWith(sets.New("default.secondary"), "mandatory leaf missing"), ""), nil
 	}
+	if err := f.writeSnapshots(ctx, req); err != nil {
+		return nil, err
+	}
 	return outcomeResponse(intents, nil, ""), nil
+}
+
+func (f *fakeDataServer) writeSnapshots(ctx context.Context, req *sdcpb.TransactionSetRequest) error {
+	if f.snapshots == nil {
+		return nil
+	}
+	namespace, target, _ := strings.Cut(req.GetDatastoreName(), ".")
+	for _, intent := range req.GetIntents() {
+		_, name, _ := strings.Cut(intent.GetIntent(), ".")
+		if intent.GetDelete() {
+			if _, err := f.snapshots.Delete(ctx, &config_read.DeleteConfigRequest{
+				TargetNamespace: namespace, TargetName: target, Name: name,
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		entry := &config_read.ConfigEntry{
+			Name: name, Namespace: namespace, Priority: intent.GetPriority(),
+			NonRevertive: intent.GetNonRevertive(), SensitivePaths: intent.GetSensitivePaths(),
+		}
+		for _, u := range intent.GetUpdate() {
+			entry.Config = append(entry.Config, &config_read.ConfigBlob{
+				Path: u.GetPath().ToXPath(false), Value: u.GetValue().GetJsonVal(),
+			})
+		}
+		if _, err := f.snapshots.Modify(ctx, &config_read.ModifyConfigRequest{
+			TargetNamespace: namespace, TargetName: target, Config: entry,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeDataServer) TransactionConfirm(_ context.Context, req *sdcpb.TransactionConfirmRequest, _ ...grpc.CallOption) (*sdcpb.TransactionConfirmResponse, error) {

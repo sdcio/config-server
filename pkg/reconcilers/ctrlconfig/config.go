@@ -21,6 +21,7 @@ import (
 
 	"github.com/henderiw/logger/log"
 	"github.com/sdcio/config-server/pkg/keyring"
+	"github.com/sdcio/config-server/pkg/sdc/configsnapshot"
 	dsmanager "github.com/sdcio/config-server/pkg/sdc/dataserver/manager"
 	targetmanager "github.com/sdcio/config-server/pkg/sdc/target/manager"
 	"k8s.io/apimachinery/pkg/types"
@@ -35,6 +36,9 @@ type ControllerConfig struct {
 	WorkspaceDir      string
 	DataServerManager *dsmanager.DSConnManager
 	TargetManager     *targetmanager.TargetManager
+	// Snapshots is the store behind the config snapshot service, nil when the
+	// service is not enabled. Every transactor must share it.
+	Snapshots *configsnapshot.Store
 
 	// The keyring and its rotation fan-out are unexported: they are installed
 	// by SetupKeyRing and read through RequireKeyRing and KeyRotationEvents.

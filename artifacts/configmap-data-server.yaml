@@ -23,7 +23,12 @@ data:
       path: "/schemadb"
 
     cache: 
-      type: local
+      # config-server: intents are kept in the TargetSnapshot, through the
+      # controller in the same pod (ENABLE_CONFIG_SNAPSHOT). For local, set that
+      # to "false".
+      type: config-server
+      address: 127.0.0.1:56010
+      # used by type local only
       store-type: badgerdb
       dir: "/cached/caches"
 
