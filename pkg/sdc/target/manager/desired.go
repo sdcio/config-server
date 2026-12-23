@@ -38,9 +38,15 @@ package targetmanager
 //     whose ConfigReady is true and whose appliedConfig is its spec gets an
 //     entry from its spec, without being sent. This fills the snapshot after
 //     an upgrade, and after a failed snapshot write.
-//   - an entry that cannot be opened (encrypted with a key that is not held,
-//     or with no keyring mounted) counts as absent: its Config is sent again
-//     and gets a new entry.
+//   - an entry that cannot be opened counts as absent: its Config is sent
+//     again (or adopted again) and gets a new entry. Until then the entry is
+//     kept as it is stored, and it is only dropped when its Config is
+//     released: a key that is not held must not erase the record.
+//   - with no keyring mounted, a snapshot that holds encrypted entries is
+//     locked: it is not written at all until the keyring is back (the mount
+//     is missing or wrong, see snapshotLocked). Configs without vars are
+//     still adopted, in memory, so they are neither resent nor lost to
+//     recovery; Configs with vars are held, and recovery cannot replay them.
 //   - every entry ends up in the current form: encrypted with the primary
 //     key when a keyring is mounted, in clear (an empty keyID) without one.
 //
@@ -115,9 +121,16 @@ type desiredState struct {
 	snapshot *configv1.TargetSnapshot
 	// entries are what was last applied, by Config name: the entries of
 	// snapshot that can be opened, in the current form, plus the adopted
-	// ones (see loadApplied). Change detection, recovery and the snapshot
-	// writes only look at these. They are written by saveSnapshot.
+	// ones (see loadApplied). Change detection and recovery only look at
+	// these. They are written by saveSnapshot.
 	entries map[string]configv1.TargetSnapshotEntry
+	// carried are the stored entries that cannot be opened, as stored.
+	// saveSnapshot keeps them until an entry in entries replaces them or
+	// their Config is released.
+	carried map[string]configv1.TargetSnapshotEntry
+	// locked is set when no keyring is mounted and the snapshot holds
+	// encrypted entries: it is then not written, see saveSnapshot.
+	locked bool
 }
 
 // loadDesired works out what every listed Config that is not being deleted
@@ -307,8 +320,9 @@ func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) 
 // what was last applied, by Config name.
 //
 //   - An entry that cannot be opened (encrypted with a key that is not held,
-//     or with no keyring mounted) is left out, with a warning: its Config is
-//     sent again and gets a new entry.
+//     or with no keyring mounted) is carried, with a warning: its Config is
+//     sent again and gets a new entry, and the entry is kept until then.
+//     Without a keyring the snapshot is then locked.
 //   - An entry of another Config than the one of that name (its UID differs:
 //     the Config was recreated), or without a UID, is left out too.
 //   - With a keyring, an entry kept in clear (written without one) is
@@ -328,6 +342,7 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 	}
 	state.snapshot = snap
 	state.entries = map[string]configv1.TargetSnapshotEntry{}
+	state.carried = map[string]configv1.TargetSnapshotEntry{}
 	uids := make(map[string]types.UID, len(cfgs))
 	for i := range cfgs {
 		uids[cfgs[i].GetName()] = cfgs[i].GetUID()
@@ -341,8 +356,10 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 			}
 			plain, err := r.open(entry.Payload)
 			if err != nil {
-				log.Warn("ignoring a snapshot entry that cannot be opened, its config is sent again",
+				log.Warn("a snapshot entry cannot be opened: it is kept, and its config is sent again",
 					"config", name, "err", err)
+				state.carried[name] = entry
+				state.locked = state.locked || errors.Is(err, errNoKeyRing)
 				continue
 			}
 			if r.keyring != nil && entry.Payload.KeyID == "" {
@@ -353,6 +370,11 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 			state.entries[name] = entry
 		}
 	}
+	if state.locked {
+		log.Warn("the TargetSnapshot holds encrypted entries and no keyring is mounted: it is not written "+
+			"until the keyring is back, and configs with vars are not applied", "unopened", len(state.carried))
+	}
+	recordSnapshotState(target, state)
 
 	var adopted []string
 	for i := range cfgs {
@@ -414,16 +436,23 @@ func (r *Transactor) recordApplied(
 	}
 	for _, cfg := range released {
 		delete(state.entries, cfg.GetName())
+		delete(state.carried, cfg.GetName())
 	}
 	return r.saveSnapshot(ctx, target, state, schema)
 }
 
-// saveSnapshot writes state.entries as the TargetSnapshot of target, when they
-// differ from the stored one. Every entry is first moved to the current
+// saveSnapshot writes state.entries, and the carried entries they do not
+// replace, as the TargetSnapshot of target, when that differs from the
+// stored one. Every entry in state.entries is first moved to the current
 // form: one encrypted with a key that is not the primary is re-encrypted, so
-// the snapshot carries one config.sdcio.dev/keyid label (none without a
-// keyring). schema replaces the snapshot's; nil keeps it. No snapshot is
-// created for a target with nothing applied.
+// the snapshot carries one config.sdcio.dev/keyid label, the primary (none
+// without a keyring). A carried entry is written as it is stored. schema
+// replaces the snapshot's; nil keeps it. No snapshot is created for a target
+// with nothing applied.
+//
+// A locked snapshot (encrypted entries, no keyring) is not written at all:
+// rewriting it would replace its encrypted entries, and a missing mount must
+// not erase the record of what was applied.
 func (r *Transactor) saveSnapshot(
 	ctx context.Context,
 	target *configv1.Target,
@@ -431,6 +460,10 @@ func (r *Transactor) saveSnapshot(
 	schema *configv1.ConfigStatusLastKnownGoodSchema,
 ) error {
 	log := log.FromContext(ctx)
+	if state.locked {
+		log.Debug("not writing the TargetSnapshot: it holds encrypted entries and no keyring is mounted")
+		return nil
+	}
 
 	for name, entry := range state.entries {
 		if r.keyring == nil || !r.keyring.NeedsReencryption(entry.Payload) {
@@ -439,8 +472,9 @@ func (r *Transactor) saveSnapshot(
 		rewrapped, err := r.keyring.Reencrypt(entry.Payload)
 		if err != nil {
 			// it was opened when it was loaded, so the key went in between:
-			// drop it, its config is then sent again
-			log.Warn("dropping a snapshot entry that cannot be re-encrypted", "config", name, "err", err)
+			// keep it as it is, its config is sent again next time
+			log.Warn("a snapshot entry cannot be re-encrypted, it is kept as it is", "config", name, "err", err)
+			state.carried[name] = entry
 			delete(state.entries, name)
 			continue
 		}
@@ -448,9 +482,16 @@ func (r *Transactor) saveSnapshot(
 		state.entries[name] = entry
 	}
 
+	configs := maps.Clone(state.entries)
+	for name, entry := range state.carried {
+		if _, replaced := configs[name]; !replaced {
+			configs[name] = entry
+		}
+	}
+
 	snap := state.snapshot
 	if snap == nil {
-		if len(state.entries) == 0 {
+		if len(configs) == 0 {
 			return nil
 		}
 		snap = configv1.BuildTargetSnapshot(metav1.ObjectMeta{
@@ -461,7 +502,7 @@ func (r *Transactor) saveSnapshot(
 	} else {
 		snap = snap.DeepCopy()
 	}
-	snap.Spec.Configs = maps.Clone(state.entries)
+	snap.Spec.Configs = configs
 	if schema != nil {
 		snap.Spec.LastKnownGoodSchema = schema.DeepCopy()
 	}
