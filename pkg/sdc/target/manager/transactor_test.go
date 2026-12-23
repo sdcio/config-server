@@ -237,6 +237,7 @@ func newTargetConfig(name string, priority int32) *configv1.Config {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       name,
 			Namespace:  "default",
+			UID:        types.UID("uid-" + name), // set by the api-server
 			Generation: 1,
 			Labels: map[string]string{
 				internalconfig.TargetNameKey: "dev1",

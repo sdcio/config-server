@@ -241,7 +241,12 @@ func TestTransact_ConfigWithVarsUsesSensitiveConfig(t *testing.T) {
 	snap := getSnapshot(t, c)
 	assert.Equal(t, "dev1", snap.Labels[internalconfig.TargetNameKey])
 	assert.Equal(t, kr.PrimaryID(), snap.Labels[internalconfig.EncryptionKeyIDKey])
-	assert.Equal(t, sc.Spec, snap.Spec.Configs["secure"], "the SensitiveConfig spec is recorded as is")
+	recorded := snap.Spec.Configs["secure"]
+	assert.Equal(t, cfg.UID, recorded.UID, "the Config's UID")
+	assert.Equal(t, sc.Spec.Payload, recorded.Payload, "the SensitiveConfig's payload, as is")
+	assert.Equal(t, sc.Spec.SensitivePaths, recorded.SensitivePaths)
+	assert.Equal(t, sc.Spec.ConfigHash, recorded.ConfigHash)
+	assert.Equal(t, sc.Spec.Generation, recorded.Generation)
 	base, ok := snap.Spec.Configs["base"]
 	require.True(t, ok, "a config without vars is recorded too")
 	plain, err := kr.Decrypt(base.Payload)
@@ -762,4 +767,44 @@ func TestRecoverConfigs_AdoptsWithoutSnapshot(t *testing.T) {
 	configs := getSnapshot(t, c).Spec.Configs
 	assert.Contains(t, configs, "applied")
 	assert.NotContains(t, configs, "fresh")
+}
+
+// #584 review: an entry records the UID of its Config. A Config deleted and
+// recreated with the same name (here without a release, e.g. its finalizer
+// was removed) is a new Config: recovery does not replay the old entry for
+// it, and its own transaction replaces the entry.
+func TestRecreatedConfigDoesNotUseOldEntry(t *testing.T) {
+	ctx := context.Background()
+	kr := testKeyRing(t)
+	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{}
+	dsctx := newTestDatastore(ds)
+	dsctx.MarkRecovered = func(bool) {}
+	tr := NewTransactor(c, WithKeyRing(kr))
+
+	_, err := transact(t, tr, c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.reqs, 1)
+
+	old := getTargetConfig(t, c, "base")
+	old.Finalizers = nil
+	require.NoError(t, c.Update(ctx, old))
+	require.NoError(t, c.Delete(ctx, old))
+	recreated := newTargetConfig("base", 10)
+	recreated.UID = "uid-base-2"
+	require.NoError(t, c.Create(ctx, recreated))
+
+	_, err = tr.RecoverConfigs(ctx, target, dsctx)
+	require.NoError(t, err)
+	for _, req := range ds.reqs[1:] {
+		for _, intent := range req.GetIntents() {
+			assert.NotEqual(t, "default.base", intent.GetIntent(), "the old entry is not replayed for the new config")
+		}
+	}
+
+	_, err = transact(t, tr, c, target, dsctx)
+	require.NoError(t, err)
+	assert.Equal(t, "default.base", ds.reqs[len(ds.reqs)-1].GetIntents()[0].GetIntent(), "the new config is sent")
+	assert.Equal(t, "uid-base-2", string(getSnapshot(t, c).Spec.Configs["base"].UID))
 }
