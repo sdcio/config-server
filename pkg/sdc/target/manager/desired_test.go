@@ -713,8 +713,8 @@ func TestTransact_SnapshotWithoutKeyRing(t *testing.T) {
 	assert.True(t, lastIntent(t, ds, "base").GetPreviouslyApplied(), "replayed from the snapshot")
 }
 
-// Mounting a keyring encrypts the entries kept in clear, removing it puts
-// them back in clear. Neither resends a config.
+// Mounting a keyring encrypts the entries kept in clear. Removing it locks
+// the snapshot: it is kept encrypted, as it is. Neither resends a config.
 func TestTransact_KeyRingMountedAndRemoved(t *testing.T) {
 	kr := testKeyRing(t)
 	c := newFakeConfigClient(t, nil, newTargetConfig("base", 10))
@@ -740,9 +740,7 @@ func TestTransact_KeyRingMountedAndRemoved(t *testing.T) {
 	_, err = transact(t, NewTransactor(c), c, target, newTestDatastore(ds))
 	require.NoError(t, err)
 	assert.Len(t, ds.reqs, 1, "removed: not sent again")
-	snap = getSnapshot(t, c)
-	assert.NotContains(t, snap.Labels, internalconfig.EncryptionKeyIDKey)
-	assert.Empty(t, snap.Spec.Configs["base"].Payload.KeyID, "in clear again")
+	assert.Equal(t, snap, getSnapshot(t, c), "removed: the snapshot is kept as it is")
 }
 
 // After an upgrade there is no snapshot. A recovery that runs before any
@@ -807,4 +805,95 @@ func TestRecreatedConfigDoesNotUseOldEntry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "default.base", ds.reqs[len(ds.reqs)-1].GetIntents()[0].GetIntent(), "the new config is sent")
 	assert.Equal(t, "uid-base-2", string(getSnapshot(t, c).Spec.Configs["base"].UID))
+}
+
+// #589 review (faebr): the keyring Secret is missing from the pod. The
+// encrypted snapshot is locked: nothing in it is rewritten or dropped, the
+// Config without vars is still neither resent nor lost to recovery, and the
+// Config with vars is held. Once the keyring is back, the snapshot is
+// written again.
+func TestTransact_MissingKeyRingLocksSnapshot(t *testing.T) {
+	ctx := context.Background()
+	kr := testKeyRing(t)
+	cfg := newVarsConfig("secure")
+	c := newFakeConfigClient(t, nil, cfg, resolvedSC(t, kr, cfg, cfg.Generation, "s3cret"), newTargetConfig("base", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{}
+	dsctx := newTestDatastore(ds)
+	dsctx.MarkRecovered = func(bool) {}
+
+	_, err := transact(t, NewTransactor(c, WithKeyRing(kr)), c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.reqs, 1)
+	stored := getSnapshot(t, c)
+
+	noKeyRing := NewTransactor(c)
+	_, err = transact(t, noKeyRing, c, target, dsctx)
+	require.NoError(t, err)
+	assert.Len(t, ds.reqs, 1, "nothing is resent")
+	assert.Equal(t, stored, getSnapshot(t, c), "the snapshot is kept as it is")
+	held := getTargetConfig(t, c, "secure").GetCondition(configv1.ConditionTypeConfigReady)
+	assert.Equal(t, string(configv1.ConfigReasonPending), held.Reason)
+	assert.Contains(t, held.Message, "keyring")
+
+	// a change to the config without vars is applied, the snapshot stays
+	base := getTargetConfig(t, c, "base")
+	base.Spec.Config[0].Value = runtime.RawExtension{Raw: []byte(`{"admin-state":"disable"}`)}
+	base.Generation = 2
+	require.NoError(t, c.Update(ctx, base))
+	_, err = transact(t, noKeyRing, c, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.reqs, 2)
+	assert.Equal(t, stored, getSnapshot(t, c), "still kept as it is")
+	_, err = transact(t, noKeyRing, c, target, dsctx)
+	require.NoError(t, err)
+	assert.Len(t, ds.reqs, 2, "and not resent: adopted from its status")
+
+	// recovery replays the config without vars, not the one with vars
+	_, err = noKeyRing.RecoverConfigs(ctx, target, dsctx)
+	require.NoError(t, err)
+	require.Len(t, ds.reqs, 3)
+	intents := ds.reqs[2].GetIntents()
+	require.Len(t, intents, 1)
+	assert.Equal(t, "default.base", intents[0].GetIntent())
+	assert.Equal(t, stored, getSnapshot(t, c), "recovery does not write it either")
+
+	// the keyring is back: the snapshot is written again, secure keeps its entry
+	_, err = transact(t, NewTransactor(c, WithKeyRing(kr)), c, target, dsctx)
+	require.NoError(t, err)
+	snap := getSnapshot(t, c)
+	assert.Equal(t, stored.Spec.Configs["secure"].Payload.PlainHash, snap.Spec.Configs["secure"].Payload.PlainHash)
+	plain, err := kr.Decrypt(snap.Spec.Configs["base"].Payload)
+	require.NoError(t, err)
+	assert.Contains(t, string(plain), "disable", "base: what was applied while it was locked")
+}
+
+// #589 review (faebr): an entry that cannot be opened is kept until its
+// Config is applied again or released. Here the key is retired and the
+// Config with vars cannot be resent yet (its SensitiveConfig is not resolved
+// for its new generation): its entry is carried through the snapshot write,
+// while the Config without vars is adopted again on the current key.
+func TestTransact_UnopenedEntryIsKeptUntilReplaced(t *testing.T) {
+	ctx := context.Background()
+	kr1 := testKeyRing(t)
+	cfg := newVarsConfig("secure")
+	c := newFakeConfigClient(t, nil, cfg, resolvedSC(t, kr1, cfg, cfg.Generation, "s3cret"), newTargetConfig("base", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{}
+
+	_, err := transact(t, NewTransactor(c, WithKeyRing(kr1)), c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	kept := getSnapshot(t, c).Spec.Configs["secure"]
+
+	// k1 is retired, and secure moved on to a generation not resolved yet
+	secure := getTargetConfig(t, c, "secure")
+	secure.Generation = 2
+	require.NoError(t, c.Update(ctx, secure))
+	kr2 := testKeyRingKeys(t, "k2", "k2")
+
+	_, err = transact(t, NewTransactor(c, WithKeyRing(kr2)), c, target, newTestDatastore(ds))
+	require.NoError(t, err)
+	snap := getSnapshot(t, c)
+	assert.Equal(t, kept, snap.Spec.Configs["secure"], "kept as it is")
+	assert.Equal(t, "k2", snap.Spec.Configs["base"].Payload.KeyID, "base: adopted again on the current key")
 }
