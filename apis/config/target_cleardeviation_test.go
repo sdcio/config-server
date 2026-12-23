@@ -143,3 +143,63 @@ func TestRetryClearDeviationTx(t *testing.T) {
 		}
 	})
 }
+
+func nonRevertiveConfig(name string) *Config {
+	revertive := false
+	cfg := &Config{}
+	cfg.Name, cfg.Namespace = name, "default"
+	cfg.Spec.Priority = 10
+	cfg.Spec.Revertive = &revertive
+	return cfg
+}
+
+// A rejected entry is reported at its own index in spec.config, not at its
+// position among the rejected ones; and a Config listed twice (by its name
+// and by its Deviation name) is rejected.
+func TestBuildClearDeviationTxRequestReportsEntryIndex(t *testing.T) {
+	configs := map[string]*Config{"good": nonRevertiveConfig("good")}
+	targetKey := types.NamespacedName{Namespace: "default", Name: "srl1"}
+	path := []string{"/interface[name=ethernet-1/1]/description"}
+
+	_, _, rejected := buildClearDeviationTxRequest(targetKey, &TargetClearDeviationSpec{Config: []TargetClearDeviationConfig{
+		{Name: "good", Paths: path},
+		{Name: "missing", Paths: path},
+		{Name: "config-good", Paths: path},
+	}}, configs)
+	errs := validationErrorsToFieldErrors(rejected)
+	if len(errs) != 2 {
+		t.Fatalf("errors = %v, want two", errs)
+	}
+	if errs[0].Field != "spec.config[1].name" || !strings.Contains(errs[0].Detail, "not found") {
+		t.Errorf("first error = %s: %s, want spec.config[1].name not found", errs[0].Field, errs[0].Detail)
+	}
+	if errs[1].Field != "spec.config[2].name" || !strings.Contains(errs[1].Detail, "already listed as spec.config[0]") {
+		t.Errorf("second error = %s: %s, want spec.config[2].name listed twice", errs[1].Field, errs[1].Detail)
+	}
+}
+
+// Clearing by Deviation name gives one result, under the name it was asked
+// with.
+func TestBuildClearDeviationStatusByDeviationName(t *testing.T) {
+	configs := map[string]*Config{"good": nonRevertiveConfig("good")}
+	targetKey := types.NamespacedName{Namespace: "default", Name: "srl1"}
+	spec := &TargetClearDeviationSpec{Config: []TargetClearDeviationConfig{
+		{Name: "config-good", Paths: []string{"/interface[name=ethernet-1/1]/description"}},
+	}}
+	req, intentKeys, rejected := buildClearDeviationTxRequest(targetKey, spec, configs)
+	if len(rejected) != 0 || len(req.GetIntents()) != 1 {
+		t.Fatalf("rejected %v, intents %d", rejected, len(req.GetIntents()))
+	}
+
+	status := buildClearDeviationStatus(spec.Config, intentKeys, &sdcpb.TransactionSetResponse{
+		Intents: map[string]*sdcpb.TransactionSetResponseIntent{
+			"default.good": {Status: sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS},
+		},
+	}, nil)
+	if len(status.Results) != 1 {
+		t.Fatalf("results = %+v, want one", status.Results)
+	}
+	if got := status.Results[0]; got.Name != "config-good" || !got.Success {
+		t.Fatalf("result = %+v, want config-good, success", got)
+	}
+}
