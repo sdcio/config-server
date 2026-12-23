@@ -5,8 +5,10 @@
 ####### HEADER END #######
 # A TargetSnapshot is written by the controller after a successful
 # transaction; it is shown here for reference only. One per Target, named
-# after it. Payload data is AES-GCM ciphertext (base64 in YAML); this one is
-# a placeholder and does not decrypt.
+# after it, with an entry per applied Config. An encrypted payload's data is
+# AES-GCM ciphertext (base64 in YAML); this one is a placeholder and does not
+# decrypt. Without a keyring the payload is in clear: no keyID, and data is
+# the config as JSON.
 apiVersion: config.sdcio.dev/v1
 kind: TargetSnapshot
 metadata:
@@ -21,6 +23,7 @@ spec:
     version: 24.10.1
   configs:
     test-vars:
+      uid: 7d3c9b52-4a8e-4f3b-9a51-0c2d6e8f1a23
       priority: 10
       generation: 3
       configHash: 0f343b0931126a20f133d67c2b018a3b5eb6a9a5f9e2c8a06c3d7c2f3d1c6a10

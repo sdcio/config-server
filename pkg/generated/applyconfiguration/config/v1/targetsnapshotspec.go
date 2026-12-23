@@ -21,16 +21,15 @@ package v1
 // with apply.
 //
 // TargetSnapshotSpec records, per target, what was last applied successfully.
-// It is what config recovery replays when a target's datastore is recreated.
+// It is the one record of it: change detection compares against it, and
+// config recovery replays it when a target's datastore is recreated.
 //
 // Written by the controller after a successful transaction; users do not
 // author it.
 type TargetSnapshotSpecApplyConfiguration struct {
-	// Configs maps a Config name (in the snapshot's namespace) to the resolved
-	// state that was last applied for it. Each entry's payload is encrypted on
-	// its own, so an entry can be compared through Payload.PlainHash without
-	// decrypting.
-	Configs map[string]SensitiveConfigSpecApplyConfiguration `json:"configs,omitempty"`
+	// Configs maps a Config name (in the snapshot's namespace) to what was
+	// last applied for it.
+	Configs map[string]TargetSnapshotEntryApplyConfiguration `json:"configs,omitempty"`
 	// LastKnownGoodSchema identifies the schema the configs were last applied
 	// with.
 	LastKnownGoodSchema *ConfigStatusLastKnownGoodSchemaApplyConfiguration `json:"lastKnownGoodSchema,omitempty"`
@@ -46,9 +45,9 @@ func TargetSnapshotSpec() *TargetSnapshotSpecApplyConfiguration {
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, the entries provided by each call will be put on the Configs field,
 // overwriting an existing map entries in Configs field with the same key.
-func (b *TargetSnapshotSpecApplyConfiguration) WithConfigs(entries map[string]SensitiveConfigSpecApplyConfiguration) *TargetSnapshotSpecApplyConfiguration {
+func (b *TargetSnapshotSpecApplyConfiguration) WithConfigs(entries map[string]TargetSnapshotEntryApplyConfiguration) *TargetSnapshotSpecApplyConfiguration {
 	if b.Configs == nil && len(entries) > 0 {
-		b.Configs = make(map[string]SensitiveConfigSpecApplyConfiguration, len(entries))
+		b.Configs = make(map[string]TargetSnapshotEntryApplyConfiguration, len(entries))
 	}
 	for k, v := range entries {
 		b.Configs[k] = v

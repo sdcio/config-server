@@ -106,16 +106,7 @@ func ValidateSensitiveConfig(sc *SensitiveConfig) field.ErrorList {
 		allErrs = append(allErrs, field.Required(specPath.Child("configHash"), ""))
 	}
 
-	payloadPath := specPath.Child("payload")
-	if sc.Spec.Payload.KeyID == "" {
-		allErrs = append(allErrs, field.Required(payloadPath.Child("keyID"), ""))
-	}
-	if sc.Spec.Payload.PlainHash == "" {
-		allErrs = append(allErrs, field.Required(payloadPath.Child("plainHash"), ""))
-	}
-	if len(sc.Spec.Payload.Data) == 0 {
-		allErrs = append(allErrs, field.Required(payloadPath.Child("data"), ""))
-	}
+	allErrs = append(allErrs, validatePayload(sc.Spec.Payload, specPath.Child("payload"), true)...)
 
 	for ref := range sc.Spec.SecretKeyHashes {
 		if name, key, ok := strings.Cut(ref, "/"); !ok || name == "" || key == "" {
@@ -123,10 +114,38 @@ func ValidateSensitiveConfig(sc *SensitiveConfig) field.ErrorList {
 				"must be <secretName>/<key>"))
 		}
 	}
-	for i, p := range sc.Spec.SensitivePaths {
+	allErrs = append(allErrs, validateSensitivePaths(sc.Spec.SensitivePaths, specPath.Child("sensitivePaths"))...)
+	return allErrs
+}
+
+// validatePayload checks a payload is complete: data and plainHash, and a
+// well-formed keyID. encrypted requires the keyID; without it the payload is
+// in clear, which only a TargetSnapshot entry may be.
+func validatePayload(p EncryptedPayload, fldPath *field.Path, encrypted bool) field.ErrorList {
+	var allErrs field.ErrorList
+	switch {
+	case p.KeyID != "":
+		for _, msg := range validation.IsValidLabelValue(p.KeyID) {
+			allErrs = append(allErrs, field.Invalid(fldPath.Child("keyID"), p.KeyID, msg))
+		}
+	case encrypted:
+		allErrs = append(allErrs, field.Required(fldPath.Child("keyID"), ""))
+	}
+	if p.PlainHash == "" {
+		allErrs = append(allErrs, field.Required(fldPath.Child("plainHash"), ""))
+	}
+	if len(p.Data) == 0 {
+		allErrs = append(allErrs, field.Required(fldPath.Child("data"), ""))
+	}
+	return allErrs
+}
+
+// validateSensitivePaths requires absolute paths.
+func validateSensitivePaths(paths []string, fldPath *field.Path) field.ErrorList {
+	var allErrs field.ErrorList
+	for i, p := range paths {
 		if !strings.HasPrefix(p, "/") {
-			allErrs = append(allErrs, field.Invalid(specPath.Child("sensitivePaths").Index(i), p,
-				"must be an absolute path starting with '/'"))
+			allErrs = append(allErrs, field.Invalid(fldPath.Index(i), p, "must be an absolute path starting with '/'"))
 		}
 	}
 	return allErrs

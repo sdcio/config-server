@@ -77,6 +77,8 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &configv1.TargetApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("TargetSnapshot"):
 		return &configv1.TargetSnapshotApplyConfiguration{}
+	case v1.SchemeGroupVersion.WithKind("TargetSnapshotEntry"):
+		return &configv1.TargetSnapshotEntryApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("TargetSnapshotSpec"):
 		return &configv1.TargetSnapshotSpecApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("TargetSpec"):

@@ -24,7 +24,10 @@ package config
 // keyed, so storing it in clear reveals nothing about the plaintext.
 type EncryptedPayload struct {
 	// KeyID identifies which key in the keyring was used for encryption.
-	// Used to detect key rotation without decryption.
+	// Used to detect key rotation without decryption. Empty in a
+	// TargetSnapshot entry kept in clear (no keyring mounted): Data is then
+	// the plaintext and PlainHash its SHA-256 (hex). A SensitiveConfig is
+	// always encrypted.
 	KeyID string `json:"keyID" protobuf:"bytes,1,opt,name=keyID"`
 	// PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's
 	// hashKey, hex) of the plaintext before encryption. Stored in clear for

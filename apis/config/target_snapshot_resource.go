@@ -228,15 +228,20 @@ func (r *TargetSnapshot) PrepareForCreate(ctx context.Context, obj runtime.Objec
 func (r *TargetSnapshot) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 // ValidateCreate checks the snapshot's identity (ValidateNamedAfterTarget):
-// there is exactly one TargetSnapshot per Target.
+// there is exactly one TargetSnapshot per Target. And every entry, see
+// ValidateTargetSnapshotSpec.
 func (r *TargetSnapshot) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
 	ts := obj.(*TargetSnapshot)
+	var allErrs field.ErrorList
 	if err := ValidateNamedAfterTarget(ts); err != nil {
-		return field.ErrorList{field.Invalid(field.NewPath("metadata"), ts.GetName(), err.Error())}
+		allErrs = append(allErrs, field.Invalid(field.NewPath("metadata"), ts.GetName(), err.Error()))
 	}
-	return nil
+	return append(allErrs, ValidateTargetSnapshotSpec(&ts.Spec)...)
 }
 
+// ValidateUpdate keeps the target key, and checks every entry, see
+// ValidateTargetSnapshotSpec.
 func (r *TargetSnapshot) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
-	return ValidateTargetKeyUpdate(obj, old)
+	allErrs := ValidateTargetKeyUpdate(obj, old)
+	return append(allErrs, ValidateTargetSnapshotSpec(&obj.(*TargetSnapshot).Spec)...)
 }

@@ -38,6 +38,17 @@ func TestTargetSnapshotValidateCreate(t *testing.T) {
 	if errs := (&TargetSnapshot{}).ValidateCreate(ctx, mk("dev1", "dev2")); len(errs) == 0 {
 		t.Fatal("snapshot not named after its target accepted")
 	}
+
+	// the entries are checked on create and update, see
+	// TestValidateTargetSnapshotSpec
+	bad := mk("dev1", "dev1")
+	bad.Spec.Configs = map[string]TargetSnapshotEntry{"cfg1": {}}
+	if errs := (&TargetSnapshot{}).ValidateCreate(ctx, bad); len(errs) == 0 {
+		t.Fatal("create: incomplete entry accepted")
+	}
+	if errs := (&TargetSnapshot{}).ValidateUpdate(ctx, bad, mk("dev1", "dev1")); len(errs) == 0 {
+		t.Fatal("update: incomplete entry accepted")
+	}
 }
 
 // The table view must not panic on a snapshot without a schema.
