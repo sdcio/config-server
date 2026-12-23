@@ -40,6 +40,11 @@
 #      encrypted payloads, so check both:
 #        kubectl get sensitiveconfigs,targetsnapshots -A -l config.sdcio.dev/keyid=<old-id>
 #   4. Remove the old entry.
+#
+# "hashKey" is not part of rotation. It keys the fingerprints stored next to
+# the encrypted payloads (so they cannot be used to test guessed values) and
+# must stay the same: the controller refuses a reload that changes it, and
+# changing it on a restart re-resolves and re-applies every Config once.
 set -euo pipefail
 
 key_id="${1:-key-$(date -u +%Y%m%d)}"
@@ -51,6 +56,7 @@ if ! [[ "${key_id}" =~ ^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$ ]]; then
 fi
 
 key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+hash_key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 
 cat <<EOF
 apiVersion: v1
@@ -61,5 +67,5 @@ metadata:
   namespace: ${namespace}
 stringData:
   keyring.json: |
-    {"primary":"${key_id}","keys":{"${key_id}":"${key}"}}
+    {"primary":"${key_id}","keys":{"${key_id}":"${key}"},"hashKey":"${hash_key}"}
 EOF

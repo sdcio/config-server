@@ -146,6 +146,18 @@ message ConfigSpec {
   // +kubebuilder:pruning:PreserveUnknownFields
   // +listType=atomic
   repeated ConfigBlob config = 4;
+
+  // Vars declares named variables that Config blob values reference as
+  // ${vars.<name>}. A leaf value that is exactly such a reference is replaced
+  // by the variable's value before the config is sent to the target.
+  // Variables are how sensitive material is injected: the value is resolved
+  // from a Secret, stored only encrypted (in the SensitiveConfig), and every
+  // leaf it lands on is marked sensitive so the data-server redacts it.
+  // A Config without variables is applied as written.
+  // +optional
+  // +listType=map
+  // +listMapKey=name
+  repeated ConfigVar vars = 5;
 }
 
 // ConfigStatus defines the observed state of Config
@@ -181,6 +193,23 @@ message ConfigStatusLastKnownGoodSchema {
 
   // Schema Version
   optional string version = 3;
+}
+
+// ConfigVar is a named variable referenced from Config blob values as
+// ${vars.<name>}. Exactly one value source must be set; today the only source
+// is SecretRef.
+message ConfigVar {
+  // Name identifies the variable, referenced as ${vars.<name>}.
+  // Must be unique within the Config's Vars list.
+  // +kubebuilder:validation:MinLength=1
+  // +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_.-]+$`
+  optional string name = 1;
+
+  // SecretRef resolves the value from a key of a Secret in the Config's
+  // namespace. The value is never stored in clear. optional is not
+  // supported (rejected at admission): a missing Secret fails resolution.
+  // +optional
+  optional .k8s.io.api.core.v1.SecretKeySelector secretRef = 2;
 }
 
 // Deviation is the Schema for the Deviation API
@@ -246,14 +275,17 @@ message DiscoveryInfo {
 // TargetSnapshot. It is produced and consumed by pkg/keyring.
 //
 // Only the ciphertext is secret. KeyID and PlainHash are stored in clear so
-// that key rotation and change detection work without decrypting.
+// that key rotation and change detection work without decrypting; PlainHash is
+// keyed, so storing it in clear reveals nothing about the plaintext.
 message EncryptedPayload {
   // KeyID identifies which key in the keyring was used for encryption.
   // Used to detect key rotation without decryption.
   optional string keyID = 1;
 
-  // PlainHash is a SHA-256 hash of the plaintext before encryption.
-  // Stored in clear for efficient change detection without decryption.
+  // PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's
+  // hashKey, hex) of the plaintext before encryption. Stored in clear for
+  // change detection without decryption; without the keyring it cannot be
+  // used to test guessed plaintexts.
   optional string plainHash = 2;
 
   // Data contains the AES-GCM encrypted, JSON-marshaled payload.
@@ -269,21 +301,13 @@ message Lifecycle {
   optional string deletionPolicy = 1;
 }
 
-// SensitiveConfig defines the Schema for the SensitiveConfig API
+// SensitiveConfig holds the resolved, encrypted form of a Config that uses
+// variables. It has no status: the outcome of resolution and of applying it is
+// reported on the owning Config.
 message SensitiveConfig {
   optional .k8s.io.apimachinery.pkg.apis.meta.v1.ObjectMeta metadata = 1;
 
   optional SensitiveConfigSpec spec = 2;
-
-  optional SensitiveConfigStatus status = 3;
-}
-
-message SensitiveConfigData {
-  // Path defines the path relative to which the value is applicable
-  optional string SensitiveConfig = 1;
-
-  // SecretKeyRef refers to a secret in the same namesapce as the config
-  optional .k8s.io.api.core.v1.SecretKeySelector secretKeyRef = 2;
 }
 
 // SensitiveConfigList contains a list of SensitiveConfigs
@@ -293,37 +317,48 @@ message SensitiveConfigList {
   repeated SensitiveConfig items = 2;
 }
 
-// SensitiveConfigSpec defines the desired state of SensitiveConfig
+// SensitiveConfigSpec is the resolved, encrypted form of a Config that uses
+// variables. It is written by the resolver and owned by the Config it is
+// resolved from (same namespace and name); users do not author it.
+//
+// Only Payload is secret. The other fields are stored in clear so the
+// controller can detect changes and transact without decrypting.
 message SensitiveConfigSpec {
   // Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete
-  // will follow
+  // will follow. Copied from the Config.
   optional Lifecycle lifecycle = 1;
 
-  // Priority defines the priority of this SensitiveConfig
+  // Priority defines the priority of this SensitiveConfig. Copied from the Config.
   optional int64 priority = 2;
 
-  // Revertive defines if this CR is enabled for revertive or non revertve operation
+  // Revertive defines if this CR is enabled for revertive or non revertve operation.
+  // Copied from the Config.
   optional bool revertive = 3;
 
-  // SensitiveConfig defines the SensitiveConfiguration to be applied to a target device
+  // Generation is the Config generation this was resolved from.
+  optional int64 generation = 5;
+
+  // ConfigHash is the SHA-256 (hex) of the Config spec this was resolved from,
+  // as returned by ConfigSpec.GetHash.
+  optional string configHash = 6;
+
+  // SecretKeyHashes maps "secretName/keyName" to the keyed fingerprint
+  // (HMAC-SHA256 with the keyring's hashKey, hex) of that one Secret key's
+  // value, so a change to an unrelated key of the same Secret does not
+  // trigger re-resolution. Keyed so that it cannot be used to test guessed
+  // values without the keyring.
+  map<string, string> secretKeyHashes = 7;
+
+  // Payload holds the encrypted, JSON-marshaled []ConfigBlob with every
+  // variable reference substituted.
+  optional EncryptedPayload payload = 8;
+
+  // SensitivePaths holds keyless XPaths (e.g. /interfaces/interface/hash) of
+  // every leaf whose value came from a variable. They are passed to the
+  // data-server so those values are redacted northbound. Not secret: they are
+  // derivable from the Config spec.
   // +listType=atomic
-  repeated SensitiveConfigData config = 4;
-}
-
-// SensitiveConfigStatus defines the observed state of SensitiveConfig
-message SensitiveConfigStatus {
-  // ConditionedStatus provides the status of the Readiness using conditions
-  // if the condition is true the other attributes in the status are meaningful
-  optional .github.com.sdcio.config_server.apis.condition.v1.ConditionedStatus conditionedStatus = 1;
-
-  // LastKnownGoodSchema identifies the last known good schema used to apply the SensitiveConfig successfully
-  optional ConfigStatusLastKnownGoodSchema lastKnownGoodSchema = 2;
-
-  // AppliedSensitiveConfig defines the SensitiveConfig applied to the target
-  optional SensitiveConfigSpec appliedSensitiveConfig = 3;
-
-  // Deviations generation used for the latest SensitiveConfig apply
-  optional int64 deviationGeneration = 4;
+  repeated string sensitivePaths = 9;
 }
 
 // Target is the Schema for the Target API

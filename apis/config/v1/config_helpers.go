@@ -17,7 +17,6 @@ limitations under the License.
 package v1
 
 import (
-	"context"
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
@@ -26,7 +25,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/henderiw/logger/log"
 	condv1 "github.com/sdcio/config-server/apis/condition/v1"
 	"github.com/sdcio/config-server/apis/config"
 	"github.com/sdcio/config-server/pkg/testhelper"
@@ -148,15 +146,10 @@ func GetConfigFromFile(path string) (*Config, error) {
 	return obj, nil
 }
 
-// GetShaSum calculates the shasum of the confgiSpec
-func (r *ConfigSpec) GetShaSum(ctx context.Context) [20]byte {
-	log := log.FromContext(ctx)
-	appliedSpec, err := json.Marshal(r)
-	if err != nil {
-		log.Error("cannot marshal appliedConfig", "error", err)
-		return [20]byte{}
-	}
-	return sha1.Sum(appliedSpec)
+// HasVars reports whether the spec declares any variables, i.e. whether it is
+// applied through a resolved SensitiveConfig rather than as written.
+func (r *ConfigSpec) HasVars() bool {
+	return len(r.Vars) > 0
 }
 
 // ConvertConfigFieldSelector is the schema conversion function for normalizing the FieldSelector for Config

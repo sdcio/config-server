@@ -48,6 +48,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/sdcio/config-server/apis/config/v1.ConfigSpec":                        schema_config_server_apis_config_v1_ConfigSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.ConfigStatus":                      schema_config_server_apis_config_v1_ConfigStatus(ref),
 		"github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema":   schema_config_server_apis_config_v1_ConfigStatusLastKnownGoodSchema(ref),
+		"github.com/sdcio/config-server/apis/config/v1.ConfigVar":                         schema_config_server_apis_config_v1_ConfigVar(ref),
 		"github.com/sdcio/config-server/apis/config/v1.Deviation":                         schema_config_server_apis_config_v1_Deviation(ref),
 		"github.com/sdcio/config-server/apis/config/v1.DeviationList":                     schema_config_server_apis_config_v1_DeviationList(ref),
 		"github.com/sdcio/config-server/apis/config/v1.DeviationSpec":                     schema_config_server_apis_config_v1_DeviationSpec(ref),
@@ -56,10 +57,8 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/sdcio/config-server/apis/config/v1.EncryptedPayload":                  schema_config_server_apis_config_v1_EncryptedPayload(ref),
 		"github.com/sdcio/config-server/apis/config/v1.Lifecycle":                         schema_config_server_apis_config_v1_Lifecycle(ref),
 		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfig":                   schema_config_server_apis_config_v1_SensitiveConfig(ref),
-		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData":               schema_config_server_apis_config_v1_SensitiveConfigData(ref),
 		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigList":               schema_config_server_apis_config_v1_SensitiveConfigList(ref),
 		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec":               schema_config_server_apis_config_v1_SensitiveConfigSpec(ref),
-		"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus":             schema_config_server_apis_config_v1_SensitiveConfigStatus(ref),
 		"github.com/sdcio/config-server/apis/config/v1.Target":                            schema_config_server_apis_config_v1_Target(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviation":              schema_config_server_apis_config_v1_TargetClearDeviation(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetClearDeviationConfig":        schema_config_server_apis_config_v1_TargetClearDeviationConfig(ref),
@@ -1049,12 +1048,34 @@ func schema_config_server_apis_config_v1_ConfigSpec(ref common.ReferenceCallback
 							},
 						},
 					},
+					"vars": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-map-keys": []interface{}{
+									"name",
+								},
+								"x-kubernetes-list-type": "map",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Vars declares named variables that Config blob values reference as ${vars.<name>}. A leaf value that is exactly such a reference is replaced by the variable's value before the config is sent to the target. Variables are how sensitive material is injected: the value is resolved from a Secret, stored only encrypted (in the SensitiveConfig), and every leaf it lands on is marked sensitive so the data-server redacts it. A Config without variables is applied as written.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.ConfigVar"),
+									},
+								},
+							},
+						},
+					},
 				},
 				Required: []string{"config"},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
+			"github.com/sdcio/config-server/apis/config/v1.ConfigBlob", "github.com/sdcio/config-server/apis/config/v1.ConfigVar", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
 	}
 }
 
@@ -1150,6 +1171,36 @@ func schema_config_server_apis_config_v1_ConfigStatusLastKnownGoodSchema(ref com
 				},
 			},
 		},
+	}
+}
+
+func schema_config_server_apis_config_v1_ConfigVar(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "ConfigVar is a named variable referenced from Config blob values as ${vars.<name>}. Exactly one value source must be set; today the only source is SecretRef.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Name identifies the variable, referenced as ${vars.<name>}. Must be unique within the Config's Vars list.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"secretRef": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SecretRef resolves the value from a key of a Secret in the Config's namespace. The value is never stored in clear. optional is not supported (rejected at admission): a missing Secret fails resolution.",
+							Ref:         ref(v1.SecretKeySelector{}.OpenAPIModelName()),
+						},
+					},
+				},
+				Required: []string{"name"},
+			},
+		},
+		Dependencies: []string{
+			v1.SecretKeySelector{}.OpenAPIModelName()},
 	}
 }
 
@@ -1411,7 +1462,7 @@ func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "EncryptedPayload is the encrypted envelope shared by SensitiveConfig and TargetSnapshot. It is produced and consumed by pkg/keyring.\n\nOnly the ciphertext is secret. KeyID and PlainHash are stored in clear so that key rotation and change detection work without decrypting.",
+				Description: "EncryptedPayload is the encrypted envelope shared by SensitiveConfig and TargetSnapshot. It is produced and consumed by pkg/keyring.\n\nOnly the ciphertext is secret. KeyID and PlainHash are stored in clear so that key rotation and change detection work without decrypting; PlainHash is keyed, so storing it in clear reveals nothing about the plaintext.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"keyID": {
@@ -1424,7 +1475,7 @@ func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCa
 					},
 					"plainHash": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PlainHash is a SHA-256 hash of the plaintext before encryption. Stored in clear for efficient change detection without decryption.",
+							Description: "PlainHash is the keyed fingerprint (HMAC-SHA256 with the keyring's hashKey, hex) of the plaintext before encryption. Stored in clear for change detection without decryption; without the keyring it cannot be used to test guessed plaintexts.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -1467,7 +1518,7 @@ func schema_config_server_apis_config_v1_SensitiveConfig(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "SensitiveConfig defines the Schema for the SensitiveConfig API",
+				Description: "SensitiveConfig holds the resolved, encrypted form of a Config that uses variables. It has no status: the outcome of resolution and of applying it is reported on the owning Config.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -1496,47 +1547,11 @@ func schema_config_server_apis_config_v1_SensitiveConfig(ref common.ReferenceCal
 							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"),
 						},
 					},
-					"status": {
-						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus"),
-						},
-					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigStatus", metav1.ObjectMeta{}.OpenAPIModelName()},
-	}
-}
-
-func schema_config_server_apis_config_v1_SensitiveConfigData(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"path": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Path defines the path relative to which the value is applicable",
-							Default:     "",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
-					"secretKeyRef": {
-						SchemaProps: spec.SchemaProps{
-							Description: "SecretKeyRef refers to a secret in the same namesapce as the config",
-							Default:     map[string]interface{}{},
-							Ref:         ref(v1.SecretKeySelector{}.OpenAPIModelName()),
-						},
-					},
-				},
-				Required: []string{"path", "secretKeyRef"},
-			},
-		},
-		Dependencies: []string{
-			v1.SecretKeySelector{}.OpenAPIModelName()},
+			"github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
 	}
 }
 
@@ -1593,110 +1608,92 @@ func schema_config_server_apis_config_v1_SensitiveConfigSpec(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "SensitiveConfigSpec defines the desired state of SensitiveConfig",
+				Description: "SensitiveConfigSpec is the resolved, encrypted form of a Config that uses variables. It is written by the resolver and owned by the Config it is resolved from (same namespace and name); users do not author it.\n\nOnly Payload is secret. The other fields are stored in clear so the controller can detect changes and transact without decrypting.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"lifecycle": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete will follow",
+							Description: "Lifecycle determines the lifecycle policies the resource e.g. delete is orphan or delete will follow. Copied from the Config.",
 							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.Lifecycle"),
 						},
 					},
 					"priority": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Priority defines the priority of this SensitiveConfig",
+							Description: "Priority defines the priority of this SensitiveConfig. Copied from the Config.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"revertive": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Revertive defines if this CR is enabled for revertive or non revertve operation",
+							Description: "Revertive defines if this CR is enabled for revertive or non revertve operation. Copied from the Config.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
-					"config": {
+					"generation": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Generation is the Config generation this was resolved from.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"configHash": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ConfigHash is the SHA-256 (hex) of the Config spec this was resolved from, as returned by ConfigSpec.GetHash.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"secretKeyHashes": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SecretKeyHashes maps \"secretName/keyName\" to the keyed fingerprint (HMAC-SHA256 with the keyring's hashKey, hex) of that one Secret key's value, so a change to an unrelated key of the same Secret does not trigger re-resolution. Keyed so that it cannot be used to test guessed values without the keyring.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+					"payload": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Payload holds the encrypted, JSON-marshaled []ConfigBlob with every variable reference substituted.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.EncryptedPayload"),
+						},
+					},
+					"sensitivePaths": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{
 								"x-kubernetes-list-type": "atomic",
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "SensitiveConfig defines the SensitiveConfiguration to be applied to a target device",
+							Description: "SensitivePaths holds keyless XPaths (e.g. /interfaces/interface/hash) of every leaf whose value came from a variable. They are passed to the data-server so those values are redacted northbound. Not secret: they are derivable from the Config spec.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData"),
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
 						},
 					},
 				},
-				Required: []string{"config"},
+				Required: []string{"payload"},
 			},
 		},
 		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/config/v1.Lifecycle", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigData"},
-	}
-}
-
-func schema_config_server_apis_config_v1_SensitiveConfigStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Description: "SensitiveConfigStatus defines the observed state of SensitiveConfig",
-				Type:        []string{"object"},
-				Properties: map[string]spec.Schema{
-					"conditions": {
-						VendorExtensible: spec.VendorExtensible{
-							Extensions: spec.Extensions{
-								"x-kubernetes-list-map-keys": []interface{}{
-									"type",
-								},
-								"x-kubernetes-list-type": "map",
-							},
-						},
-						SchemaProps: spec.SchemaProps{
-							Description: "Conditions of the resource.",
-							Type:        []string{"array"},
-							Items: &spec.SchemaOrArray{
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref("github.com/sdcio/config-server/apis/condition/v1.Condition"),
-									},
-								},
-							},
-						},
-					},
-					"lastKnownGoodSchema": {
-						SchemaProps: spec.SchemaProps{
-							Description: "LastKnownGoodSchema identifies the last known good schema used to apply the SensitiveConfig successfully",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema"),
-						},
-					},
-					"appliedSensitiveConfig": {
-						SchemaProps: spec.SchemaProps{
-							Description: "AppliedSensitiveConfig defines the SensitiveConfig applied to the target",
-							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"),
-						},
-					},
-					"deviationGeneration": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Deviations generation used for the latest SensitiveConfig apply",
-							Type:        []string{"integer"},
-							Format:      "int64",
-						},
-					},
-				},
-			},
-		},
-		Dependencies: []string{
-			"github.com/sdcio/config-server/apis/condition/v1.Condition", "github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema", "github.com/sdcio/config-server/apis/config/v1.SensitiveConfigSpec"},
+			"github.com/sdcio/config-server/apis/config/v1.EncryptedPayload", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
 	}
 }
 

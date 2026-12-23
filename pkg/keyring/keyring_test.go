@@ -19,7 +19,10 @@ package keyring
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -45,7 +48,7 @@ func testKey(seed byte, size int) []byte {
 // ringJSON builds keyring JSON. keys maps keyID → raw key bytes.
 func ringJSON(t *testing.T, primary string, keys map[string][]byte) []byte {
 	t.Helper()
-	data := keyRingData{Primary: primary, Keys: map[string]string{}}
+	data := keyRingData{Primary: primary, Keys: map[string]string{}, HashKey: base64.StdEncoding.EncodeToString(testHashKey)}
 	for id, k := range keys {
 		data.Keys[id] = base64.StdEncoding.EncodeToString(k)
 	}
@@ -55,6 +58,9 @@ func ringJSON(t *testing.T, primary string, keys map[string][]byte) []byte {
 	}
 	return raw
 }
+
+// testHashKey is the hashKey of every test keyring built by ringJSON.
+var testHashKey = testKey(99, 32)
 
 func mustRing(t *testing.T, primary string, keys map[string][]byte) *KeyRing {
 	t.Helper()
@@ -67,12 +73,16 @@ func mustRing(t *testing.T, primary string, keys map[string][]byte) *KeyRing {
 
 func TestParseKeyRing(t *testing.T) {
 	k32 := base64.StdEncoding.EncodeToString(testKey(1, 32))
+	hk := `,"hashKey":"` + base64.StdEncoding.EncodeToString(testHashKey) + `"`
 
 	cases := map[string]struct {
 		raw     string
 		wantErr string
 	}{
-		"valid 32-byte key":    {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"}}`},
+		"valid 32-byte key":    {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"}` + hk + `}`},
+		"no hashKey":           {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"}}`, wantErr: "no hashKey"},
+		"short hashKey":        {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"},"hashKey":"` + base64.StdEncoding.EncodeToString(testKey(1, 16)) + `"}`, wantErr: "hashKey must be 32 bytes"},
+		"hashKey reuses a key": {raw: `{"primary":"key-1","keys":{"key-1":"` + k32 + `"},"hashKey":"` + k32 + `"}`, wantErr: "same as the key"},
 		"16-byte key rejected": {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 16)) + `"}}`, wantErr: "must be 32 bytes"},
 		"24-byte key rejected": {raw: `{"primary":"k","keys":{"k":"` + base64.StdEncoding.EncodeToString(testKey(1, 24)) + `"}}`, wantErr: "must be 32 bytes"},
 		"not json":             {raw: `nope`, wantErr: "unmarshal keyring"},
@@ -85,7 +95,7 @@ func TestParseKeyRing(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := parseKeyRing([]byte(tc.raw))
+			_, err := parseKeyRing([]byte(tc.raw))
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -606,5 +616,58 @@ func TestNeedsReencryptionReadsHeader(t *testing.T) {
 	// it reports ErrKeyChanged, so the caller rebuilds it from source.
 	if _, err := kr.Decrypt(replaced); !errors.Is(err, ErrKeyChanged) {
 		t.Fatalf("Decrypt(replaced) err = %v, want ErrKeyChanged", err)
+	}
+}
+
+func TestFingerprintIsKeyed(t *testing.T) {
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": testKey(1, 32)})
+	value := []byte("password")
+
+	got := kr.Fingerprint(value)
+	if got != kr.Fingerprint(value) {
+		t.Fatal("Fingerprint is not stable")
+	}
+	if got == kr.Fingerprint([]byte("passw0rd")) {
+		t.Fatal("different inputs gave the same fingerprint")
+	}
+	// Without the hashKey, a guess cannot be checked: the plain SHA-256 of the
+	// value is not what is stored.
+	plain := sha256.Sum256(value)
+	if got == hex.EncodeToString(plain[:]) {
+		t.Fatal("Fingerprint is an unkeyed SHA-256")
+	}
+	mac := hmac.New(sha256.New, testHashKey)
+	mac.Write(value)
+	if want := hex.EncodeToString(mac.Sum(nil)); got != want {
+		t.Fatalf("Fingerprint = %s, want HMAC-SHA256(hashKey, data) = %s", got, want)
+	}
+
+	// Rotating the encryption keys leaves fingerprints alone.
+	if err := kr.LoadBytes(ringJSON(t, "key-2", map[string][]byte{"key-1": testKey(1, 32), "key-2": testKey(2, 32)})); err != nil {
+		t.Fatal(err)
+	}
+	if kr.Fingerprint(value) != got {
+		t.Fatal("rotation changed the fingerprint")
+	}
+}
+
+func TestReloadRejectsChangedHashKey(t *testing.T) {
+	k1 := testKey(1, 32)
+	kr := mustRing(t, "key-1", map[string][]byte{"key-1": k1})
+	before := kr.Fingerprint([]byte("x"))
+
+	raw, err := json.Marshal(keyRingData{
+		Primary: "key-1",
+		Keys:    map[string]string{"key-1": base64.StdEncoding.EncodeToString(k1)},
+		HashKey: base64.StdEncoding.EncodeToString(testKey(42, 32)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kr.LoadBytes(raw); !errors.Is(err, ErrKeyChanged) || !strings.Contains(err.Error(), "hashKey") {
+		t.Fatalf("LoadBytes with another hashKey: err = %v, want ErrKeyChanged naming the hashKey", err)
+	}
+	if kr.Fingerprint([]byte("x")) != before {
+		t.Fatal("the rejected reload changed the hashKey")
 	}
 }
