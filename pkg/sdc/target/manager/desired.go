@@ -117,7 +117,7 @@ type desiredState struct {
 	// snapshot that can be opened, in the current form, plus the adopted
 	// ones (see loadApplied). Change detection, recovery and the snapshot
 	// writes only look at these. They are written by saveSnapshot.
-	entries map[string]configv1.SensitiveConfigSpec
+	entries map[string]configv1.TargetSnapshotEntry
 }
 
 // loadDesired works out what every listed Config that is not being deleted
@@ -255,7 +255,7 @@ func (s *desiredState) changed(cfg *config.Config) bool {
 }
 
 // differsFrom reports whether d, for cfg, is not what entry recorded.
-func (d desired) differsFrom(entry configv1.SensitiveConfigSpec, cfg *config.Config) bool {
+func (d desired) differsFrom(entry configv1.TargetSnapshotEntry, cfg *config.Config) bool {
 	return entry.Payload.PlainHash != d.plainHash ||
 		entry.Priority != int64(cfg.Spec.Priority) ||
 		!reflect.DeepEqual(entry.Revertive, cfg.Spec.Revertive) ||
@@ -309,6 +309,8 @@ func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) 
 //   - An entry that cannot be opened (encrypted with a key that is not held,
 //     or with no keyring mounted) is left out, with a warning: its Config is
 //     sent again and gets a new entry.
+//   - An entry of another Config than the one of that name (its UID differs:
+//     the Config was recreated), or without a UID, is left out too.
 //   - With a keyring, an entry kept in clear (written without one) is
 //     encrypted, with the keyed fingerprint. The plaintext is the same, so
 //     its Config is not sent again.
@@ -325,9 +327,18 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 		return err
 	}
 	state.snapshot = snap
-	state.entries = map[string]configv1.SensitiveConfigSpec{}
+	state.entries = map[string]configv1.TargetSnapshotEntry{}
+	uids := make(map[string]types.UID, len(cfgs))
+	for i := range cfgs {
+		uids[cfgs[i].GetName()] = cfgs[i].GetUID()
+	}
 	if snap != nil {
 		for name, entry := range snap.Spec.Configs {
+			if uid, listed := uids[name]; entry.UID == "" || (listed && uid != entry.UID) {
+				log.Info("ignoring a snapshot entry of another config with the same name",
+					"config", name, "entryUID", entry.UID, "configUID", uid)
+				continue
+			}
 			plain, err := r.open(entry.Payload)
 			if err != nil {
 				log.Warn("ignoring a snapshot entry that cannot be opened, its config is sent again",
@@ -478,33 +489,53 @@ func (r *Transactor) saveSnapshot(
 }
 
 // snapshotEntry is what the snapshot records for a config that was applied:
-// its SensitiveConfig spec for a Config with vars, its spec for the others,
-// sealed (see seal) with the fingerprint plainDesired computed for d.
-func (r *Transactor) snapshotEntry(cfg *config.Config, d desired) (configv1.SensitiveConfigSpec, error) {
-	if d.resolved != nil {
-		return *d.resolved.DeepCopy(), nil
+// for a Config with vars its SensitiveConfig (the resolved config and its
+// sensitive paths), for the others its spec, sealed (see seal) with the
+// fingerprint plainDesired computed for d. The entry carries the Config's
+// UID.
+func (r *Transactor) snapshotEntry(cfg *config.Config, d desired) (configv1.TargetSnapshotEntry, error) {
+	if sc := d.resolved; sc != nil {
+		return configv1.TargetSnapshotEntry{
+			UID:            cfg.GetUID(),
+			Generation:     sc.Generation,
+			ConfigHash:     sc.ConfigHash,
+			Lifecycle:      sc.Lifecycle.DeepCopy(),
+			Priority:       sc.Priority,
+			Revertive:      ptrCopy(sc.Revertive),
+			Payload:        *sc.Payload.DeepCopy(),
+			SensitivePaths: slices.Clone(sc.SensitivePaths),
+		}, nil
 	}
 	payload, err := r.seal(d.plain)
 	if err != nil {
-		return configv1.SensitiveConfigSpec{}, err
+		return configv1.TargetSnapshotEntry{}, err
 	}
 
 	spec := &configv1.ConfigSpec{}
 	if err := configv1.Convert_config_ConfigSpec_To_v1_ConfigSpec(&cfg.Spec, spec, nil); err != nil {
-		return configv1.SensitiveConfigSpec{}, err
+		return configv1.TargetSnapshotEntry{}, err
 	}
 	hash, err := spec.GetHash()
 	if err != nil {
-		return configv1.SensitiveConfigSpec{}, err
+		return configv1.TargetSnapshotEntry{}, err
 	}
-	return configv1.SensitiveConfigSpec{
+	return configv1.TargetSnapshotEntry{
+		UID:        cfg.GetUID(),
+		Generation: cfg.GetGeneration(),
+		ConfigHash: hash,
 		Lifecycle:  spec.Lifecycle,
 		Priority:   int64(spec.Priority),
 		Revertive:  spec.Revertive,
-		Generation: cfg.GetGeneration(),
-		ConfigHash: hash,
 		Payload:    payload,
 	}, nil
+}
+
+func ptrCopy[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 // --- entry payloads ---
@@ -579,7 +610,7 @@ func (r *Transactor) replayIntent(ctx context.Context, state *desiredState, cfg 
 
 // entryIntent is the recovery intent of a snapshot entry: what was applied,
 // with the priority and revertive setting it was applied with.
-func (r *Transactor) entryIntent(cfg *config.Config, entry configv1.SensitiveConfigSpec) (*sdcpb.TransactionIntent, error) {
+func (r *Transactor) entryIntent(cfg *config.Config, entry configv1.TargetSnapshotEntry) (*sdcpb.TransactionIntent, error) {
 	plain, err := r.open(entry.Payload)
 	if err != nil {
 		return nil, err
@@ -588,11 +619,10 @@ func (r *Transactor) entryIntent(cfg *config.Config, entry configv1.SensitiveCon
 	if err := json.Unmarshal(plain, &blobs); err != nil {
 		return nil, err
 	}
-	sc := &configv1.SensitiveConfig{Spec: entry}
 	return config.BuildIntent(config.IntentReplay, config.IntentSource{
 		Name:           config.GetGVKNSN(cfg),
 		Priority:       int32(entry.Priority),
-		Revertive:      sc.IsRevertive(),
+		Revertive:      entry.IsRevertive(),
 		Blobs:          internalBlobs(blobs),
 		SensitivePaths: entry.SensitivePaths,
 	})
