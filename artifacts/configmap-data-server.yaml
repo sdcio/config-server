@@ -25,7 +25,7 @@ data:
     cache: 
       # config-server: intents are kept in the TargetSnapshot, through the
       # controller in the same pod (ENABLE_CONFIG_SNAPSHOT). For local, set that
-      # and ENABLE_RESOLVER to "false".
+      # to "false".
       type: config-server
       address: 127.0.0.1:56010
       # used by type local only
