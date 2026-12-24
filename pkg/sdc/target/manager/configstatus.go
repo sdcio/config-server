@@ -28,6 +28,11 @@ package targetmanager
 //	transactor-applied      appliedConfig, lastKnownGoodSchema, writeStatus, setRecoveredApplied  successful transaction or recovery
 //	                        lastAppliedTime
 //
+// appliedConfig is the user's view of the spec that was applied: for a
+// Config with vars it holds the ${vars.<name>} references, not the values.
+// What was really applied, values included, is the TargetSnapshot of the
+// target (encrypted, see desired.go); change detection and recovery use that.
+//
 // The reconciler decides Ready while a target stage blocks; once it
 // transacts, Ready follows the outcome and Transact writes it, except while
 // the device is not connected: then Ready is TargetNotConnected, whatever the
@@ -63,6 +68,7 @@ import (
 	"github.com/sdcio/config-server/pkg/reconcilers/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -236,15 +242,16 @@ func (r *Transactor) writeStatus(ctx context.Context, cfgs *configv1.ConfigList,
 }
 
 // setRecoveredApplied stamps lastAppliedTime on the Configs that were part
-// of a successful recovery (the ones with an applied config): the target was
-// out of sdc management and its configs are applied again
-// (sdcio/config-server#556). appliedConfig and its schema are carried as
-// listed, they are what the recovery replayed, from the same list.
-func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1.ConfigList, now metav1.Time) error {
+// of a successful recovery (replayed): the target was out of sdc management
+// and its configs are applied again (sdcio/config-server#556). appliedConfig
+// and its schema are carried as listed; a replayed Config without one (a
+// Config with vars replayed from the TargetSnapshot) has nothing to carry and
+// gets no time.
+func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1.ConfigList, replayed sets.Set[string], now metav1.Time) error {
 	var errs error
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
-		if cfg.Status.AppliedConfig == nil {
+		if !replayed.Has(config.GetGVKNSN(cfg)) || cfg.Status.AppliedConfig == nil {
 			continue
 		}
 		errs = errors.Join(errs, r.status.writeApplied(ctx, cfg, cfg.Status.AppliedConfig, cfg.Status.LastKnownGoodSchema, &now))
@@ -253,14 +260,14 @@ func (r *Transactor) setRecoveredApplied(ctx context.Context, cfgs *configv1.Con
 }
 
 // setRecoveredConfigs writes the recovery outcome (ConfigReady) on the
-// Configs that were part of the recovery (the ones with an applied config),
-// from the list the recovery replayed. Ready is left to the targetconfig
-// reconciler: the target is not ready yet while recovering.
-func (r *Transactor) setRecoveredConfigs(ctx context.Context, cfgs *configv1.ConfigList, cond func(cfg *configv1.Config) condv1.Condition) error {
+// Configs that were part of the recovery (replayed), from the list the
+// recovery replayed. Ready is left to the targetconfig reconciler: the target
+// is not ready yet while recovering.
+func (r *Transactor) setRecoveredConfigs(ctx context.Context, cfgs *configv1.ConfigList, replayed sets.Set[string], cond func(cfg *configv1.Config) condv1.Condition) error {
 	var errs error
 	for i := range cfgs.Items {
 		cfg := &cfgs.Items[i]
-		if cfg.Status.AppliedConfig == nil {
+		if !replayed.Has(config.GetGVKNSN(cfg)) {
 			continue
 		}
 		errs = errors.Join(errs, r.status.writeOutcome(ctx, cfg, cond(cfg)))
@@ -359,6 +366,15 @@ func configSpecToApply(s *configv1.ConfigSpec) *configv1apply.ConfigSpecApplyCon
 	}
 	for i := range s.Config {
 		a.WithConfig(configBlobToApply(&s.Config[i]))
+	}
+	// the vars too: appliedConfig is the spec that was applied, and recovery
+	// must see that its blobs hold references, not values
+	for i := range s.Vars {
+		v := configv1apply.ConfigVar().WithName(s.Vars[i].Name)
+		if s.Vars[i].SecretRef != nil {
+			v.WithSecretRef(*s.Vars[i].SecretRef)
+		}
+		a.WithVars(v)
 	}
 	return a
 }

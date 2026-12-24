@@ -63,11 +63,14 @@ type TargetManager struct {
 	targets map[storebackend.Key]*TargetRuntime
 }
 
-func NewTargetManager(ds *dsmanager.DSConnManager, k8s client.Client) *TargetManager {
+// NewTargetManager returns the manager of the target runtimes. opts configure
+// the transactor the runtimes recover configs with (WithKeyRing, to recover
+// from the TargetSnapshot).
+func NewTargetManager(ds *dsmanager.DSConnManager, k8s client.Client, opts ...TransactorOption) *TargetManager {
 	return &TargetManager{
 		ds:         ds,
 		k8s:        k8s,
-		transactor: NewTransactor(k8s),
+		transactor: NewTransactor(k8s, opts...),
 		events:     make(chan event.GenericEvent, runtimeEventBuffer),
 		targets:    make(map[storebackend.Key]*TargetRuntime),
 	}
@@ -147,12 +150,14 @@ func (m *TargetManager) ClearDesired(_ context.Context, key storebackend.Key) {
 // runtime registered, so a retry waits for the same runtime again.
 //
 // Delete does NOT delete the datastore: call DeleteDatastore afterwards.
+// It removes the target's TargetSnapshot gauges.
 func (m *TargetManager) Delete(_ context.Context, key storebackend.Key) error {
 	m.mu.RLock()
 	rt := m.targets[key]
 	m.mu.RUnlock()
 
 	if rt == nil {
+		forgetSnapshotState(key)
 		return nil
 	}
 	if err := rt.Stop(runtimeStopTimeout); err != nil {
@@ -164,6 +169,7 @@ func (m *TargetManager) Delete(_ context.Context, key storebackend.Key) error {
 		delete(m.targets, key)
 	}
 	m.mu.Unlock()
+	forgetSnapshotState(key)
 	return nil
 }
 

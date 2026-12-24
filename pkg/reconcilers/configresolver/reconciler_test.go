@@ -297,6 +297,49 @@ func Test_Reconcile_firstResolution(t *testing.T) {
 	}
 }
 
+// #589 review: generation 3 resolves, 4 fails, 5 reverts to 3. The content
+// is unchanged, so nothing is resolved, but the SensitiveConfig must record
+// generation 5: the transactor only uses one resolved for the current
+// generation.
+func Test_Reconcile_revertedSpecRecordsGeneration(t *testing.T) {
+	ctx := context.Background()
+	kr := newTestKeyRing(t, "v1", "v1")
+	cfg := withMeta(mkConfig([]configv1.ConfigVar{mkVar("pw", "creds", "password")},
+		blob("/system", `{"password":"${vars.pw}"}`)), "cfg1")
+	r := newTestReconciler(t, kr, cfg, mkSecret("creds", map[string]string{"password": "s3cret"}))
+	key := client.ObjectKeyFromObject(cfg)
+
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	resolved := getSC(t, r, key)
+	if resolved.Spec.Generation != 3 {
+		t.Fatalf("generation = %d, want 3", resolved.Spec.Generation)
+	}
+
+	current := &configv1.Config{}
+	if err := r.client.Get(ctx, key, current); err != nil {
+		t.Fatal(err)
+	}
+	current.Generation = 5 // same spec as generation 3
+	if err := r.client.Update(ctx, current); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	sc := getSC(t, r, key)
+	if sc.Spec.Generation != 5 {
+		t.Fatalf("generation = %d, want 5", sc.Spec.Generation)
+	}
+	if !reflect.DeepEqual(sc.Spec.Payload, resolved.Spec.Payload) {
+		t.Error("the payload was rewritten, want it kept")
+	}
+	if cond, ok := resolverCondition(t, r, key); !ok || cond.Status != metav1.ConditionTrue || cond.ObservedGeneration != 5 {
+		t.Fatalf("condition = %+v, want True for generation 5", cond)
+	}
+}
+
 // Review #583 test request: a payload on a retired key goes through Reconcile
 // to full resolution under the current primary.
 func Test_Reconcile_retiredKeyFallsBackToResolution(t *testing.T) {

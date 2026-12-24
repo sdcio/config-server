@@ -159,6 +159,14 @@ func ConfigFailedUnrecoverable(generation int64, msg string) condv1.Condition {
 	return configCondition(generation, metav1.ConditionFalse, condv1.ConditionReasonUnrecoverable, msg)
 }
 
+// ConfigPending returns the ConfigReady=False condition of a config that is
+// not transacted yet because an input it needs is not there, e.g. the
+// SensitiveConfig of a Config with vars. It is transacted once that input
+// changes, which triggers the next transaction.
+func ConfigPending(generation int64, msg string) condv1.Condition {
+	return configCondition(generation, metav1.ConditionFalse, ConfigReasonPending, msg)
+}
+
 func configCondition(generation int64, status metav1.ConditionStatus, reason condv1.ConditionReason, msg string) condv1.Condition {
 	c := condv1.NewCondition(ConditionTypeConfigReady, status, reason, msg)
 	c.ObservedGeneration = generation

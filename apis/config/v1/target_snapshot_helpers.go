@@ -68,3 +68,9 @@ func GetTargetSnapshotFromFile(path string) (*TargetSnapshot, error) {
 	}
 	return obj, nil
 }
+
+// IsRevertive reports whether the entry was applied revertive: its Revertive
+// setting, or the REVERTIVE default when it has none, as Config.IsRevertive.
+func (r *TargetSnapshotEntry) IsRevertive() bool {
+	return (&Config{Spec: ConfigSpec{Revertive: r.Revertive}}).IsRevertive()
+}

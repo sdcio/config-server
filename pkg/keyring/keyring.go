@@ -557,11 +557,10 @@ func headerIsCurrent(data []byte, e keyEntry) bool {
 }
 
 // Encrypt encrypts plaintext with the current primary key using AES-GCM and
-// returns an EncryptedPayload with KeyID and Data populated. Data is in the
-// current payload format (see the package documentation).
-//
-// PlainHash is NOT set here — the caller sets it from the hash of the plaintext,
-// so the hash is always of the original data.
+// returns an EncryptedPayload with KeyID, Data and PlainHash populated. Data is
+// in the current payload format (see the package documentation); PlainHash is
+// Fingerprint(plaintext), so a caller cannot store a payload without the
+// fingerprint change detection compares.
 func (kr *KeyRing) Encrypt(plaintext []byte) (configv1.EncryptedPayload, error) {
 	kr.mu.RLock()
 	keyID := kr.primary
@@ -582,10 +581,28 @@ func (kr *KeyRing) Encrypt(plaintext []byte) (configv1.EncryptedPayload, error) 
 	}
 
 	return configv1.EncryptedPayload{
-		KeyID: keyID,
-		Data:  ct,
-		// PlainHash set by caller
+		KeyID:     keyID,
+		Data:      ct,
+		PlainHash: kr.Fingerprint(plaintext),
 	}, nil
+}
+
+// Reencrypt rewraps payload under the current primary key. Only the wrapping
+// key changes, so PlainHash is carried over as is. A payload on a retired key
+// fails with an error wrapping ErrUnknownKeyID, one written with key material
+// that was replaced under the same ID with ErrKeyChanged: the caller then has
+// to rebuild the payload from its source.
+func (kr *KeyRing) Reencrypt(payload configv1.EncryptedPayload) (configv1.EncryptedPayload, error) {
+	plain, err := kr.Decrypt(payload)
+	if err != nil {
+		return configv1.EncryptedPayload{}, fmt.Errorf("decrypt: %w", err)
+	}
+	out, err := kr.Encrypt(plain)
+	if err != nil {
+		return configv1.EncryptedPayload{}, err
+	}
+	out.PlainHash = payload.PlainHash
+	return out, nil
 }
 
 // Decrypt decrypts the payload using the key identified by payload.KeyID.

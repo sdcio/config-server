@@ -138,6 +138,7 @@ func toInternalConfig(t *testing.T, in *configv1.Config) *internalconfig.Config 
 type fakeDataServer struct {
 	dsclient.Client
 	calls []sets.Set[string]
+	reqs  []*sdcpb.TransactionSetRequest // every request, in order
 	onSet func()
 	fail  sets.Set[string] // intents that are FAILED with "rejected"
 	abort string           // every intent is ABORTED with this reason
@@ -159,6 +160,7 @@ func (f *fakeDataServer) TransactionSet(_ context.Context, req *sdcpb.Transactio
 		intents.Insert(i.GetIntent())
 	}
 	f.calls = append(f.calls, intents)
+	f.reqs = append(f.reqs, req)
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -235,6 +237,7 @@ func newTargetConfig(name string, priority int32) *configv1.Config {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       name,
 			Namespace:  "default",
+			UID:        types.UID("uid-" + name), // set by the api-server
 			Generation: 1,
 			Labels: map[string]string{
 				internalconfig.TargetNameKey: "dev1",

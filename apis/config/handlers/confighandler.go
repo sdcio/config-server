@@ -39,21 +39,13 @@ func (r *ConfigStoreHandler) DryRunCreateFn(ctx context.Context, key types.Names
 		return obj, err
 	}
 
-	updates, err := config.GetIntentUpdate(c, true)
+	// a Config with vars is validated from its spec: the dry-run does not
+	// resolve its vars
+	intent, err := config.BuildIntent(config.IntentApply, config.SpecIntentSource(c))
 	if err != nil {
 		return nil, err
 	}
-
-	intents := []*sdcpb.TransactionIntent{
-		{
-			Intent:   config.GetGVKNSN(c),
-			Priority: int32(c.Spec.Priority),
-			Update:   updates,
-			// Dont set not Revertive
-		},
-	}
-
-	return targetmanager.RunDryRunTransaction(ctx, c, target, intents, dryrun)
+	return targetmanager.RunDryRunTransaction(ctx, c, target, []*sdcpb.TransactionIntent{intent}, dryrun)
 }
 func (r *ConfigStoreHandler) DryRunUpdateFn(ctx context.Context, key types.NamespacedName, obj, old runtime.Object, dryrun bool) (runtime.Object, error) {
 	return r.DryRunCreateFn(ctx, key, obj, dryrun)
@@ -64,14 +56,11 @@ func (r *ConfigStoreHandler) DryRunDeleteFn(ctx context.Context, key types.Names
 		return obj, err
 	}
 
-	intents := []*sdcpb.TransactionIntent{
-		{
-			Intent: config.GetGVKNSN(c),
-			Delete: true,
-		},
+	intent, err := config.BuildIntent(config.IntentDelete, config.SpecIntentSource(c))
+	if err != nil {
+		return nil, err
 	}
-
-	return targetmanager.RunDryRunTransaction(ctx, c, target, intents, dryrun)
+	return targetmanager.RunDryRunTransaction(ctx, c, target, []*sdcpb.TransactionIntent{intent}, dryrun)
 }
 
 // prepareConfigAndTarget validates labels, resolves the

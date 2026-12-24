@@ -143,3 +143,26 @@ func TestRetryClearDeviationTx(t *testing.T) {
 		}
 	})
 }
+
+// #589 review: the spec of a Config with vars holds ${vars.<name>}
+// references, so clearing its deviations is rejected rather than sending
+// them to the device.
+func TestBuildClearDeviationTxRequestRejectsVars(t *testing.T) {
+	revertive := false
+	cfg := &Config{}
+	cfg.Name = "secure"
+	cfg.Spec.Revertive = &revertive
+	cfg.Spec.Vars = []ConfigVar{{Name: "pw"}}
+
+	req, results := buildClearDeviationTxRequest(
+		types.NamespacedName{Namespace: "default", Name: "srl1"},
+		&TargetClearDeviationSpec{Config: []TargetClearDeviationConfig{{Name: "secure", Paths: []string{"/system"}}}},
+		map[string]*Config{cfg.Name: cfg},
+	)
+	if len(req.GetIntents()) != 0 {
+		t.Fatalf("intents = %v, want none", req.GetIntents())
+	}
+	if len(results) != 1 || results[0].Success || !strings.Contains(strings.Join(results[0].Errors, ";"), "spec.vars") {
+		t.Fatalf("results = %+v, want one rejection naming spec.vars", results)
+	}
+}

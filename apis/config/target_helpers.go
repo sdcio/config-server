@@ -296,6 +296,17 @@ func buildClearDeviationTxRequest(
 			continue
 		}
 
+		// its spec holds ${vars.<name>} references, not the values the device
+		// has, and the intent would carry no sensitive paths
+		if len(cfg.Spec.Vars) > 0 {
+			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
+				Name:    clearCfg.Name,
+				Success: false,
+				Errors:  []string{fmt.Sprintf("config %q has spec.vars: clearing its deviations is not supported yet", clearCfg.Name)},
+			})
+			continue
+		}
+
 		revertPaths := make([]*sdcpb.Path, 0, len(clearCfg.Paths))
 		var pathErrors []string
 		for _, p := range clearCfg.Paths {
@@ -315,7 +326,9 @@ func buildClearDeviationTxRequest(
 			})
 			continue
 		}
-		update, err := GetIntentUpdate(cfg, true)
+		src := SpecIntentSource(cfg)
+		src.RevertPaths = revertPaths
+		intent, err := BuildIntent(IntentRevert, src)
 		if err != nil {
 			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
 				Name:    clearCfg.Name,
@@ -324,14 +337,7 @@ func buildClearDeviationTxRequest(
 			})
 			continue
 		}
-
-		intents = append(intents, &sdcpb.TransactionIntent{
-			Intent:       GetGVKNSN(cfg),
-			Priority:     cfg.Spec.Priority,
-			RevertPaths:  revertPaths,
-			Update:       update,
-			NonRevertive: !cfg.IsRevertive(),
-		})
+		intents = append(intents, intent)
 	}
 
 	if len(intents) == 0 {
@@ -573,26 +579,9 @@ func buildClearDeviationStatus(
 // useSpec indicates to use the spec as the confifSpec, typically set to true; when set to false it means we are recovering
 // the config
 func GetIntentUpdate(config *Config, useSpec bool) ([]*sdcpb.Update, error) {
-	update := make([]*sdcpb.Update, 0, len(config.Spec.Config))
-	configSpec := config.Spec.Config
+	blobs := config.Spec.Config
 	if !useSpec && config.Status.AppliedConfig != nil {
-		update = make([]*sdcpb.Update, 0, len(config.Status.AppliedConfig.Config))
-		configSpec = config.Status.AppliedConfig.Config
+		blobs = config.Status.AppliedConfig.Config
 	}
-
-	for _, config := range configSpec {
-		path, err := sdcpb.ParsePath(config.Path)
-		if err != nil {
-			return nil, err
-		}
-		update = append(update, &sdcpb.Update{
-			Path: path,
-			Value: &sdcpb.TypedValue{
-				Value: &sdcpb.TypedValue_JsonVal{
-					JsonVal: config.Value.Raw,
-				},
-			},
-		})
-	}
-	return update, nil
+	return intentUpdates(blobs)
 }
