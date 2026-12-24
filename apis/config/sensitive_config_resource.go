@@ -18,8 +18,6 @@ package config
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	"github.com/henderiw/apiserver-builder/pkg/builder/resource"
 	"github.com/henderiw/apiserver-store/pkg/generic/registry"
@@ -131,7 +129,7 @@ func (r *SensitiveConfig) TableConvertor() func(gr schema.GroupResource) rest.Ta
 					return nil
 				}
 				return []interface{}{
-					fmt.Sprintf("%s.%s/%s", strings.ToLower(SensitiveConfigKind), GroupName, sensitiveConfig.Name),
+					tableName(SensitiveConfigKind, sensitiveConfig.Name),
 					sensitiveConfig.Spec.Priority,
 					sensitiveConfig.GetTarget(),
 					sensitiveConfig.Spec.Payload.KeyID,

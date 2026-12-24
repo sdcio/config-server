@@ -112,12 +112,14 @@ func (r *strategy) Get(ctx context.Context, key types.NamespacedName) (runtime.O
 
 func (r *strategy) BeginCreate(ctx context.Context) error { return nil }
 
-// PrepareForCreate starts the generation at 1, as the Kubernetes registries
-// do: Update only bumps it from the stored value (setNextGeneration), so
-// without this an object stays at 0 until its first spec change and its
-// conditions cannot say which spec they observed.
+// PrepareForCreate clears the status (see write_rule.go) and starts the
+// generation at 1, as the Kubernetes registries do: Update only bumps it from
+// the stored value (setNextGeneration), so without this an object stays at 0
+// until its first spec change and its conditions cannot say which spec they
+// observed.
 func (r *strategy) PrepareForCreate(ctx context.Context, obj runtime.Object) {
 	r.obj.PrepareForCreate(ctx, obj)
+	clearStatus(obj)
 	if acc, err := meta.Accessor(obj); err == nil {
 		acc.SetGeneration(1)
 	}
@@ -163,8 +165,11 @@ func (r *strategy) WarningsOnCreate(ctx context.Context, obj runtime.Object) []s
 
 func (r *strategy) BeginUpdate(ctx context.Context) error { return nil }
 
+// PrepareForUpdate keeps the stored status: the main resource cannot write it
+// (see write_rule.go).
 func (r *strategy) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
 	r.obj.PrepareForUpdate(ctx, obj, old)
+	keepStoredStatus(obj, old)
 }
 
 func (r *strategy) AllowCreateOnUpdate() bool { return true }

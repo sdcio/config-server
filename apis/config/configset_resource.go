@@ -19,7 +19,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/henderiw/apiserver-builder/pkg/builder/resource"
 	"github.com/henderiw/apiserver-store/pkg/generic/registry"
@@ -126,17 +125,9 @@ func (r *ConfigSet) IsStatusEqual(ctx context.Context, obj, old runtime.Object) 
 	return apiequality.Semantic.DeepEqual(oldobj.Status, newobj.Status)
 }
 
-// PrepareForStatusUpdate prepares the status update
-func (r *ConfigSet) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {
-	newObj := obj.(*ConfigSet)
-	oldObj := old.(*ConfigSet)
-	newObj.Spec = oldObj.Spec
-
-	// Status updates are for only for updating status, not objectmeta:
-	// generation, labels, annotations, finalizers, ownerReferences and the
-	// deletionTimestamp come from the stored object.
-	metav1.ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta)
-}
+// PrepareForStatusUpdate is a no-op: the status strategy keeps everything
+// but the status from the stored object (pkg/registry/generic/write_rule.go).
+func (r *ConfigSet) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 // ValidateStatusUpdate validates status updates
 func (r *ConfigSet) ValidateStatusUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
@@ -176,7 +167,7 @@ func (r *ConfigSet) TableConvertor() func(gr schema.GroupResource) rest.TableCon
 					return nil
 				}
 				return []interface{}{
-					fmt.Sprintf("%s.%s/%s", strings.ToLower(ConfigSetKind), GroupName, configset.Name),
+					tableName(ConfigSetKind, configset.Name),
 					configset.GetCondition(condition.ConditionTypeReady).Status,
 					len(configset.Status.Targets),
 				}
@@ -200,18 +191,13 @@ func (r *ConfigSet) FieldSelector() func(ctx context.Context, fieldSelector fiel
 	return MetadataFieldSelector
 }
 
-func (r *ConfigSet) PrepareForCreate(ctx context.Context, obj runtime.Object) {
-	newobj := obj.(*ConfigSet)
-	// status cannot be set upon create -> reset it
-	newobj.Status = ConfigSetStatus{}
-}
+// PrepareForCreate is a no-op: the strategy clears the status
+// (pkg/registry/generic/write_rule.go).
+func (r *ConfigSet) PrepareForCreate(ctx context.Context, obj runtime.Object) {}
 
-func (r *ConfigSet) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
-	// ensure the sttaus dont get updated
-	newobj := obj.(*ConfigSet)
-	oldObj := old.(*ConfigSet)
-	newobj.Status = oldObj.Status
-}
+// PrepareForUpdate is a no-op: the strategy keeps the stored status
+// (pkg/registry/generic/write_rule.go).
+func (r *ConfigSet) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 func (r *ConfigSet) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
 	newobj := obj.(*ConfigSet)
