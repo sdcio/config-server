@@ -325,6 +325,10 @@ func (r *Transactor) getSnapshot(ctx context.Context, key types.NamespacedName) 
 //     Without a keyring the snapshot is then locked.
 //   - An entry of another Config than the one of that name (its UID differs:
 //     the Config was recreated), or without a UID, is left out too.
+//   - An entry whose Config is not listed is dropped: the Config is gone, for
+//     example released while the snapshot was locked. cfgs must be every
+//     Config of the target, those being deleted included, as
+//     ListTargetConfigs returns them.
 //   - With a keyring, an entry kept in clear (written without one) is
 //     encrypted, with the keyed fingerprint. The plaintext is the same, so
 //     its Config is not sent again.
@@ -349,7 +353,16 @@ func (r *Transactor) loadApplied(ctx context.Context, target *configv1.Target, s
 	}
 	if snap != nil {
 		for name, entry := range snap.Spec.Configs {
-			if uid, listed := uids[name]; entry.UID == "" || (listed && uid != entry.UID) {
+			uid, listed := uids[name]
+			if !listed {
+				// its Config is gone without its entry being dropped: it was
+				// released while the snapshot was locked, or its finalizer
+				// was removed by hand
+				log.Info("dropping the snapshot entry of a config that no longer exists",
+					"config", name, "entryUID", entry.UID)
+				continue
+			}
+			if entry.UID == "" || uid != entry.UID {
 				log.Info("ignoring a snapshot entry of another config with the same name",
 					"config", name, "entryUID", entry.UID, "configUID", uid)
 				continue

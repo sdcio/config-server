@@ -897,3 +897,38 @@ func TestTransact_UnopenedEntryIsKeptUntilReplaced(t *testing.T) {
 	assert.Equal(t, kept, snap.Spec.Configs["secure"], "kept as it is")
 	assert.Equal(t, "k2", snap.Spec.Configs["base"].Payload.KeyID, "base: adopted again on the current key")
 }
+
+// #589 review (faebr): a Config deleted while the snapshot is locked is
+// released without its entry being dropped, since the locked snapshot is not
+// written. Once the keyring is back the entry is dropped, so the resolved
+// secrets of the gone Config do not stay in the snapshot.
+func TestTransact_EntryOfConfigDeletedWhileLockedIsDropped(t *testing.T) {
+	ctx := context.Background()
+	kr := testKeyRing(t)
+	cfg := newVarsConfig("secure")
+	c := newFakeConfigClient(t, nil, cfg, resolvedSC(t, kr, cfg, cfg.Generation, "s3cret"), newTargetConfig("base", 20))
+	target := &configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "dev1"}}
+	ds := &fakeDataServer{}
+	dsctx := newTestDatastore(ds)
+
+	_, err := transact(t, NewTransactor(c, WithKeyRing(kr)), c, target, dsctx)
+	require.NoError(t, err)
+	require.Contains(t, getSnapshot(t, c).Spec.Configs, "secure")
+
+	// no keyring: secure is deleted and released, the locked snapshot keeps it
+	noKeyRing := NewTransactor(c)
+	secure := getTargetConfig(t, c, "secure")
+	secure.Finalizers = nil
+	require.NoError(t, c.Update(ctx, secure))
+	require.NoError(t, c.Delete(ctx, secure))
+	_, err = transact(t, noKeyRing, c, target, dsctx)
+	require.NoError(t, err)
+	assert.Contains(t, getSnapshot(t, c).Spec.Configs, "secure", "the locked snapshot is not written")
+
+	// the keyring is back: the entry of the gone Config is dropped
+	_, err = transact(t, NewTransactor(c, WithKeyRing(kr)), c, target, dsctx)
+	require.NoError(t, err)
+	snap := getSnapshot(t, c)
+	assert.NotContains(t, snap.Spec.Configs, "secure")
+	assert.Contains(t, snap.Spec.Configs, "base")
+}

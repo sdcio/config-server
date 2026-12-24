@@ -22,11 +22,13 @@ import (
 	"testing"
 	"time"
 
+	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type fakeDeleter struct {
@@ -125,4 +127,18 @@ func TestManagerDeleteKeepsRuntimeUntilStopped(t *testing.T) {
 		t.Fatal("Delete did not return after the run loop exited")
 	}
 	assert.Nil(t, m.GetRuntimeForTarget(context.Background(), key))
+}
+
+// #589 review (faebr): deleting a target removes its TargetSnapshot gauges,
+// so a target deleted while its snapshot was locked does not keep the alert
+// firing.
+func TestManagerDeleteForgetsSnapshotGauges(t *testing.T) {
+	key := testTargetKey()
+	recordSnapshotState(&configv1.Target{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}},
+		&desiredState{locked: true})
+
+	m := NewTargetManager(nil, nil)
+	assert.NoError(t, m.Delete(context.Background(), key))
+	assert.False(t, snapshotLocked.DeleteLabelValues(key.Namespace, key.Name), "locked gauge removed")
+	assert.False(t, snapshotUnopened.DeleteLabelValues(key.Namespace, key.Name), "unopened gauge removed")
 }

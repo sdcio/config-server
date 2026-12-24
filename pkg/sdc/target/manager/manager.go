@@ -150,12 +150,14 @@ func (m *TargetManager) ClearDesired(_ context.Context, key storebackend.Key) {
 // runtime registered, so a retry waits for the same runtime again.
 //
 // Delete does NOT delete the datastore: call DeleteDatastore afterwards.
+// It removes the target's TargetSnapshot gauges.
 func (m *TargetManager) Delete(_ context.Context, key storebackend.Key) error {
 	m.mu.RLock()
 	rt := m.targets[key]
 	m.mu.RUnlock()
 
 	if rt == nil {
+		forgetSnapshotState(key)
 		return nil
 	}
 	if err := rt.Stop(runtimeStopTimeout); err != nil {
@@ -167,6 +169,7 @@ func (m *TargetManager) Delete(_ context.Context, key storebackend.Key) error {
 		delete(m.targets, key)
 	}
 	m.mu.Unlock()
+	forgetSnapshotState(key)
 	return nil
 }
 

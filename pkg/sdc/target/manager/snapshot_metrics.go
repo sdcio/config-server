@@ -17,6 +17,7 @@ limitations under the License.
 package targetmanager
 
 import (
+	"github.com/henderiw/apiserver-store/pkg/storebackend"
 	"github.com/prometheus/client_golang/prometheus"
 	configv1 "github.com/sdcio/config-server/apis/config/v1"
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
@@ -55,4 +56,11 @@ func recordSnapshotState(target *configv1.Target, state *desiredState) {
 	}
 	snapshotLocked.WithLabelValues(target.GetNamespace(), target.GetName()).Set(locked)
 	snapshotUnopened.WithLabelValues(target.GetNamespace(), target.GetName()).Set(float64(len(state.carried)))
+}
+
+// forgetSnapshotState removes the gauges of a target that is gone, so a
+// target deleted while its snapshot was locked does not keep the alert firing.
+func forgetSnapshotState(key storebackend.Key) {
+	snapshotLocked.DeleteLabelValues(key.Namespace, key.Name)
+	snapshotUnopened.DeleteLabelValues(key.Namespace, key.Name)
 }
