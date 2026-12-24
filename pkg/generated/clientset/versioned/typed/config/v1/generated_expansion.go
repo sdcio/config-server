@@ -26,3 +26,5 @@ type DeviationExpansion interface{}
 type SensitiveConfigExpansion interface{}
 
 type TargetExpansion interface{}
+
+type TargetSnapshotExpansion interface{}

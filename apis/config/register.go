@@ -52,6 +52,8 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&SensitiveConfigList{},
 		&Target{},
 		&TargetList{},
+		&TargetSnapshot{},
+		&TargetSnapshotList{},
 		&TargetConfigBlame{},
 		&TargetRunningConfig{},
 		&TargetClearDeviation{},

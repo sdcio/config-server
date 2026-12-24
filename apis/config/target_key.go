@@ -1,3 +1,19 @@
+/*
+Copyright 2026 Nokia.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
 package config
 
 import (
@@ -29,6 +45,20 @@ func GetTargetString(obj metav1.Object) string {
 		return ""
 	}
 	return obj.GetNamespace() + "/" + labels[TargetNameKey]
+}
+
+// ValidateNamedAfterTarget checks the identity of a resource that exists once
+// per Target (TargetSnapshot): it carries a valid target key and its name is
+// the target's name, so there cannot be two for one target.
+func ValidateNamedAfterTarget(obj metav1.Object) error {
+	key, err := GetTargetKey(obj)
+	if err != nil {
+		return err
+	}
+	if obj.GetName() != key.Name {
+		return fmt.Errorf("must be named after its target %q, got %q", key.Name, obj.GetName())
+	}
+	return nil
 }
 
 // ValidateTargetKey is the create-time check shared by all target-bound resources.

@@ -69,6 +69,10 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/sdcio/config-server/apis/config/v1.TargetList":                        schema_config_server_apis_config_v1_TargetList(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfig":               schema_config_server_apis_config_v1_TargetRunningConfig(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetRunningConfigOptions":        schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshot":                    schema_config_server_apis_config_v1_TargetSnapshot(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotEntry":               schema_config_server_apis_config_v1_TargetSnapshotEntry(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotList":                schema_config_server_apis_config_v1_TargetSnapshotList(ref),
+		"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec":                schema_config_server_apis_config_v1_TargetSnapshotSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetSpec":                        schema_config_server_apis_config_v1_TargetSpec(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetStatus":                      schema_config_server_apis_config_v1_TargetStatus(ref),
 		"github.com/sdcio/config-server/apis/config/v1.TargetStatusUsedReferences":        schema_config_server_apis_config_v1_TargetStatusUsedReferences(ref),
@@ -1467,7 +1471,7 @@ func schema_config_server_apis_config_v1_EncryptedPayload(ref common.ReferenceCa
 				Properties: map[string]spec.Schema{
 					"keyID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "KeyID identifies which key in the keyring was used for encryption. Used to detect key rotation without decryption.",
+							Description: "KeyID identifies which key in the keyring was used for encryption. Used to detect key rotation without decryption. Empty in a TargetSnapshot entry kept in clear (no keyring mounted): Data is then the plaintext and PlainHash its SHA-256 (hex). A SensitiveConfig is always encrypted.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2149,6 +2153,211 @@ func schema_config_server_apis_config_v1_TargetRunningConfigOptions(ref common.R
 				},
 			},
 		},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshot(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshot is the last successfully applied state of one Target. There is one per Target, with the same name and namespace and the config.sdcio.dev/targetName label. It has no status.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(metav1.ObjectMeta{}.OpenAPIModelName()),
+						},
+					},
+					"spec": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.TargetSnapshotSpec", metav1.ObjectMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshotEntry(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshotEntry is what was last applied for one Config: the config that was sent, and the settings it was sent with. For a Config with vars the config is the resolved one, from its SensitiveConfig; for the others it is the spec.\n\nOnly Payload can be secret. The other fields are in clear so the controller can detect changes without opening it.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"uid": {
+						SchemaProps: spec.SchemaProps{
+							Description: "UID of the Config the entry was recorded for. An entry whose UID is not the Config's is not used: a Config recreated with the same name is a new Config.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"generation": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Generation is the Config generation that was applied.",
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"configHash": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ConfigHash is the SHA-256 (hex) of the Config spec that was applied, as returned by ConfigSpec.GetHash.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"lifecycle": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Lifecycle, Priority and Revertive are the settings the config was applied with, so recovery replays it the same way.",
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.Lifecycle"),
+						},
+					},
+					"priority": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int64",
+						},
+					},
+					"revertive": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"boolean"},
+							Format: "",
+						},
+					},
+					"payload": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Payload holds the JSON-marshaled []ConfigBlob that was applied. It is encrypted with the keyring when one is mounted, and kept in clear (an empty keyID) without one. Without a keyring a Config with vars is never applied, so an entry in clear holds a Config spec, which is no secret.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.EncryptedPayload"),
+						},
+					},
+					"sensitivePaths": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SensitivePaths holds the keyless XPaths of the leaves whose value came from a variable, as the SensitiveConfig had them. Only a Config with vars has them, so an entry in clear never does.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"uid", "configHash", "payload"},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.EncryptedPayload", "github.com/sdcio/config-server/apis/config/v1.Lifecycle"},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshotList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshotList contains a list of TargetSnapshots",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(metav1.ListMeta{}.OpenAPIModelName()),
+						},
+					},
+					"items": {
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSnapshot"),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"items"},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.TargetSnapshot", metav1.ListMeta{}.OpenAPIModelName()},
+	}
+}
+
+func schema_config_server_apis_config_v1_TargetSnapshotSpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TargetSnapshotSpec records, per target, what was last applied successfully. It is the one record of it: change detection compares against it, and config recovery replays it when a target's datastore is recreated.\n\nWritten by the controller after a successful transaction; users do not author it.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"configs": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Configs maps a Config name (in the snapshot's namespace) to what was last applied for it.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("github.com/sdcio/config-server/apis/config/v1.TargetSnapshotEntry"),
+									},
+								},
+							},
+						},
+					},
+					"lastKnownGoodSchema": {
+						SchemaProps: spec.SchemaProps{
+							Description: "LastKnownGoodSchema identifies the schema the configs were last applied with.",
+							Ref:         ref("github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"github.com/sdcio/config-server/apis/config/v1.ConfigStatusLastKnownGoodSchema", "github.com/sdcio/config-server/apis/config/v1.TargetSnapshotEntry"},
 	}
 }
 
