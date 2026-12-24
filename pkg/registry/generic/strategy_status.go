@@ -83,8 +83,11 @@ func (r *statusStrategy) AllowUnconditionalUpdate() bool { return false }
 
 func (r *statusStrategy) BeginUpdate(ctx context.Context) error { return nil }
 
+// PrepareForUpdate keeps everything but the status from the stored object: a
+// write to /status only changes the status (see write_rule.go).
 func (r *statusStrategy) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
 	r.obj.PrepareForStatusUpdate(ctx, obj, old)
+	keepAllButStatus(obj, old)
 }
 
 func (r *statusStrategy) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {

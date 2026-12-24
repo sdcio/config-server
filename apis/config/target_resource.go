@@ -19,7 +19,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/henderiw/apiserver-builder/pkg/builder/resource"
 	"github.com/henderiw/apiserver-store/pkg/generic/registry"
@@ -156,17 +155,9 @@ func (r *Target) IsStatusEqual(ctx context.Context, obj, old runtime.Object) boo
 	return apiequality.Semantic.DeepEqual(oldobj.Status, newobj.Status)
 }
 
-// PrepareForStatusUpdate prepares the status update
-func (r *Target) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {
-	newObj := obj.(*Target)
-	oldObj := old.(*Target)
-	newObj.Spec = oldObj.Spec
-
-	// Status updates are for only for updating status, not objectmeta:
-	// generation, labels, annotations, finalizers, ownerReferences and the
-	// deletionTimestamp come from the stored object.
-	metav1.ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta)
-}
+// PrepareForStatusUpdate is a no-op: the status strategy keeps everything
+// but the status from the stored object (pkg/registry/generic/write_rule.go).
+func (r *Target) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 // ValidateStatusUpdate validates status updates
 func (r *Target) ValidateStatusUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
@@ -207,7 +198,7 @@ func (r *Target) TableConvertor() func(gr schema.GroupResource) rest.TableConver
 				}
 				d := target.Status.GetDiscoveryInfo()
 				return []interface{}{
-					fmt.Sprintf("%s.%s/%s", strings.ToLower(TargetKind), GroupName, target.Name),
+					tableName(TargetKind, target.Name),
 					target.GetCondition(condition.ConditionTypeReady).Status,
 					target.GetCondition(condition.ConditionTypeReady).Message,
 					target.Spec.Provider,
@@ -243,11 +234,9 @@ func (r *Target) FieldSelector() func(ctx context.Context, fieldSelector fields.
 	return MetadataFieldSelector
 }
 
-func (r *Target) PrepareForCreate(ctx context.Context, obj runtime.Object) {
-	// status cannot be set upon create -> reset it
-	newobj := obj.(*Target)
-	newobj.Status = TargetStatus{}
-}
+// PrepareForCreate is a no-op: the strategy clears the status
+// (pkg/registry/generic/write_rule.go).
+func (r *Target) PrepareForCreate(ctx context.Context, obj runtime.Object) {}
 
 // ValidateCreate statically validates
 func (r *Target) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
@@ -256,12 +245,9 @@ func (r *Target) ValidateCreate(ctx context.Context, obj runtime.Object) field.E
 	return allErrs
 }
 
-func (r *Target) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
-	// ensure the status dont get updated
-	newobj := obj.(*Target)
-	oldObj := old.(*Target)
-	newobj.Status = oldObj.Status
-}
+// PrepareForUpdate is a no-op: the strategy keeps the stored status
+// (pkg/registry/generic/write_rule.go).
+func (r *Target) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 func (r *Target) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
 	var allErrs field.ErrorList

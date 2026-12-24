@@ -19,7 +19,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/henderiw/apiserver-builder/pkg/builder/resource"
 	"github.com/henderiw/apiserver-store/pkg/generic/registry"
@@ -126,17 +125,9 @@ func (r *Deviation) IsStatusEqual(ctx context.Context, obj, old runtime.Object) 
 	return apiequality.Semantic.DeepEqual(oldobj.Status, newobj.Status)
 }
 
-// PrepareForStatusUpdate prepares the status update
-func (r *Deviation) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {
-	newObj := obj.(*Deviation)
-	oldObj := old.(*Deviation)
-	newObj.Spec = oldObj.Spec
-
-	// Status updates are for only for updating status, not objectmeta:
-	// generation, labels, annotations, finalizers, ownerReferences and the
-	// deletionTimestamp come from the stored object.
-	metav1.ResetObjectMetaForStatus(&newObj.ObjectMeta, &oldObj.ObjectMeta)
-}
+// PrepareForStatusUpdate is a no-op: the status strategy keeps everything
+// but the status from the stored object (pkg/registry/generic/write_rule.go).
+func (r *Deviation) PrepareForStatusUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 // ValidateStatusUpdate validates status updates
 func (r *Deviation) ValidateStatusUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
@@ -176,7 +167,7 @@ func (r *Deviation) TableConvertor() func(gr schema.GroupResource) rest.TableCon
 					return nil
 				}
 				return []interface{}{
-					fmt.Sprintf("%s.%s/%s", strings.ToLower(DeviationKind), GroupName, deviation.Name),
+					tableName(DeviationKind, deviation.Name),
 					deviation.GetDeviationType(),
 					deviation.GetTarget(),
 					len(deviation.Spec.Deviations),
@@ -202,11 +193,9 @@ func (r *Deviation) FieldSelector() func(ctx context.Context, fieldSelector fiel
 	return MetadataFieldSelector
 }
 
-func (r *Deviation) PrepareForCreate(ctx context.Context, obj runtime.Object) {
-	// status cannot be set upon create -> reset it
-	newobj := obj.(*Deviation)
-	newobj.Status = DeviationStatus{}
-}
+// PrepareForCreate is a no-op: the strategy clears the status
+// (pkg/registry/generic/write_rule.go).
+func (r *Deviation) PrepareForCreate(ctx context.Context, obj runtime.Object) {}
 
 // ValidateCreate statically validates
 func (r *Deviation) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
@@ -214,12 +203,9 @@ func (r *Deviation) ValidateCreate(ctx context.Context, obj runtime.Object) fiel
 	return allErrs
 }
 
-func (r *Deviation) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
-	// ensure the sttaus dont get updated
-	newobj := obj.(*Deviation)
-	oldObj := old.(*Deviation)
-	newobj.Status = oldObj.Status
-}
+// PrepareForUpdate is a no-op: the strategy keeps the stored status
+// (pkg/registry/generic/write_rule.go).
+func (r *Deviation) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {}
 
 func (r *Deviation) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
 	var allErrs field.ErrorList
