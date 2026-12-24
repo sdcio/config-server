@@ -65,8 +65,10 @@ func (r *SecretForSchemaEventHandler) add(ctx context.Context, obj runtime.Objec
 	ctx = ctrlconfig.InitContext(ctx, r.ControllerName, types.NamespacedName{Namespace: "secret-event", Name: secret.GetName()})
 	log := log.FromContext(ctx)
 
+	// credentials are resolved in the schema namespace, so only schemas in
+	// the secret namespace can reference it
 	schemaList := &invv1.SchemaList{}
-	if err := r.Client.List(ctx, schemaList); err != nil {
+	if err := r.Client.List(ctx, schemaList, client.InNamespace(secret.GetNamespace())); err != nil {
 		log.Error("cannot list object", "error", err)
 		return
 	}
