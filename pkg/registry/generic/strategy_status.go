@@ -139,13 +139,13 @@ func (r *statusStrategy) WarningsOnUpdate(ctx context.Context, obj, old runtime.
 	return nil
 }
 
-// GetResetFields returns the set of fields that get reset by the strategy
-// and should not be modified by the user.
+// GetResetFields returns the fields a write to the status subresource cannot
+// change: the spec (PrepareForStatusUpdate takes it from the stored
+// object). Listing status here, as it was, dropped the status fields from
+// the managed fields of the status writer once the version was right, so
+// both strategies are fixed together. See resetFields for the versions.
 func (r *statusStrategy) GetResetFields() map[fieldpath.APIVersion]*fieldpath.Set {
-	fields := map[fieldpath.APIVersion]*fieldpath.Set{
-		fieldpath.APIVersion(r.obj.GetGroupVersionResource().GroupVersion().String()): fieldpath.NewSet(
-			fieldpath.MakePathOrDie("status"),
-		),
-	}
-	return fields
+	return resetFields(r.ObjectTyper, r.obj.GetGroupVersionResource().GroupVersion(),
+		fieldpath.MakePathOrDie("spec"),
+	)
 }

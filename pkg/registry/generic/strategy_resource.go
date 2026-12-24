@@ -393,15 +393,13 @@ func (r *strategy) Watch(ctx context.Context, options *metainternalversion.ListO
 	return w, nil
 }
 
-// GetResetFields returns the set of fields that get reset by the strategy
-// and should not be modified by the user.
+// GetResetFields returns the fields a write to the resource cannot change:
+// its status, which only the status subresource writes (PrepareForUpdate
+// keeps it). See resetFields for the versions.
 func (r *strategy) GetResetFields() map[fieldpath.APIVersion]*fieldpath.Set {
-	fields := map[fieldpath.APIVersion]*fieldpath.Set{
-		fieldpath.APIVersion(r.obj.GetGroupVersionResource().GroupVersion().String()): fieldpath.NewSet(
-			fieldpath.MakePathOrDie("status"),
-		),
-	}
-	return fields
+	return resetFields(r.ObjectTyper, r.obj.GetGroupVersionResource().GroupVersion(),
+		fieldpath.MakePathOrDie("status"),
+	)
 }
 
 // publish returns the function that hands an event to the watcherManager.

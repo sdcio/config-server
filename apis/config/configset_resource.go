@@ -214,21 +214,18 @@ func (r *ConfigSet) PrepareForUpdate(ctx context.Context, obj, old runtime.Objec
 }
 
 func (r *ConfigSet) ValidateCreate(ctx context.Context, obj runtime.Object) field.ErrorList {
-	newobj := obj.(*ConfigSet)
-	allErrs := validateConfigSetSpec(newobj)
-	if newobj.Spec.Priority < 2 {
-		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "priority"), obj, "priority should be bigger 2"))
-	}
-	return allErrs
+	return validateConfigSetSpec(obj.(*ConfigSet))
 }
 
+// ValidateUpdate checks what ValidateCreate checks, the priority included.
 func (r *ConfigSet) ValidateUpdate(ctx context.Context, obj, old runtime.Object) field.ErrorList {
 	return validateConfigSetSpec(obj.(*ConfigSet))
 }
 
 func validateConfigSetSpec(cs *ConfigSet) field.ErrorList {
+	allErrs := ValidatePriority(cs.Spec.Priority, field.NewPath("spec", "priority"))
 	if _, err := metav1.LabelSelectorAsSelector(cs.Spec.Target.TargetSelector); err != nil {
-		return field.ErrorList{field.Invalid(field.NewPath("spec", "target", "targetSelector"), cs.Spec.Target.TargetSelector, err.Error())}
+		allErrs = append(allErrs, field.Invalid(field.NewPath("spec", "target", "targetSelector"), cs.Spec.Target.TargetSelector, err.Error()))
 	}
-	return nil
+	return allErrs
 }

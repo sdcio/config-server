@@ -241,12 +241,12 @@ func (r *Target) ClearDeviations(ctx context.Context, c client.Client, req *Targ
 
 	// any invalid entry in the batch will be rejected with 422 so the failure can't be masked by
 	// a status-code-only client. If the batch is valid, the transaction will be executed.
-	txReq, validationErrors := buildClearDeviationTxRequest(targetKey, spec, configsByName)
-	if len(validationErrors) > 0 {
+	txReq, intentKeys, rejected := buildClearDeviationTxRequest(targetKey, spec, configsByName)
+	if len(rejected) > 0 {
 		return nil, apierrors.NewInvalid(
 			schema.GroupKind{Group: GroupName, Kind: TargetClearDeviationKind},
 			r.Name,
-			validationErrorsToFieldErrors(validationErrors),
+			validationErrorsToFieldErrors(rejected),
 		)
 	}
 	if len(txReq.Intents) == 0 {
@@ -259,40 +259,61 @@ func (r *Target) ClearDeviations(ctx context.Context, c client.Client, req *Targ
 	}
 
 	rsp, txErr := executeClearDeviationTx(ctx, txReq)
-	status := buildClearDeviationStatus(spec.Config, configsByName, rsp, txErr)
+	status := buildClearDeviationStatus(spec.Config, intentKeys, rsp, txErr)
 	return &TargetClearDeviation{
 		ObjectMeta: metav1.ObjectMeta{Name: r.Name, Namespace: r.Namespace},
 		Status:     status,
 	}, nil
 }
 
+// clearDeviationRejection is a request entry refused before the
+// transaction: its index in spec.config, and why.
+//
+// +k8s:deepcopy-gen=false
+type clearDeviationRejection struct {
+	index  int
+	result TargetClearDeviationConfigResult
+}
+
 // buildClearDeviationTxRequest validates each entry, builds the transaction
-// intents for the valid ones, and returns the rejected entries separately
+// intents for the valid ones, and returns the rejected entries separately,
+// with their index in spec.config. intentKeys holds, per entry, the intent
+// of the Config it resolved to (by its own name or a Deviation name), so the
+// status can report each entry under the name it was asked with. Two entries
+// that resolve to the same Config are rejected: the transaction would carry
+// its intent twice.
 func buildClearDeviationTxRequest(
 	targetKey types.NamespacedName,
 	spec *TargetClearDeviationSpec,
 	configsByName map[string]*Config,
-) (*sdcpb.TransactionSetRequest, []TargetClearDeviationConfigResult) {
+) (*sdcpb.TransactionSetRequest, []string, []clearDeviationRejection) {
 
-	var validationErrors []TargetClearDeviationConfigResult
+	var rejected []clearDeviationRejection
+	reject := func(i int, name string, errs ...string) {
+		rejected = append(rejected, clearDeviationRejection{
+			index:  i,
+			result: TargetClearDeviationConfigResult{Name: name, Success: false, Errors: errs},
+		})
+	}
+	intentKeys := make([]string, len(spec.Config))
+	listedAt := map[string]int{}
 	intents := make([]*sdcpb.TransactionIntent, 0, len(spec.Config))
-	for _, clearCfg := range spec.Config {
+	for i, clearCfg := range spec.Config {
 		cfg, lookupErr := resolveClearDeviationConfig(clearCfg.Name, configsByName, targetKey)
 		if lookupErr != nil {
-			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
-				Name:    clearCfg.Name,
-				Success: false,
-				Errors:  []string{lookupErr.Error()},
-			})
+			reject(i, clearCfg.Name, lookupErr.Error())
 			continue
 		}
+		key := GetGVKNSN(cfg)
+		if j, dup := listedAt[key]; dup {
+			reject(i, clearCfg.Name, fmt.Sprintf("config %q is already listed as spec.config[%d]", cfg.Name, j))
+			continue
+		}
+		listedAt[key] = i
+		intentKeys[i] = key
 
 		if cfg.IsRevertive() {
-			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
-				Name:    clearCfg.Name,
-				Success: false,
-				Errors:  []string{fmt.Sprintf("config %q is revertive for target %s, not expecting clearDeviations", clearCfg.Name, targetKey.Name)},
-			})
+			reject(i, clearCfg.Name, fmt.Sprintf("config %q is revertive for target %s, not expecting clearDeviations", clearCfg.Name, targetKey.Name))
 			continue
 		}
 
@@ -308,25 +329,17 @@ func buildClearDeviationTxRequest(
 		}
 
 		if len(pathErrors) > 0 {
-			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
-				Name:    clearCfg.Name,
-				Success: false,
-				Errors:  pathErrors,
-			})
+			reject(i, clearCfg.Name, pathErrors...)
 			continue
 		}
 		update, err := GetIntentUpdate(cfg, true)
 		if err != nil {
-			validationErrors = append(validationErrors, TargetClearDeviationConfigResult{
-				Name:    clearCfg.Name,
-				Success: false,
-				Errors:  []string{fmt.Sprintf("failed to build intent update for config %q: %v", clearCfg.Name, err)},
-			})
+			reject(i, clearCfg.Name, fmt.Sprintf("failed to build intent update for config %q: %v", clearCfg.Name, err))
 			continue
 		}
 
 		intents = append(intents, &sdcpb.TransactionIntent{
-			Intent:       GetGVKNSN(cfg),
+			Intent:       key,
 			Priority:     cfg.Spec.Priority,
 			RevertPaths:  revertPaths,
 			Update:       update,
@@ -335,7 +348,7 @@ func buildClearDeviationTxRequest(
 	}
 
 	if len(intents) == 0 {
-		return &sdcpb.TransactionSetRequest{}, validationErrors
+		return &sdcpb.TransactionSetRequest{}, intentKeys, rejected
 	}
 
 	return &sdcpb.TransactionSetRequest{
@@ -344,7 +357,7 @@ func buildClearDeviationTxRequest(
 		DryRun:        false,
 		Timeout:       ptr.To(int32(60)),
 		Intents:       intents,
-	}, validationErrors
+	}, intentKeys, rejected
 }
 
 // resolveClearDeviationConfig looks up a Config CR by either its own name
@@ -377,18 +390,19 @@ func resolveClearDeviationConfig(
 	return nil, fmt.Errorf("config %q not found for target %s", name, targetKey.Name)
 }
 
-// validationErrorsToFieldErrors converts per-entry validation results into
-// the field.ErrorList shape that apierrors.NewInvalid expects.
-func validationErrorsToFieldErrors(results []TargetClearDeviationConfigResult) field.ErrorList {
-	errs := make(field.ErrorList, 0, len(results))
-	for i, r := range results {
-		msg := strings.Join(r.Errors, "; ")
+// validationErrorsToFieldErrors converts the rejected entries into the
+// field.ErrorList shape that apierrors.NewInvalid expects, each at the index
+// of its entry in spec.config.
+func validationErrorsToFieldErrors(rejected []clearDeviationRejection) field.ErrorList {
+	errs := make(field.ErrorList, 0, len(rejected))
+	for _, r := range rejected {
+		msg := strings.Join(r.result.Errors, "; ")
 		if msg == "" {
 			msg = "validation failed"
 		}
 		errs = append(errs, field.Invalid(
-			field.NewPath("spec", "config").Index(i).Child("name"),
-			r.Name,
+			field.NewPath("spec", "config").Index(r.index).Child("name"),
+			r.result.Name,
 			msg,
 		))
 	}
@@ -509,10 +523,14 @@ func executeClearDeviationTxOnce(
 }
 
 // buildClearDeviationStatus assembles the response status from the
-// transaction response and any error.
+// transaction response and any error: one result per request entry, in
+// request order and under the name it was asked with (a Config name or a
+// Deviation name). intentKeys holds the intent of each entry, see
+// buildClearDeviationTxRequest. An entry the data-server reports no outcome
+// for inherits the outcome of the transaction.
 func buildClearDeviationStatus(
 	clearConfigs []TargetClearDeviationConfig,
-	configsByName map[string]*Config,
+	intentKeys []string,
 	rsp *sdcpb.TransactionSetResponse,
 	err error,
 ) *TargetClearDeviationStatus {
@@ -534,39 +552,17 @@ func buildClearDeviationStatus(
 	}
 
 	status.Warnings = rsp.Warnings
-
-	intentToName := make(map[string]string, len(configsByName))
-	for name, cfg := range configsByName {
-		intentToName[GetGVKNSN(cfg)] = name
-	}
-
-	responded := make(map[string]bool, len(rsp.Intents))
-	for intentKey, intent := range rsp.Intents {
-		name := intentKey
-		if mapped, ok := intentToName[intentKey]; ok {
-			name = mapped
+	for i, cfg := range clearConfigs {
+		result := TargetClearDeviationConfigResult{Name: cfg.Name, Success: err == nil}
+		if i < len(intentKeys) {
+			if intent, ok := rsp.Intents[intentKeys[i]]; ok {
+				result.Success = intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS && err == nil
+				result.Errors = intent.Errors
+				result.Warnings = intent.Warnings
+			}
 		}
-		responded[name] = true
-		status.Results = append(status.Results, TargetClearDeviationConfigResult{
-			Name:     name,
-			Success:  intent.GetStatus() == sdcpb.TransactionIntentStatus_TRANSACTION_INTENT_STATUS_SUCCESS && err == nil,
-			Errors:   intent.Errors,
-			Warnings: intent.Warnings,
-		})
+		status.Results = append(status.Results, result)
 	}
-
-	// Inherit the overall transaction outcome for any config the
-	// data-server didn't explicitly report on.
-	for _, cfg := range clearConfigs {
-		if responded[cfg.Name] {
-			continue
-		}
-		status.Results = append(status.Results, TargetClearDeviationConfigResult{
-			Name:    cfg.Name,
-			Success: err == nil,
-		})
-	}
-
 	return status
 }
 
